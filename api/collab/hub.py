@@ -47,6 +47,18 @@ class Peer:
         return {"conn": self.conn, "name": self.name, "color": self.color, "role": self.role}
 
 
+@dataclass
+class GuestPeer:
+    conn: str
+    name: str
+    color: str
+    websocket: WebSocket
+    role: CanvasRole = "viewer"
+
+    def payload(self):
+        return {"conn": self.conn, "name": self.name, "color": self.color, "role": "viewer", "guest": True}
+
+
 class RoomFull(Exception):
     pass
 
@@ -70,6 +82,7 @@ class Snapshot:
 class _Room:
     peers: dict[str, Peer] = field(default_factory=dict)
     guests: set[WebSocket] = field(default_factory=set)
+    guest_peers: dict[str, GuestPeer] = field(default_factory=dict)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     idle: asyncio.Task | None = None
     lease: CanvasLock | None = None
@@ -110,8 +123,21 @@ class CanvasHub:
                 self.rooms.pop(job_id, None)
             room.lock.release()
 
+    def _all_participants(self, room: _Room) -> list[dict]:
+        return [p.payload() for p in room.peers.values()] + [g.payload() for g in room.guest_peers.values()]
+
+    async def _send_signal(self, room: _Room, to_conn: str, payload: dict) -> None:
+        target = room.peers.get(to_conn) or room.guest_peers.get(to_conn)
+        if target is None:
+            return
+        try:
+            await target.websocket.send_json(payload)
+        except PEER_DISCONNECTED:
+            pass
+
     async def _broadcast(self, room, message, *, exclude=None):
-        fields = {"op": ("t", "seq", "op"), "snapshot": ("t", "version")}.get(message["t"])
+        kind = message["t"]
+        fields = {"op": ("t", "seq", "op"), "snapshot": ("t", "version")}.get(kind)
         if fields:
             event = {key: message[key] for key in fields}
             for guest in list(room.guests):
@@ -119,6 +145,13 @@ class CanvasHub:
                     await guest.send_json(event)
                 except PEER_DISCONNECTED:
                     room.guests.discard(guest)
+        elif kind in ("presence", "chat.msg", "rtc.peers", "rtc.signal"):
+            for gpeer in list(room.guest_peers.values()):
+                if gpeer.conn != exclude:
+                    try:
+                        await gpeer.websocket.send_json(message)
+                    except PEER_DISCONNECTED:
+                        pass
         for peer in list(room.peers.values()):
             if peer.conn != exclude:
                 try:
@@ -128,7 +161,7 @@ class CanvasHub:
                     pass
 
     async def _presence(self, room):
-        await self._broadcast(room, {"t": "presence", "peers": [p.payload() for p in room.peers.values()]})
+        await self._broadcast(room, {"t": "presence", "peers": self._all_participants(room)})
 
     def _active_lease(self, room: _Room) -> CanvasLock | None:
         lease = room.lease
@@ -301,12 +334,12 @@ class CanvasHub:
             if access is None:
                 raise PermissionError
             peer.role = access.role
-            peer.color = next(c for c in PEER_COLORS if c not in {p.color for p in room.peers.values()})
+            peer.color = next((c for c in PEER_COLORS if c not in {p.color for p in room.peers.values()} | {g.color for g in room.guest_peers.values()}), PEER_COLORS[0])
             await self._expire_lease(room)
             latest = await run_in_threadpool(self.versions.latest, job_id)
             room.peers[peer.conn] = peer
             await peer.websocket.send_json({"t": "welcome", "you": peer.payload(), "seq": doc.seq,
-                "marks": list(doc.marks.values()), "peers": [p.payload() for p in room.peers.values()],
+                "marks": list(doc.marks.values()), "peers": self._all_participants(room),
                 "files_version": latest.files_version if latest else 0,
                 "chat": list(room.chat),
                 "rtc_peers": dict(room.rtc_peers)})
@@ -316,7 +349,8 @@ class CanvasHub:
             if room.periodic is None:
                 self._schedule_periodic(job_id, room)
 
-    async def join_guest(self, job_id: str, token: str, websocket: WebSocket) -> None:
+    async def join_guest(self, job_id: str, token: str, websocket: WebSocket, name: str = "Bác sĩ khách") -> GuestPeer:
+        clean_name = (name or "").strip()[:40] or "Bác sĩ khách"
         async with self._locked(job_id) as room:
             def current_access():
                 with self.docs.database.session() as session:
@@ -327,22 +361,124 @@ class CanvasHub:
                 raise RoomFull
             doc = await run_in_threadpool(self.docs.load, job_id)
             latest = await run_in_threadpool(self.versions.latest, job_id)
-            marks = [{key: mark[key] for key in ("id", "kind", "data")} for mark in doc.marks.values()]
-            await websocket.send_json({"t": "welcome", "seq": doc.seq, "marks": marks,
-                                       "files_version": latest.files_version if latest else 0})
+            used_colors = {p.color for p in room.peers.values()} | {g.color for g in room.guest_peers.values()}
+            color = next((c for c in PEER_COLORS if c not in used_colors), PEER_COLORS[len(room.guest_peers) % len(PEER_COLORS)])
+            guest = GuestPeer(f"g_{uuid.uuid4().hex[:12]}", clean_name, color, websocket)
             room.guests.add(websocket)
+            room.guest_peers[guest.conn] = guest
+            marks = [{key: mark[key] for key in ("id", "kind", "data")} for mark in doc.marks.values()]
+            await websocket.send_json({
+                "t": "welcome",
+                "you": guest.payload(),
+                "seq": doc.seq,
+                "marks": marks,
+                "peers": self._all_participants(room),
+                "files_version": latest.files_version if latest else 0,
+                "chat": list(room.chat),
+                "rtc_peers": dict(room.rtc_peers),
+            })
+            await self._presence(room)
+            return guest
 
-    async def leave_guest(self, job_id: str, websocket: WebSocket) -> None:
+    async def handle_guest(self, job_id: str, guest: GuestPeer, message: dict) -> None:
+        async with self._locked(job_id) as room:
+            if guest.conn not in room.guest_peers:
+                return
+            kind = message.get("t")
+            if kind == "guest.name":
+                raw = message.get("name")
+                if isinstance(raw, str):
+                    clean = raw.strip()[:40]
+                    if clean and clean != guest.name:
+                        guest.name = clean
+                        await self._presence(room)
+            elif kind == "chat.send":
+                raw_text = message.get("text")
+                if not isinstance(raw_text, str):
+                    await guest.websocket.close(4400)
+                    return
+                text = raw_text.strip()[:800]
+                if not text:
+                    return
+                room.chat_seq += 1
+                msg = {
+                    "id": room.chat_seq,
+                    "conn": guest.conn,
+                    "name": guest.name,
+                    "color": guest.color,
+                    "role": "viewer",
+                    "guest": True,
+                    "text": text,
+                    "at": utcnow().isoformat(),
+                }
+                room.chat.append(msg)
+                if len(room.chat) > 200:
+                    del room.chat[:-200]
+                await self._broadcast(room, {"t": "chat.msg", "msg": msg})
+            elif kind == "rtc.state":
+                if bool(message.get("active")):
+                    room.rtc_peers[guest.conn] = {
+                        "audio": bool(message.get("audio")),
+                        "video": bool(message.get("video")),
+                    }
+                else:
+                    room.rtc_peers.pop(guest.conn, None)
+                await self._broadcast(room, {"t": "rtc.peers", "peers": dict(room.rtc_peers)})
+            elif kind == "rtc.signal":
+                sig_kind = message.get("kind")
+                to_conn = message.get("to")
+                payload = message.get("payload")
+                if sig_kind not in ("offer", "answer", "candidate", "leave") or not isinstance(payload, (dict, type(None))):
+                    await guest.websocket.close(4400)
+                    return
+                if sig_kind == "leave":
+                    room.rtc_peers.pop(guest.conn, None)
+                    await self._broadcast(room, {"t": "rtc.signal", "from": guest.conn, "kind": "leave", "payload": None}, exclude=guest.conn)
+                    await self._broadcast(room, {"t": "rtc.peers", "peers": dict(room.rtc_peers)})
+                elif isinstance(to_conn, str) and to_conn != guest.conn and (to_conn in room.peers or to_conn in room.guest_peers):
+                    await self._send_signal(room, to_conn, {
+                        "t": "rtc.signal",
+                        "from": guest.conn,
+                        "kind": sig_kind,
+                        "payload": payload,
+                    })
+
+    async def leave_guest(self, job_id: str, websocket: WebSocket, conn: str | None = None) -> None:
+        if job_id not in self.rooms:
+            return
         async with self._locked(job_id) as room:
             room.guests.discard(websocket)
+            if conn is None:
+                conn = next((k for k, g in room.guest_peers.items() if g.websocket is websocket), None)
+            had_rtc = False
+            if conn is not None:
+                room.guest_peers.pop(conn, None)
+                had_rtc = room.rtc_peers.pop(conn, None) is not None
+            if room.peers or room.guest_peers:
+                if had_rtc and conn is not None:
+                    await self._broadcast(room, {"t": "rtc.signal", "from": conn, "kind": "leave", "payload": None})
+                    await self._broadcast(room, {"t": "rtc.peers", "peers": dict(room.rtc_peers)})
+                await self._presence(room)
 
     async def close_guests(self, room: _Room, code: int) -> None:
+        removed_conns = list(room.guest_peers.keys())
         for guest in list(room.guests):
             try:
                 await guest.close(code)
             except PEER_DISCONNECTED:
                 pass
         room.guests.clear()
+        room.guest_peers.clear()
+        had_rtc = False
+        for conn in removed_conns:
+            if room.rtc_peers.pop(conn, None) is not None:
+                had_rtc = True
+                if room.peers:
+                    await self._broadcast(room, {"t": "rtc.signal", "from": conn, "kind": "leave", "payload": None})
+        if room.peers:
+            if had_rtc:
+                await self._broadcast(room, {"t": "rtc.peers", "peers": dict(room.rtc_peers)})
+            await self._presence(room)
 
     def _cancel_idle(self, room):
         if room.idle is not None:
@@ -468,17 +604,13 @@ class CanvasHub:
                     room.rtc_peers.pop(peer.conn, None)
                     await self._broadcast(room, {"t": "rtc.signal", "from": peer.conn, "kind": "leave", "payload": None}, exclude=peer.conn)
                     await self._broadcast(room, {"t": "rtc.peers", "peers": dict(room.rtc_peers)})
-                elif isinstance(to_conn, str) and to_conn in room.peers and to_conn != peer.conn:
-                    target = room.peers[to_conn]
-                    try:
-                        await target.websocket.send_json({
-                            "t": "rtc.signal",
-                            "from": peer.conn,
-                            "kind": sig_kind,
-                            "payload": payload,
-                        })
-                    except PEER_DISCONNECTED:
-                        pass
+                elif isinstance(to_conn, str) and to_conn != peer.conn and (to_conn in room.peers or to_conn in room.guest_peers):
+                    await self._send_signal(room, to_conn, {
+                        "t": "rtc.signal",
+                        "from": peer.conn,
+                        "kind": sig_kind,
+                        "payload": payload,
+                    })
             else:
                 await peer.websocket.close(4400)
 

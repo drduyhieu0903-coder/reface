@@ -1,17 +1,49 @@
 import { studioKeys } from "@/features/studio/keys";
 import { useQuery } from "@tanstack/react-query";
-import { Eye } from "lucide-react";
+import { Eye, User } from "lucide-react";
 import { useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loading } from "@/shared/components/common";
 import { Button } from "@/shared/ui/button";
-import { applyOp, STUDIO_MESSAGES, type Mark, type MarkState, type Op } from "@/features/collab";
+import { StudioMeet, type IncomingRtcSignal } from "@/features/studio/studio-meet";
+import {
+  applyOp,
+  STUDIO_MESSAGES,
+  type ChatMessage,
+  type Mark,
+  type MarkState,
+  type Op,
+  type Peer,
+  type RtcPeerState,
+  type RtcSignalKind,
+} from "@/features/collab";
 
 const publicStudioPath = "/api/v1/public/canvas/studio";
+
 type GuestEvent =
-  | { t: "welcome"; seq: number; marks: Mark[]; files_version: number }
+  | {
+      t: "welcome";
+      seq: number;
+      marks: Mark[];
+      files_version: number;
+      you?: Peer;
+      peers?: Peer[];
+      chat?: ChatMessage[];
+      rtc_peers?: Record<string, RtcPeerState>;
+    }
   | { t: "op"; seq: number; op: Op }
-  | { t: "snapshot"; version: number };
+  | { t: "snapshot"; version: number }
+  | { t: "presence"; peers: Peer[] }
+  | { t: "chat.msg"; msg: ChatMessage }
+  | { t: "rtc.peers"; peers: Record<string, RtcPeerState> }
+  | { t: "rtc.signal"; from: string; kind: RtcSignalKind; payload: Record<string, unknown> | null };
+
+function publicWsUrl(): string {
+  const wsOrigin = (import.meta.env.VITE_WS_ORIGIN as string | undefined)?.replace(/\/+$/, "");
+  if (wsOrigin) return `${wsOrigin}/api/v1/public/canvas/live`;
+  const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+  return `${scheme}//${location.host}/api/v1/public/canvas/live`;
+}
 
 function publicStudio(token: string, signal: AbortSignal, method: "GET" | "HEAD") {
   return fetch(publicStudioPath, {
@@ -25,12 +57,33 @@ export function PublicCanvasPage() {
   return <PublicCanvas key={token} token={token} />;
 }
 
+function loadGuestName(): string {
+  try {
+    return sessionStorage.getItem("reface_guest_name") || "Bác sĩ khách";
+  } catch {
+    return "Bác sĩ khách";
+  }
+}
+
 function PublicCanvas({ token }: { token: string }) {
   const valid = /^[A-Za-z0-9_-]{43}$/.test(token);
   const iframe = useRef<HTMLIFrameElement>(null);
+  const socketRef = useRef<WebSocket | null>(null);
   const marks = useRef<Map<string, MarkState> | null>(null);
+  const rtcSeqRef = useRef(0);
+
   const [filesVersion, setFilesVersion] = useState<number>();
   const [revoked, setRevoked] = useState(false);
+  const [live, setLive] = useState(false);
+  const [you, setYou] = useState<string | null>(null);
+  const [peers, setPeers] = useState<Peer[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [rtcPeers, setRtcPeers] = useState<Record<string, RtcPeerState>>({});
+  const [rtcSignal, setRtcSignal] = useState<IncomingRtcSignal | null>(null);
+  const [guestName, setGuestName] = useState(loadGuestName);
+  const guestNameRef = useRef(guestName);
+  guestNameRef.current = guestName;
+
   const canvas = useQuery({
     queryKey: studioKeys.publicCanvas(token),
     enabled: valid,
@@ -71,6 +124,13 @@ function PublicCanvas({ token }: { token: string }) {
     if (data && filesVersion !== undefined && filesVersion > data.version) void refetch();
   }, [filesVersion, data, refetch]);
 
+  const sendJson = useCallback((payload: object) => {
+    const ws = socketRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(payload));
+    }
+  }, []);
+
   const unavailable = !valid || canvas.data === null || access.data === false || revoked;
   useEffect(() => {
     if (unavailable) return;
@@ -80,14 +140,21 @@ function PublicCanvas({ token }: { token: string }) {
     let attempt = 0;
     let seq = -1;
     const connect = () => {
-      const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-      socket = new WebSocket(`${scheme}//${location.host}/api/v1/public/canvas/live`);
-      socket.onopen = () => socket.send(token);
+      socket = new WebSocket(publicWsUrl());
+      socketRef.current = socket;
+      socket.onopen = () => {
+        socket.send(JSON.stringify({ token, name: guestNameRef.current.trim() || "Bác sĩ khách" }));
+      };
       socket.onmessage = ({ data }) => {
         const message = JSON.parse(data) as GuestEvent;
         if (message.t === "welcome") {
           attempt = 0;
           seq = message.seq;
+          setLive(true);
+          if (message.you) setYou(message.you.conn);
+          if (message.peers) setPeers(message.peers);
+          if (message.chat) setChatMessages(message.chat);
+          if (message.rtc_peers) setRtcPeers(message.rtc_peers);
           marks.current = new Map(message.marks.map((mark) => [mark.id, { ...mark, seq, by: null }]));
           setFilesVersion(message.files_version);
           syncMarks();
@@ -97,9 +164,19 @@ function PublicCanvas({ token }: { token: string }) {
           iframe.current?.contentWindow?.postMessage({ type: STUDIO_MESSAGES.APPLY, op: message.op }, "*");
         } else if (message.t === "snapshot") {
           setFilesVersion(message.version);
+        } else if (message.t === "presence") {
+          setPeers(message.peers);
+        } else if (message.t === "chat.msg") {
+          setChatMessages((prev) => (prev.some((m) => m.id === message.msg.id) ? prev : [...prev.slice(-199), message.msg]));
+        } else if (message.t === "rtc.peers") {
+          setRtcPeers(message.peers);
+        } else if (message.t === "rtc.signal") {
+          rtcSeqRef.current += 1;
+          setRtcSignal({ seq: rtcSeqRef.current, from: message.from, kind: message.kind, payload: message.payload });
         }
       };
       socket.onclose = ({ code }) => {
+        setLive(false);
         if (stopped) return;
         if (code === 4404) setRevoked(true);
         else reconnect = setTimeout(connect, Math.min(500 * 2 ** attempt++, 10000));
@@ -108,10 +185,22 @@ function PublicCanvas({ token }: { token: string }) {
     connect();
     return () => {
       stopped = true;
+      setLive(false);
       clearTimeout(reconnect);
-      socket.close();
+      socketRef.current = null;
+      socket?.close();
     };
   }, [token, unavailable, syncMarks]);
+
+  function updateGuestName(val: string) {
+    setGuestName(val);
+    try {
+      sessionStorage.setItem("reface_guest_name", val);
+    } catch { /* ignore */ }
+    if (live && val.trim()) {
+      sendJson({ t: "guest.name", name: val.trim().slice(0, 40) });
+    }
+  }
 
   if (unavailable) {
     return <main className="auth-page" id="main-content">
@@ -133,14 +222,53 @@ function PublicCanvas({ token }: { token: string }) {
 
   return (
     <main id="main-content" className="public-canvas">
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="text-xl">Canvas 3D</h1>
-        <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-          <Eye size={16} aria-hidden="true" /> Chỉ xem
-        </span>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-xl">Phòng hội chẩn 3D</h1>
+          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
+            live ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"
+          }`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${live ? "bg-emerald-500" : "bg-amber-500"}`} />
+            {live ? `Trực tuyến · ${peers.length}` : "Đang kết nối…"}
+          </span>
+        </div>
+        <div className="flex items-center gap-3">
+          <label className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs">
+            <User size={13} className="text-muted-foreground" />
+            <input
+              value={guestName}
+              onChange={(e) => updateGuestName(e.target.value)}
+              placeholder="Tên của bạn"
+              maxLength={40}
+              className="w-28 bg-transparent text-xs outline-none"
+            />
+          </label>
+          <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+            <Eye size={16} aria-hidden="true" /> Chỉ xem 3D
+          </span>
+        </div>
       </header>
-      <iframe key={canvas.data.version} ref={iframe} title="Canvas 3D chỉ xem" srcDoc={canvas.data.html}
-        onLoad={syncMarks} sandbox="allow-scripts" referrerPolicy="no-referrer" />
+      <iframe
+        key={canvas.data.version}
+        ref={iframe}
+        title="Canvas 3D hội chẩn"
+        srcDoc={canvas.data.html}
+        onLoad={syncMarks}
+        sandbox="allow-scripts"
+        referrerPolicy="no-referrer"
+      />
+      <StudioMeet
+        jobId={token.slice(0, 16)}
+        live={live}
+        you={you}
+        peers={peers}
+        messages={chatMessages}
+        rtcPeers={rtcPeers}
+        incomingSignal={rtcSignal}
+        onSendChat={(text) => sendJson({ t: "chat.send", text })}
+        onRtcState={(active, audio, video) => sendJson({ t: "rtc.state", active, audio, video })}
+        onRtcSignal={(to, kind, payload) => sendJson({ t: "rtc.signal", to, kind, payload })}
+      />
     </main>
   );
 }

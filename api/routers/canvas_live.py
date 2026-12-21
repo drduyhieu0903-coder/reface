@@ -28,11 +28,21 @@ async def public_canvas_live(websocket: WebSocket, settings: Settings = Depends(
 
     hub = websocket.app.state.canvas_hub
     job_id = None
-    joined = False
+    guest = None
     try:
         # Send the token in the first message so URLs and access logs never contain it.
-        token = await asyncio.wait_for(websocket.receive_text(), timeout=5)
-        if not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
+        # Accept either raw 43-char token (legacy) or JSON {"token": "...", "name": "..."}.
+        first = await asyncio.wait_for(websocket.receive_text(), timeout=5)
+        guest_name = "Bác sĩ khách"
+        if first.startswith("{"):
+            parsed = json.loads(first)
+            token = parsed.get("token", "") if isinstance(parsed, dict) else ""
+            raw_name = parsed.get("name", "") if isinstance(parsed, dict) else ""
+            if isinstance(raw_name, str) and raw_name.strip():
+                guest_name = raw_name.strip()[:40]
+        else:
+            token = first
+        if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
             await websocket.close(4404)
             return
 
@@ -44,22 +54,32 @@ async def public_canvas_live(websocket: WebSocket, settings: Settings = Depends(
         if job_id is None:
             await websocket.close(4404)
             return
-        await hub.join_guest(job_id, token, websocket)
-        joined = True
-        if (await websocket.receive())["type"] != "websocket.disconnect":
-            await websocket.close(4403)
+        guest = await hub.join_guest(job_id, token, websocket, name=guest_name)
+        while True:
+            packet = await websocket.receive()
+            if packet["type"] == "websocket.disconnect":
+                break
+            text = packet.get("text")
+            if text is None or len(text.encode("utf-8")) > MAX_MESSAGE_BYTES:
+                continue
+            try:
+                msg = json.loads(text)
+            except (ValueError, TypeError):
+                continue
+            if isinstance(msg, dict):
+                await hub.handle_guest(job_id, guest, msg)
     except PermissionError:
         await websocket.close(4404)
     except RoomFull:
         await websocket.close(4429)
-    except (TimeoutError, KeyError):
+    except (TimeoutError, KeyError, ValueError):
         await websocket.close(4400)
     except PEER_DISCONNECTED:
         pass
     finally:
-        if joined:
+        if guest is not None and job_id is not None:
             with CancelScope(shield=True):
-                await hub.leave_guest(job_id, websocket)
+                await hub.leave_guest(job_id, websocket, conn=guest.conn)
 
 
 @router.websocket("/canvases/{job_id}/live")

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Check,
   ChevronDown,
   ChevronUp,
+  Copy,
   ExternalLink,
   Maximize2,
   MessageSquare,
@@ -9,13 +11,17 @@ import {
   MicOff,
   Minimize2,
   PhoneOff,
+  Radio,
   Send,
   Users,
   Video,
   VideoOff,
   X,
 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import type { ChatMessage, Peer, RtcPeerState, RtcSignalKind } from "@/features/collab";
+import { canvasesPath } from "@/features/studio/api";
+import { json } from "@/shared/api/client";
 import { roleText } from "@/shared/i18n/vi";
 
 const RTC_CONFIG: RTCConfiguration = {
@@ -46,6 +52,7 @@ type StudioMeetProps = {
   onSendChat: (text: string) => void;
   onRtcState: (active: boolean, audio: boolean, video: boolean) => void;
   onRtcSignal: (to: string, kind: RtcSignalKind, payload: Record<string, unknown> | null) => void;
+  canLivestream?: boolean;
 };
 
 function initials(name: string): string {
@@ -139,10 +146,16 @@ export function StudioMeet({
   onSendChat,
   onRtcState,
   onRtcSignal,
+  canLivestream = false,
 }: StudioMeetProps) {
   const [chatOpen, setChatOpen] = useState(false);
   const [jitsiOpen, setJitsiOpen] = useState(false);
   const [jitsiExpanded, setJitsiExpanded] = useState(false);
+  const [liveModalOpen, setLiveModalOpen] = useState(false);
+  const [liveToken, setLiveToken] = useState<string | null>(null);
+  const [liveBusy, setLiveBusy] = useState(false);
+  const [liveError, setLiveError] = useState("");
+  const [copiedLive, setCopiedLive] = useState(false);
   const [seenCount, setSeenCount] = useState(0);
   const [draft, setDraft] = useState("");
   const [inCall, setInCall] = useState(false);
@@ -440,6 +453,65 @@ export function StudioMeet({
     setDraft("");
   }
 
+  const liveUrl = liveToken ? `${window.location.origin}/view#${liveToken}` : "";
+
+  async function openLivestream() {
+    setLiveModalOpen(true);
+    setLiveError("");
+    setCopiedLive(false);
+    if (liveToken) return;
+    setLiveBusy(true);
+    try {
+      const data = await json<{ token: string | null }>(
+        `${canvasesPath}/${encodeURIComponent(jobId)}/public-link`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled: true }),
+        },
+      );
+      if (data.token) setLiveToken(data.token);
+      else setLiveError("Không thể tạo liên kết phòng họp.");
+    } catch (err) {
+      setLiveError(err instanceof Error ? err.message : "Không thể bật Livestream.");
+    } finally {
+      setLiveBusy(false);
+    }
+  }
+
+  async function stopLivestream() {
+    setLiveBusy(true);
+    setLiveError("");
+    try {
+      await json<{ token: string | null }>(
+        `${canvasesPath}/${encodeURIComponent(jobId)}/public-link`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled: false }),
+        },
+      );
+      setLiveToken(null);
+      setLiveModalOpen(false);
+      setNotice("Đã tắt Livestream và thu hồi liên kết khách mời.");
+    } catch (err) {
+      setLiveError(err instanceof Error ? err.message : "Không thể tắt Livestream.");
+    } finally {
+      setLiveBusy(false);
+    }
+  }
+
+  async function copyLiveLink() {
+    if (!liveUrl) return;
+    try {
+      await navigator.clipboard.writeText(liveUrl);
+      setCopiedLive(true);
+      setTimeout(() => setCopiedLive(false), 2500);
+    } catch {
+      setNotice("Hãy sao chép trực tiếp đường dẫn trong ô liên kết.");
+    }
+  }
+
   const activeTileConns = useMemo(() => {
     const list: string[] = [];
     if (inCall && you) list.push(you);
@@ -649,8 +721,112 @@ export function StudioMeet({
         </div>
       )}
 
+      {/* Livestream Invite Modal with QR Code & Shareable Link */}
+      {liveModalOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
+          onClick={() => setLiveModalOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-md rounded-2xl border border-rose-400/40 bg-slate-950 p-5 text-slate-100 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setLiveModalOpen(false)}
+              className="absolute right-3.5 top-3.5 rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+              title="Đóng"
+            >
+              <X size={16} />
+            </button>
+
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-2.5 w-2.5 animate-pulse rounded-full bg-rose-500" />
+              <h2 className="text-base font-bold text-white">Phòng hội chẩn Livestream</h2>
+            </div>
+            <p className="mt-1 text-xs text-slate-400">
+              Quét mã QR hoặc gửi liên kết cho bác sĩ/người tham dự để vào xem mô hình 3D kèm Mic, Camera và Chat trực tiếp ({peers.length} người đang online).
+            </p>
+
+            {liveError && (
+              <div className="mt-3 rounded-lg border border-rose-500/40 bg-rose-950/50 px-3 py-2 text-xs text-rose-200">
+                {liveError}
+              </div>
+            )}
+
+            {liveBusy && !liveToken ? (
+              <div className="my-8 text-center text-xs text-slate-300">Đang khởi tạo phòng hội chẩn…</div>
+            ) : liveUrl ? (
+              <div className="mt-4 flex flex-col items-center gap-3">
+                <div className="rounded-2xl bg-white p-3.5 shadow-lg">
+                  <QRCodeSVG value={liveUrl} size={200} level="M" includeMargin={false} />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-medium text-slate-300">
+                  <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5">🧊 3D đồng bộ</span>
+                  <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5">🎤 Mic</span>
+                  <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5">📷 Camera</span>
+                  <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5">💬 Chat</span>
+                </div>
+
+                <div className="flex w-full items-center gap-1.5">
+                  <input
+                    readOnly
+                    value={liveUrl}
+                    onFocus={(e) => e.currentTarget.select()}
+                    className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-sky-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void copyLiveLink()}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500"
+                  >
+                    {copiedLive ? <Check size={13} /> : <Copy size={13} />}
+                    <span>{copiedLive ? "Đã chép" : "Sao chép"}</span>
+                  </button>
+                </div>
+
+                <div className="flex w-full items-center justify-between gap-2 border-t border-slate-800 pt-3">
+                  <a
+                    href={liveUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                  >
+                    <ExternalLink size={12} /> Mở thử trang khách
+                  </a>
+                  <button
+                    type="button"
+                    disabled={liveBusy}
+                    onClick={() => void stopLivestream()}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/60 bg-rose-600/20 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-600 hover:text-white disabled:opacity-50"
+                  >
+                    Tắt Livestream
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
+
       {/* Compact Google Meet-style Floating Dock */}
       <div className="fixed bottom-4 right-4 z-50 flex items-center gap-1.5 rounded-full border border-sky-400/40 bg-slate-950/90 px-2 py-1.5 text-xs font-semibold text-white shadow-xl backdrop-blur">
+        {canLivestream && (
+          <button
+            type="button"
+            onClick={() => void openLivestream()}
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 transition ${
+              liveToken
+                ? "border-rose-400 bg-rose-600 text-white shadow-[0_0_10px_rgba(244,63,94,0.6)]"
+                : "border-rose-500/60 bg-rose-500/20 text-rose-200 hover:bg-rose-600 hover:text-white"
+            }`}
+            title="Phát Livestream — tạo Link & mã QR mời người tham dự"
+          >
+            <Radio size={13} className={liveToken ? "animate-pulse" : ""} />
+            <span>{liveToken ? "LIVE" : "Livestream"}</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={() => void toggleMic()}

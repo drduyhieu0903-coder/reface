@@ -524,6 +524,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
         onSendChat={(text) => room.current.connection?.sendChat(text)}
         onRtcState={(active, audio, video) => room.current.connection?.sendRtcState(active, audio, video)}
         onRtcSignal={(to, kind, payload) => room.current.connection?.sendRtcSignal(to, kind, payload)}
+        canLivestream={effectiveRole === "owner"}
       />
     </div>
   );
