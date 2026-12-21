@@ -1,4 +1,5 @@
 import { uuid4 } from "@/shared/lib/uuid4";
+import { json } from "@/shared/api/client";
 import { applyOp, inverseOf, type ChatMessage, type ClientMessage, type LockKind, type MarkState, type Op, type Peer, type Rejection, type RtcPeerState, type RtcSignalKind, type ServerMessage } from "@/features/collab/collab-protocol";
 
 export const OFFLINE_QUEUE_MS = 60000;
@@ -64,11 +65,25 @@ export class CollabClient {
     this.setStatus("connecting");
     this.open();
   }
-  private open(): void {
-    if (this.stopped) return;
-    let ws: WebSocket;
-    try { ws = this.socket(this.url); } catch { this.disconnected(1006); return; }
+  private crossOriginJobId(): string | null {
+    try {
+      const target = new URL(this.url);
+      if (target.host === window.location.host) return null;
+      const match = target.pathname.match(/^\/api\/v1\/canvases\/([^/]+)\/live$/);
+      return match ? decodeURIComponent(match[1]) : null;
+    } catch {
+      return null;
+    }
+  }
+  private attachSocket(ws: WebSocket, authTicket: string | null): void {
     this.ws = ws;
+    if (authTicket) {
+      ws.onopen = () => {
+        if (this.ws !== ws || this.stopped) return;
+        try { ws.send(JSON.stringify({ t: "auth", ticket: authTicket })); }
+        catch { ws.close(); }
+      };
+    }
     ws.onmessage = (event) => {
       if (this.ws !== ws || this.stopped) return;
       let message: ServerMessage;
@@ -77,6 +92,30 @@ export class CollabClient {
     };
     ws.onclose = (event) => { if (this.ws === ws && !this.stopped) this.disconnected(event.code); };
     ws.onerror = () => { ws.close(); };
+  }
+  private open(): void {
+    if (this.stopped) return;
+    const crossJobId = this.crossOriginJobId();
+    if (crossJobId) {
+      void json<{ ticket: string }>("/api/auth/ws-ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ job_id: crossJobId }),
+      })
+        .then(({ ticket }) => {
+          if (this.stopped) return;
+          let ws: WebSocket;
+          try { ws = this.socket(this.url); } catch { this.disconnected(1006); return; }
+          this.attachSocket(ws, ticket);
+        })
+        .catch(() => {
+          if (!this.stopped) this.disconnected(1006);
+        });
+      return;
+    }
+    let ws: WebSocket;
+    try { ws = this.socket(this.url); } catch { this.disconnected(1006); return; }
+    this.attachSocket(ws, null);
   }
   private disconnected(code: number): void {
     this.ws = null;

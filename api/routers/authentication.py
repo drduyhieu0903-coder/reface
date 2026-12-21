@@ -11,6 +11,7 @@ from sqlalchemy import select
 from ..auth import (Principal, _dummy_hash, _passwords, csrf_token, login_limiter,
                     normalize_email, require_user, token_hash, user_payload,
                     validate_origin, verify_password)
+from ..collab.ws_auth import WS_TICKET_TTL_SEC, ws_tickets
 from ..config import Settings, get_settings
 from ..errors import ApiError
 from ..models import AuthSession, User, utcnow
@@ -62,6 +63,19 @@ def me(request: Request, response: Response, principal: Principal = Depends(requ
     response.headers["Cache-Control"] = "no-store"
     return {"user": principal.user_payload(), "csrf_token": csrf_token(request.state.auth_token),
             "expires_at": principal.expires_at}
+
+
+class WsTicketInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    job_id: str = Field(min_length=1, max_length=128)
+
+
+@router.post("/ws-ticket")
+def issue_ws_ticket(body: WsTicketInput, response: Response,
+                    principal: Principal = Depends(require_user)):
+    response.headers["Cache-Control"] = "no-store"
+    ticket = ws_tickets.issue(principal.id, principal.session_id, body.job_id)
+    return {"ticket": ticket, "expires_in": int(WS_TICKET_TTL_SEC)}
 
 
 @router.post("/logout", status_code=204)

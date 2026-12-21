@@ -10,7 +10,8 @@ from starlette.concurrency import run_in_threadpool
 
 from api.config import Settings, get_settings
 from api.collab.hub import PEER_DISCONNECTED, Peer, RoomFull
-from api.collab.ws_auth import authenticate_websocket, websocket_origin_allowed
+from api.collab.ws_auth import (authenticate_websocket, authenticate_websocket_ticket,
+                                websocket_origin_allowed)
 from api.sharing.access import resolve_canvas_access
 from api.sharing.service import resolve_public_canvas
 
@@ -64,9 +65,26 @@ async def public_canvas_live(websocket: WebSocket, settings: Settings = Depends(
 @router.websocket("/canvases/{job_id}/live")
 async def canvas_live(websocket: WebSocket, job_id: str, settings: Settings = Depends(get_settings)):
     # Complete the handshake so browsers receive our protocol close codes.
-    # No canvas data is sent until cookie, Origin and access checks pass.
+    # No canvas data is sent until cookie (or single-use ticket), Origin and access checks pass.
     await websocket.accept()
+    if not websocket_origin_allowed(websocket, settings):
+        await websocket.close(4401)
+        return
     principal = await run_in_threadpool(authenticate_websocket, websocket, settings)
+    if principal is None:
+        # Cross-origin split deployment fallback (e.g. Vercel -> separate WS origin):
+        # accept a single-use 30s ticket in the first JSON frame (never in URL/logs).
+        try:
+            raw_auth = await asyncio.wait_for(websocket.receive_text(), timeout=5)
+            auth_msg = json.loads(raw_auth)
+            ticket = auth_msg.get("ticket", "") if isinstance(auth_msg, dict) and auth_msg.get("t") == "auth" else ""
+        except Exception:
+            await websocket.close(4401)
+            return
+        if not isinstance(ticket, str) or not ticket:
+            await websocket.close(4401)
+            return
+        principal = await run_in_threadpool(authenticate_websocket_ticket, websocket, settings, ticket, job_id)
     if principal is None:
         await websocket.close(4401)
         return
