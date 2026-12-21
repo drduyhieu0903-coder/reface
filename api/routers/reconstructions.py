@@ -57,8 +57,13 @@ def load_job(store: JobStore, job_id: str) -> dict[str, Any]:
     return data
 
 
+_VALID_OPTION_KEYS = frozenset(ReconstructionOptions.model_fields.keys())
+
+
 def to_job(store: JobStore, data: dict[str, Any]) -> dict[str, Any]:
     out = dict(data)
+    if isinstance(out.get("options"), dict):
+        out["options"] = {k: v for k, v in out["options"].items() if k in _VALID_OPTION_KEYS}
     out["queue_position"] = store.queue_position(data["id"]) if data.get("status") == "queued" else None
     return out
 
