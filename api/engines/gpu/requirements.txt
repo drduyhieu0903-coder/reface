@@ -1,0 +1,2 @@
+# GPU setup additionally requires NVIDIA drivers and CUDA-enabled COLMAP.
+-r ../../requirements-gpu.txt

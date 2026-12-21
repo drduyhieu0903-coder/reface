@@ -1,0 +1,10 @@
+node_modules
+dist
+.npm-cache
+.taste-skill
+tests
+playwright-report
+test-results
+.env*
+*.tsbuildinfo
+.git

@@ -1,0 +1,74 @@
+import type { CanvasRole } from "@/shared/api/types";
+
+export type MarkKind = "stroke" | "measurement" | "annotation";
+export type Mark = { id: string; kind: MarkKind; data: Record<string, unknown> };
+export type MarkState = Mark & { seq: number; by: string | null };
+export type Op = { type: "mark.add"; mark: Mark } | { type: "mark.update"; id: string; data: Record<string, unknown> } | { type: "mark.delete"; id: string } | { type: "marks.reset"; marks: Mark[] };
+export type Peer = { conn: string; name: string; color: string; role: CanvasRole };
+export type LockKind = "mesh" | "texture";
+export type ChatMessage = {
+  id: number; conn: string; name: string; color: string; role: CanvasRole; text: string; at: string;
+};
+export type RtcPeerState = { audio: boolean; video: boolean };
+export type RtcSignalKind = "offer" | "answer" | "candidate" | "leave";
+export type StudioCamera = {
+  position: [number, number, number]; target: [number, number, number]; zoom: number;
+  lighting?: {
+    brightness: number; contrast: number; shininess: number; smoothShading: boolean;
+    lightPreset: string; renderMode: string;
+  };
+};
+export type Rejection = "stale" | "forbidden" | "invalid" | "limit";
+export type ServerMessage =
+  | { t: "welcome"; you: Peer; seq: number; marks: MarkState[]; peers: Peer[]; files_version?: number; chat?: ChatMessage[]; rtc_peers?: Record<string, RtcPeerState> }
+  | { t: "op"; seq: number; actor: string | null; cid: string; op: Op }
+  | { t: "nack"; cid: string; reason: Rejection }
+  | { t: "presence"; peers: Peer[] }
+  | { t: "cursor"; conn: string; p: [number, number, number] | null }
+  | { t: "role"; role: "viewer" | "editor" }
+  | { t: "lock.granted"; token: string; kind: LockKind }
+  | { t: "lock.denied"; by: Peer }
+  | { t: "lock"; by: Peer | null; kind: LockKind | null }
+  | { t: "snapshot"; version: number; saved_at: string; by: string | null }
+  | { t: "chat.msg"; msg: ChatMessage }
+  | { t: "rtc.peers"; peers: Record<string, RtcPeerState> }
+  | { t: "rtc.signal"; from: string; kind: RtcSignalKind; payload: Record<string, unknown> | null };
+export type ClientMessage =
+  | { t: "op"; cid: string; op: Op; expect?: number }
+  | { t: "cursor"; p: [number, number, number] | null }
+  | { t: "lock.request"; kind: LockKind }
+  | { t: "lock.release" | "lock.renew"; token: string }
+  | { t: "chat.send"; text: string }
+  | { t: "rtc.state"; active: boolean; audio: boolean; video: boolean }
+  | { t: "rtc.signal"; to: string; kind: RtcSignalKind; payload: Record<string, unknown> | null };
+export const STUDIO_MESSAGES = {
+  MODE: "ARUCO_COLLAB_MODE", RESET: "ARUCO_COLLAB_RESET", APPLY: "ARUCO_COLLAB_APPLY", CURSORS: "ARUCO_COLLAB_CURSORS",
+  OP: "ARUCO_COLLAB_OP", CURSOR: "ARUCO_COLLAB_CURSOR", UNDO: "ARUCO_COLLAB_UNDO",
+  LOCK: "ARUCO_COLLAB_LOCK", LOCK_REQUEST: "ARUCO_COLLAB_LOCK_REQUEST",
+  LOCK_RELEASE: "ARUCO_COLLAB_LOCK_RELEASE", LOCK_RESULT: "ARUCO_COLLAB_LOCK_RESULT",
+  CAMERA: "ARUCO_CAMERA", CAMERA_GET: "ARUCO_CAMERA_GET", CAMERA_SET: "ARUCO_CAMERA_SET",
+  PROJECT: "ARUCO_STUDIO_PROJECT", SAVE_RESULT: "ARUCO_STUDIO_SAVE_RESULT",
+  FOCUS: "ARUCO_STUDIO_FOCUS", FOCUS_STATE: "ARUCO_STUDIO_FOCUS_STATE", KEYBOARD: "ARUCO_STUDIO_KEYBOARD",
+} as const;
+
+export function applyOp(marks: ReadonlyMap<string, MarkState>, op: Op, seq: number, by: string | null): Map<string, MarkState> {
+  const result = op.type === "marks.reset" ? new Map<string, MarkState>() : new Map(marks);
+  switch (op.type) {
+    case "mark.add": result.set(op.mark.id, { ...op.mark, seq, by }); break;
+    case "mark.update": {
+      const before = result.get(op.id);
+      if (before) result.set(op.id, { ...before, data: op.data, seq, by });
+      break;
+    }
+    case "mark.delete": result.delete(op.id); break;
+    case "marks.reset": for (const mark of op.marks) result.set(mark.id, { ...mark, seq, by }); break;
+  }
+  return result;
+}
+export function inverseOf(op: Op, before: MarkState | undefined, seq: number): { op: Op; expect: number } {
+  if (op.type === "mark.add") return { op: { type: "mark.delete", id: op.mark.id }, expect: seq };
+  if (!before) throw new Error("An inverse requires the previous mark");
+  if (op.type === "mark.delete") return { op: { type: "mark.add", mark: { id: before.id, kind: before.kind, data: before.data } }, expect: -1 };
+  if (op.type === "mark.update") return { op: { type: "mark.update", id: op.id, data: before.data }, expect: seq };
+  throw new Error("A reset has no per-user inverse");
+}

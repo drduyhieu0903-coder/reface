@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs>
+<clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath>
+</defs>
+<g clip-path="url(#tile)">
+<rect width="512" height="512" fill="#2349F0"/>
+<path d="M84 158 L84 84 L158 84 M354 84 L428 84 L428 158 M428 354 L428 428 L354 428 M158 428 L84 428 L84 354" fill="none" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M148 185 L364 185 L364 320 L337 320 L337 212 L175 212 L175 320 L148 320 Z M229 239 L283 239 L283 293 L229 293 Z" fill="#FFFFFF" fill-rule="evenodd"/>
+
+<path d="M118 320.0 L394 320.0" stroke="#C8FF3E" stroke-width="13" stroke-linecap="round"/>
+
+</g>
+</svg>

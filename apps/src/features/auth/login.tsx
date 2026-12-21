@@ -1,0 +1,170 @@
+import { useState, type FormEvent } from "react";
+import { AlertCircle, Eye, EyeOff, Loader2, X } from "lucide-react";
+import { useAuth } from "@/features/auth/auth";
+import { Field } from "@/shared/components/common";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { ApiError } from "@/shared/api/client";
+import { LoginScanPanel } from "./login-scan-panel";
+
+type LoginNotice = {
+  message: string;
+  field?: "email" | "password";
+};
+
+export function LoginPage() {
+  const { login } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<LoginNotice | null>(null);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const invalidInput = event.currentTarget.querySelector<HTMLInputElement>("input:invalid");
+    if (invalidInput) {
+      const field = invalidInput.name === "email" ? "email" : "password";
+      const message = invalidInput.validity.typeMismatch
+        ? "Email chưa đúng định dạng."
+        : `Vui lòng nhập ${field === "email" ? "email" : "mật khẩu"}.`;
+      setNotice({ field, message });
+      invalidInput.focus();
+      return;
+    }
+
+    setBusy(true);
+    setNotice(null);
+    setShowPassword(false);
+    try {
+      await login(email.trim(), password);
+    } catch (error) {
+      setNotice({
+        message: error instanceof ApiError && error.status === 401
+          ? "Email hoặc mật khẩu không đúng."
+          : "Vui lòng thử lại sau.",
+      });
+    } finally {
+      setPassword("");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="login-layout" id="main-content">
+      <LoginScanPanel />
+
+      <section className="login-side" aria-labelledby="login-heading">
+        <p className="login-brand">
+          <img src="/icon.svg" alt="" width={28} height={28} />
+          Reface
+        </p>
+
+        <div className="login-form-wrap">
+          <h1 id="login-heading">Đăng nhập</h1>
+          <p className="login-promise">
+            Tái tạo khuôn mặt 3D để lập kế hoạch phẫu thuật ảo
+          </p>
+
+          <form className="mt-8 space-y-5" noValidate onSubmit={submit}>
+            <Field label="Email" id="login-email">
+              <Input
+                id="login-email"
+                name="email"
+                type="email"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-invalid={notice?.field === "email" || undefined}
+                aria-describedby={notice?.field === "email" ? "login-notice-message" : undefined}
+                required
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  setNotice(null);
+                }}
+                disabled={busy}
+                className="min-h-11 text-base aria-[invalid=true]:border-destructive"
+              />
+            </Field>
+            <Field label="Mật khẩu" id="login-password">
+              <div className="relative">
+                <Input
+                  id="login-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  aria-invalid={notice?.field === "password" || undefined}
+                  aria-describedby={notice?.field === "password" ? "login-notice-message" : undefined}
+                  required
+                  value={password}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    setNotice(null);
+                  }}
+                  disabled={busy}
+                  className="min-h-11 pe-12 text-base aria-[invalid=true]:border-destructive"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  disabled={busy}
+                  aria-controls="login-password"
+                  aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  className="absolute inset-y-0 end-0 h-full w-11 text-muted-foreground hover:bg-transparent hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                >
+                  {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                </Button>
+              </div>
+            </Field>
+
+            <Button
+              type="submit"
+              size="lg"
+              disabled={busy}
+              className="w-full text-sm"
+            >
+              {busy && (
+                <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+              )}
+              {busy ? "Đang đăng nhập…" : "Đăng nhập"}
+            </Button>
+          </form>
+        </div>
+
+        <p className="login-help">
+          Chưa có tài khoản? Quản trị viên phòng khám sẽ tạo và gửi thông tin đăng nhập cho bạn.
+        </p>
+      </section>
+      <div className={notice ? "login-toast" : "sr-only"}>
+        <div role="alert" aria-atomic="true" className="flex min-w-0 items-start gap-3">
+          {notice && (
+            <>
+              <AlertCircle size={18} className="mt-0.5 shrink-0 text-destructive" aria-hidden="true" />
+              <div>
+                <strong className="block text-sm font-semibold">Không thể đăng nhập</strong>
+                <p id="login-notice-message" className="mt-1 text-sm text-muted-foreground">{notice.message}</p>
+              </div>
+            </>
+          )}
+        </div>
+        {notice && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Đóng thông báo"
+            className="-my-1 -me-1 h-11 w-11 shrink-0 text-muted-foreground"
+            onClick={() => setNotice(null)}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        )}
+      </div>
+    </main>
+  );
+}

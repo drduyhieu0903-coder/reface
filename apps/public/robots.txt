@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /api/
+Disallow: /health
+
+Sitemap: https://app.scikms.com/sitemap.xml

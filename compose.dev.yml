@@ -1,0 +1,44 @@
+# Dev VPS behind the shared moctra Traefik (do not start compose.traefik.yml there).
+# Usage: docker compose -f compose.yml -f compose.dev.yml up -d --build
+# Do NOT include compose.override.yml (it publishes local ports).
+# Requirements: external network traefik-public exists; moctra's Traefik has
+#   --entrypoints.https.transport.respondingTimeouts.readTimeout=1800s (large uploads).
+# FE calls relative /api, so FRONTEND_DOMAIN keeps nginx same-origin proxying to api;
+# BACKEND_DOMAIN exposes the API directly (docs, Bearer clients).
+services:
+  api:
+    networks:
+      - default
+      - traefik-public
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-public
+      - traefik.constraint-label=traefik-public
+      - traefik.http.services.${STACK_NAME:-aruco}-api.loadbalancer.server.port=8000
+      - traefik.http.routers.${STACK_NAME:-aruco}-api-https.rule=Host(`${BACKEND_DOMAIN?Set BACKEND_DOMAIN in .env}`)
+      - traefik.http.routers.${STACK_NAME:-aruco}-api-https.entrypoints=https
+      - traefik.http.routers.${STACK_NAME:-aruco}-api-https.tls=true
+      - traefik.http.routers.${STACK_NAME:-aruco}-api-https.tls.certresolver=${CERT_RESOLVER:-le}
+      - traefik.http.routers.${STACK_NAME:-aruco}-api-https.service=${STACK_NAME:-aruco}-api
+      # Remove if the shared Traefik does not define the security-headers middleware.
+      - traefik.http.routers.${STACK_NAME:-aruco}-api-https.middlewares=security-headers
+
+  app:
+    networks:
+      - default
+      - traefik-public
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-public
+      - traefik.constraint-label=traefik-public
+      - traefik.http.services.${STACK_NAME:-aruco}-app.loadbalancer.server.port=80
+      - traefik.http.routers.${STACK_NAME:-aruco}-app-https.rule=Host(`${FRONTEND_DOMAIN?Set FRONTEND_DOMAIN in .env}`)
+      - traefik.http.routers.${STACK_NAME:-aruco}-app-https.entrypoints=https
+      - traefik.http.routers.${STACK_NAME:-aruco}-app-https.tls=true
+      - traefik.http.routers.${STACK_NAME:-aruco}-app-https.tls.certresolver=${CERT_RESOLVER:-le}
+      - traefik.http.routers.${STACK_NAME:-aruco}-app-https.service=${STACK_NAME:-aruco}-app
+      - traefik.http.routers.${STACK_NAME:-aruco}-app-https.middlewares=security-headers
+
+networks:
+  traefik-public:
+    external: true

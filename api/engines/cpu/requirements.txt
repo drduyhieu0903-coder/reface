@@ -1,0 +1,2 @@
+# Scientific engine dependencies are maintained by the backend.
+-r ../../requirements.txt

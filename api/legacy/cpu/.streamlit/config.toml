@@ -1,0 +1,19 @@
+[server]
+maxUploadSize = 4096
+enableXsrfProtection = false
+enableCORS = false
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+# Clinical precision theme. Base is pinned to light so the OS dark mode does not
+# flip widget colors; the in-app night mode is driven by CSS tokens in app.py.
+base = "light"
+primaryColor = "#0E6B6F"
+backgroundColor = "#F4F6F7"
+secondaryBackgroundColor = "#EEF2F3"
+textColor = "#16232A"
+borderColor = "#D3DCDF"
+baseRadius = "6px"
+font = "'Be Vietnam Pro':https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap, sans-serif"

@@ -1,0 +1,99 @@
+# React + FastAPI + PostgreSQL. Local HTTP ports: compose.override.yml.
+# Keep one API/dispatcher instance; the job queue is not distributed.
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aruco}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a strong POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-aruco}
+    volumes:
+      - aruco-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  api:
+    # PyCOLMAP wheels currently require Linux x86_64. Mac uses emulation.
+    platform: ${API_PLATFORM:-linux/amd64}
+    image: ${API_IMAGE:-aruco-api:local}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-aruco}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a strong POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-aruco}
+      API_BOOTSTRAP_ADMIN_EMAIL: ${API_BOOTSTRAP_ADMIN_EMAIL:-}
+      API_BOOTSTRAP_ADMIN_PASSWORD: ${API_BOOTSTRAP_ADMIN_PASSWORD:-}
+      API_SESSION_TTL_HOURS: ${API_SESSION_TTL_HOURS:-12}
+      API_COOKIE_SECURE: ${API_COOKIE_SECURE:-false}
+      API_CORS_ORIGINS: ${API_CORS_ORIGINS:-}
+      API_DATA_DIR: /app/data/api
+      API_MAX_VIDEO_MB: ${API_MAX_VIDEO_MB:-1024}
+      API_MAX_QUEUED_JOBS: ${API_MAX_QUEUED_JOBS:-10}
+      API_JOB_TIMEOUT_MIN: ${API_JOB_TIMEOUT_MIN:-60}
+      API_RETENTION_DAYS: ${API_RETENTION_DAYS:-7}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_RETAIN_INPUT_VIDEO: ${R2_RETAIN_INPUT_VIDEO:-false}
+      OMP_NUM_THREADS: ${ARUCO_CPUS:-4}
+      MKL_NUM_THREADS: ${ARUCO_CPUS:-4}
+      OPENBLAS_NUM_THREADS: ${ARUCO_CPUS:-4}
+      NUMEXPR_NUM_THREADS: ${ARUCO_CPUS:-4}
+    volumes:
+      - aruco-api-data:/app/data
+    deploy:
+      resources:
+        limits:
+          cpus: "${ARUCO_CPUS:-4}"
+          memory: ${ARUCO_MEMORY:-8G}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  app:
+    image: ${APP_IMAGE:-aruco-app:local}
+    build:
+      context: ./apps
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  # Preserve this key and Compose project name to reuse existing file storage.
+  aruco-api-data:
+  aruco-postgres-data:

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>3D Facial Reconstruction for Virtual Surgical Planning | Reface</title>
+    <meta
+      name="description"
+      content="Reface is a multi-view video-based 3D facial reconstruction workflow for virtual surgical planning."
+    />
+    <link rel="canonical" href="https://app.scikms.com/about/" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/icon.svg" />
+    <meta name="theme-color" content="#F8FAFF" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Reface" />
+    <meta property="og:url" content="https://app.scikms.com/about/" />
+    <meta property="og:title" content="3D Facial Reconstruction for Virtual Surgical Planning | Reface" />
+    <meta
+      property="og:description"
+      content="Reface is a multi-view video-based 3D facial reconstruction workflow for virtual surgical planning."
+    />
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f8faff;
+        --ink: #141821;
+        --muted: #515560;
+        --line: #e2e6ef;
+        --blue: #2349f0;
+        font: 1rem/1.65 system-ui, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      *, *::before, *::after { box-sizing: border-box; }
+      body { margin: 0; }
+      .wrap { width: min(100% - 2rem, 48rem); margin-inline: auto; }
+      header { border-bottom: 1px solid var(--line); }
+      header .wrap {
+        min-height: 4.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+      }
+      .brand { display: flex; align-items: center; gap: .625rem; font-weight: 650; }
+      a { color: var(--blue); text-underline-offset: .18em; }
+      a:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; border-radius: 2px; }
+      main { padding-block: clamp(2rem, 6vw, 4.5rem) 3rem; }
+      h1, h2 { margin: 0; line-height: 1.14; text-wrap: balance; }
+      h1 { max-width: 22ch; font-size: clamp(1.9rem, 5vw, 3.1rem); letter-spacing: -.035em; }
+      h2 { font-size: 1.3rem; letter-spacing: -.015em; }
+      p { margin: .75rem 0 0; color: var(--muted); max-width: 70ch; }
+      .intro { margin-top: 1rem; font-size: 1.1rem; }
+      section { margin-top: 2rem; border-top: 1px solid var(--line); padding-top: 1.5rem; }
+      ol { margin: .75rem 0 0; padding-inline-start: 1.5rem; max-width: 70ch; }
+      li { padding-inline-start: .35rem; margin-top: .55rem; color: var(--muted); }
+      li strong { color: var(--ink); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="brand"><img src="/icon.svg" alt="" width="32" height="32" /> Reface</div>
+        <a href="/login" lang="vi">Đăng nhập</a>
+      </div>
+    </header>
+    <main class="wrap">
+      <h1>3D facial reconstruction for virtual surgical planning</h1>
+      <p class="intro">Reface is a multi-view video-based 3D facial reconstruction workflow for virtual surgical planning. It turns a video of the face into a 3D surface model for review and annotation.</p>
+      <section aria-labelledby="workflow-heading">
+        <h2 id="workflow-heading">From video to 3D model</h2>
+        <ol>
+          <li><strong>Capture several views.</strong> Record the face from different angles with physical reference markers for scale.</li>
+          <li><strong>Reconstruct the facial surface.</strong> Upload the video and track reconstruction until the model is ready.</li>
+          <li><strong>Review the model.</strong> Inspect the surface from different angles, add notes and measurements, and download model files for further work.</li>
+        </ol>
+      </section>
+      <section aria-labelledby="planning-heading">
+        <h2 id="planning-heading">Use in virtual surgical planning</h2>
+        <p>Reface supports research workflows that use the reconstructed facial surface as a visual reference. Measurements can be interpreted in millimetres when the model has been scaled to millimetres.</p>
+      </section>
+    </main>
+  </body>
+</html>

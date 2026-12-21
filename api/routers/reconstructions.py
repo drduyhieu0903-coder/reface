@@ -1,0 +1,268 @@
+"""Reconstruction jobs: upload a video, poll status, download results."""
+
+from __future__ import annotations
+
+import json
+from contextlib import nullcontext
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import FileResponse
+from pydantic import ValidationError
+
+from ..config import Settings, get_settings
+from ..errors import ApiError
+from ..engines.registry import EngineUnavailableError, require_available
+from ..jobs.admission import QueueGate
+from ..jobs.store import ARCHIVE_NAME, JobStore, new_job_id
+from ..jobs.worker import JobWorker
+from ..schemas import (
+    RECONSTRUCTION_NAME_MAX_LENGTH,
+    JobDetail,
+    JobList,
+    OutputFileList,
+    ReconstructionNames,
+    ReconstructionOptions,
+)
+from ..uploads import receive_file_upload
+
+router = APIRouter(prefix="/reconstructions", tags=["reconstructions"])
+
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi"}
+
+
+def get_store(request: Request) -> JobStore:
+    principal = getattr(request.state, "principal", None)
+    if principal is None:
+        raise ApiError(401, "unauthorized", message="Vui lòng đăng nhập.")
+    return request.app.state.store.scoped(principal.id, principal.is_admin)
+
+
+def get_worker(request: Request) -> JobWorker | None:
+    return getattr(request.app.state, "worker", None)
+
+
+def load_job(store: JobStore, job_id: str) -> dict[str, Any]:
+    data = store.read(job_id)
+    if data is None:
+        raise ApiError(404, "job_not_found")
+    return data
+
+
+def to_job(store: JobStore, data: dict[str, Any]) -> dict[str, Any]:
+    out = dict(data)
+    out["queue_position"] = store.queue_position(data["id"]) if data.get("status") == "queued" else None
+    return out
+
+
+def require_succeeded(data: dict[str, Any]) -> None:
+    if data["status"] == "failed":
+        raise ApiError(409, "job_failed", detail=data.get("error"))
+    if data["status"] != "succeeded":
+        raise ApiError(409, "job_not_finished", detail={"status": data["status"]})
+
+
+def can_delete_reconstruction(store: JobStore, job: dict[str, Any]) -> bool:
+    # Unfinished jobs keep the existing worker-management permissions of the scoped store.
+    return job["status"] != "succeeded" or job["owner_id"] == str(store.actor_id)
+
+
+UPLOAD_OPENAPI = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "required": ["video"],
+                    "properties": {
+                        "video": {
+                            "type": "string",
+                            "format": "binary",
+                            "description": "Video quay quanh mặt bệnh nhân (mp4/mov/avi)",
+                        },
+                        "options": {
+                            "type": "string",
+                            "default": "{}",
+                            "description": "JSON của ReconstructionOptions",
+                        },
+                        "project_name": {
+                            "type": "string",
+                            "maxLength": RECONSTRUCTION_NAME_MAX_LENGTH,
+                            "description": "Tên dự án (tùy chọn)",
+                        },
+                        "patient_name": {
+                            "type": "string",
+                            "maxLength": RECONSTRUCTION_NAME_MAX_LENGTH,
+                            "description": "Tên bệnh nhân (tùy chọn)",
+                        },
+                    },
+                }
+            }
+        },
+    }
+}
+
+
+@router.post(
+    "",
+    status_code=202,
+    response_model=JobDetail,
+    summary="Tạo job tái tạo 3D từ video",
+    openapi_extra=UPLOAD_OPENAPI,
+)
+async def create_reconstruction(request: Request, settings: Settings = Depends(get_settings)):
+    """The body is parsed as a stream (see api/uploads.py): the video goes straight to the job folder."""
+    store = get_store(request)
+    worker = get_worker(request)
+    gate: QueueGate = request.app.state.queue_gate
+    job_id = new_job_id()
+
+    with gate.reserve():  # 429 before receiving anything when the queue is full
+        try:
+            upload = await receive_file_upload(
+                request,
+                file_field="video",
+                dest_dir=store.input_dir(job_id),
+                dest_stem="video",
+                allowed_extensions=VIDEO_EXTENSIONS,
+                max_bytes=settings.max_video_mb * 1024 * 1024,
+                max_mb=settings.max_video_mb,
+            )
+            try:
+                opts = ReconstructionOptions.model_validate_json(upload.fields.get("options") or "{}")
+            except ValidationError as exc:
+                raise ApiError(422, "invalid_options", detail=json.loads(exc.json(include_url=False)))
+            try:
+                names = ReconstructionNames(
+                    project_name=upload.fields.get("project_name", "").strip() or None,
+                    patient_name=upload.fields.get("patient_name", "").strip() or None,
+                )
+            except ValidationError as exc:
+                raise ApiError(
+                    422, "validation_error",
+                    message=f"Tên dự án và tên bệnh nhân phải hợp lệ và không quá {RECONSTRUCTION_NAME_MAX_LENGTH} ký tự.",
+                    detail=exc.errors(include_input=False, include_url=False),
+                ) from None
+            try:
+                require_available(opts.engine)
+            except EngineUnavailableError as exc:
+                raise ApiError(503, "engine_unavailable", detail={"engine": opts.engine, "reason": str(exc)}) from exc
+            # A queued job uses the exact camera profile present at submission,
+            # never a mutable profile changed while the job waits in the queue.
+            calibration = store.camera_profile(store.actor_id)
+            if calibration is not None:
+                (store.input_dir(job_id) / "camera_calibration.json").write_text(
+                    json.dumps(calibration, ensure_ascii=False, allow_nan=False), encoding="utf-8",
+                )
+            with worker.lock if worker else nullcontext():
+                data = store.create(job_id, upload.filename, opts.model_dump(), **names.model_dump())
+            if store.storage_enabled:
+                store.publish_retained_input(job_id)
+        except BaseException:
+            store.delete(job_id, strict=False)
+            raise
+    return {**to_job(store, data), "can_delete": True}
+
+
+@router.get("", response_model=JobList, summary="Liệt kê job (mới nhất trước)")
+def list_reconstructions(request: Request):
+    store = get_store(request)
+    return {"items": [to_job(store, j) for j in reversed(store.all())]}
+
+
+@router.get("/{job_id}", response_model=JobDetail, summary="Trạng thái và tiến độ của job")
+def get_reconstruction(job_id: str, request: Request):
+    store = get_store(request)
+    data = to_job(store, load_job(store, job_id))
+    data["can_delete"] = can_delete_reconstruction(store, data)
+    return data
+
+
+@router.get("/{job_id}/files", response_model=OutputFileList, summary="Danh sách tệp kết quả")
+def list_files(job_id: str, request: Request):
+    store = get_store(request)
+    data = load_job(store, job_id)
+    require_succeeded(data)
+    base = str(request.url_for("download_file", job_id=job_id, name="__name__"))
+    return {
+        "items": [
+            {"name": item["name"], "size_bytes": item["size_bytes"], "url": base.replace("__name__", item["name"])}
+            for item in store.output_metadata(job_id)
+        ]
+    }
+
+
+@router.get("/{job_id}/files/{name}", name="download_file", summary="Tải một tệp kết quả")
+def download_file(job_id: str, name: str, request: Request):
+    if name == ARCHIVE_NAME:
+        return download_archive(job_id, request)
+    store = get_store(request)
+    require_succeeded(load_job(store, job_id))
+    path = store.output_file(job_id, name)  # only names from the listing: no path traversal
+    if path is None:
+        raise ApiError(404, "file_not_found")
+    headers = {"Cache-Control": "private, no-store"} if name == "preview_frontal.png" else None
+    return FileResponse(path, filename=path.name, headers=headers)
+
+
+@router.get("/{job_id}/archive", summary="Tải toàn bộ kết quả (ZIP)")
+def download_archive(job_id: str, request: Request):
+    store = get_store(request)
+    require_succeeded(load_job(store, job_id))
+    archive = store.archive_file(job_id)
+    return FileResponse(archive, filename=f"aruco_{job_id[:8]}_results.zip", media_type="application/zip")
+
+
+@router.get("/{job_id}/input-video", summary="Tải video đầu vào nếu chính sách lưu giữ cho phép")
+def download_input_video(job_id: str, request: Request):
+    store = get_store(request)
+    data = load_job(store, job_id)
+    if not store.retain_input_video:
+        raise ApiError(404, "file_not_found", message="Video đầu vào không được lưu giữ cho phiên này.")
+    path = store.retained_input_video(job_id)
+    if path is None:
+        raise ApiError(404, "file_not_found", message="Video đầu vào không còn trong kho lưu trữ.")
+    return FileResponse(path, filename=Path(data.get("input_filename") or path.name).name)
+
+
+async def delete_project(job_id: str, request: Request, *, studio_only: bool = False) -> Response:
+    from .studio_page import _save_lock
+
+    store = get_store(request)
+    worker = get_worker(request)
+
+    def authorize() -> None:
+        job = load_job(store, job_id)
+        if studio_only:
+            require_succeeded(job)
+        if not can_delete_reconstruction(store, job):
+            raise ApiError(403, "forbidden", "Chỉ người tạo mới có thể xóa dự án này.")
+
+    def delete_files() -> None:
+        with _save_lock(job_id):
+            authorize()
+            store.delete(job_id)
+
+    def delete() -> None:
+        if worker is None:
+            delete_files()
+            return
+        authorize()
+        # Retry if the worker starts the job between cancel() and acquiring its lock.
+        for _ in range(3):
+            if worker.cancel(job_id):
+                with worker.lock:
+                    if worker.current_job_id != job_id:
+                        delete_files()
+                        return
+        raise ApiError(503, "internal_error", "Không dừng được job đang chạy, vui lòng thử lại.")
+
+    await request.app.state.canvas_hub.delete_canvas(job_id, delete)
+    return Response(status_code=204)
+
+
+@router.delete("/{job_id}", status_code=204, summary="Xóa job (hủy nếu đang chạy)")
+async def delete_reconstruction(job_id: str, request: Request):
+    return await delete_project(job_id, request)

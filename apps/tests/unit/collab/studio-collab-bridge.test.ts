@@ -1,0 +1,168 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { createContext, runInContext } from "node:vm";
+import { afterEach, expect, it, vi } from "vitest";
+
+// Execute the generated page's real drawing code with its vendored Three.js.
+// Only WebGL initialization/rendering is replaced; no websocket/DB is mocked.
+function studio(cryptoApi: Pick<Crypto, "getRandomValues"> & Partial<Pick<Crypto, "randomUUID">> = crypto) {
+  const directory = resolve(process.cwd(), "../api/services/studio_viewer");
+  const html = readFileSync(resolve(directory, "studio.html"), "utf8");
+  const code = Array.from(html.matchAll(/<script>([\s\S]*?)<\/script>/g)).at(-1)![1]
+    .replaceAll(/__ARUCO_[A-Z0-9_]+__/g, "1")
+    .replace(/            init\(\);\s*$/, `
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(); camera.position.set(0,0,100);
+      renderer = {domElement:document.createElement("canvas")};
+      controls = {enabled:true};
+      targetObject = new THREE.Mesh(new THREE.PlaneGeometry(10,10),new THREE.MeshBasicMaterial());
+      scene.add(targetObject); raycaster = new THREE.Raycaster();
+    `);
+  const postMessage = vi.fn();
+  const context = createContext({ document, console, crypto: cryptoApi, performance, setTimeout: () => 0, clearTimeout() {},
+    requestAnimationFrame: () => 0, addEventListener() {}, innerWidth: 1000, innerHeight: 780, confirm: () => true,
+    parent: { postMessage } });
+  runInContext("window = this; self = this;", context);
+  runInContext(readFileSync(resolve(directory, "vendor/three.min.js"), "utf8"), context);
+  runInContext(code, context);
+  const run = (source: string) => runInContext(source, context);
+  return { run, postMessage };
+}
+afterEach(() => document.querySelectorAll(".annotation-label,.floating-label,.aruco-peer-label").forEach(el => el.remove()));
+const note = { id: "7c1291e4-0587-4e60-9ac2-d1395e956f88", kind: "annotation", data: { number: 1, point: [0, 0, 0], offset: [20, -40], text: "sẹo cũ", color: 0x2349F0 } };
+
+it("replays UUID marks without re-emitting them and updates annotations in place", () => {
+  const { run, postMessage } = studio();
+  run("arucoLive = true");
+  run(`arucoApplyRemote(${JSON.stringify({ type: "mark.add", mark: note })})`);
+  expect(postMessage).not.toHaveBeenCalled();
+  expect(run("arucoMarkList()[0].id")).toBe(note.id);
+  const label = document.querySelector(".annotation-label");
+  run(`arucoApplyRemote(${JSON.stringify({ type: "mark.update", id: note.id, data: { ...note.data, point: [1, 2, 3], text: "changed", offset: [10, 11] } })})`);
+  expect(document.querySelector(".annotation-label")).toBe(label);
+  expect(run("arucoMarkList()[0].data.point")).toEqual([1, 2, 3]);
+  expect(run("arucoMarkList()[0].data.text")).toBe("changed");
+  expect(postMessage).not.toHaveBeenCalled();
+  run(`arucoApplyRemote(${JSON.stringify({ type: "mark.delete", id: note.id })})`);
+  expect(document.querySelector(".annotation-label")).toBeNull();
+  expect(run("drawnObjects.length + annotations.length")).toBe(0);
+});
+
+it("assigns UUIDs to local notes and routes live undo only to the parent", () => {
+  const { run, postMessage } = studio();
+  run("arucoLive = true; createAnnotation(new THREE.Vector3(1,2,3), null)");
+  const op = postMessage.mock.calls[0][0].op;
+  expect(op.type).toBe("mark.add");
+  expect(op.mark.id).toMatch(/^[0-9a-f-]{14}4[0-9a-f-]{21}$/);
+  run("window.undo()");
+  expect(postMessage).toHaveBeenLastCalledWith({ type: "ARUCO_COLLAB_UNDO" }, "*");
+  expect(run("annotations.length")).toBe(1);
+  run("arucoRole = 'viewer'; createAnnotation(new THREE.Vector3(),null)");
+  expect(run("annotations.length")).toBe(1);
+});
+
+it("deletes a restored note without dragging it and syncs only that note's deletion", () => {
+  const { run, postMessage } = studio();
+  run(`arucoLive = true; arucoApplyRemote(${JSON.stringify({ type: "mark.add", mark: note })})`);
+  run("createAnnotation(new THREE.Vector3(1,2,3), null)");
+  const button = document.querySelector<HTMLButtonElement>('button[aria-label="Xóa ghi chú"]')!;
+  expect(button).not.toBeNull();
+
+  postMessage.mockClear();
+  run("arucoRole = 'viewer'");
+  button.click();
+  expect(run("annotations.length")).toBe(2);
+  expect(postMessage).not.toHaveBeenCalled();
+
+  run("arucoRole = 'editor'");
+  button.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  expect(run("isDraggingAnnotation")).toBe(false);
+  button.click();
+  expect(run("annotations.length")).toBe(1);
+  expect(run("drawnObjects.length")).toBe(1);
+  expect(document.querySelectorAll(".annotation-label")).toHaveLength(1);
+  expect(postMessage.mock.calls).toEqual([[{ type: "ARUCO_COLLAB_OP", op: { type: "mark.delete", id: note.id } }, "*"]]);
+});
+
+it("removes a remote stroke's complete geometry and clears all marks on reset", () => {
+  const { run, postMessage } = studio();
+  const mark = { id: note.id, kind: "stroke", data: { points: [[0, 0, 0], [1, 1, 0], [2, 1, 0]], style: { color: 0, opacity: 1, lineWidth: 0.002, zoom: 300 } } };
+  run(`arucoLive = true; arucoApplyRemote(${JSON.stringify({ type: "mark.add", mark })})`);
+  expect(run("drawnObjects.length")).toBeGreaterThan(0);
+  run(`arucoApplyRemote(${JSON.stringify({ type: "mark.delete", id: mark.id })})`);
+  expect(run("drawnObjects.length")).toBe(0);
+  run(`arucoApplyRemote(${JSON.stringify({ type: "mark.add", mark: note })})`);
+  run("arucoApplyRemote({type:'marks.reset',marks:[]})");
+  expect(run("arucoMarkList().length")).toBe(0);
+  expect(postMessage).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["distance", [[0, 0, 0], [2, 0, 0]]],
+  ["direct-distance", [[0, 0, 0], [2, 0, 0]]],
+  ["angle", [[1, 0, 0], [0, 0, 0], [0, 1, 0]]],
+  ["area", [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 0, 0]]],
+])("replays %s measurements with their UUID and removes the label and all geometry", (type, points) => {
+  const { run, postMessage } = studio();
+  const mark = { id: note.id, kind: "measurement", data: { type, points, offset: [10, 20], style: { color: 0, opacity: 1, lineWidth: 0.002, zoom: 300 } } };
+  run(`arucoLive = true; arucoApplyRemote(${JSON.stringify({ type: "mark.add", mark })})`);
+  expect(run("arucoMarkList()[0].id")).toBe(mark.id);
+  expect(run("arucoMarkList()[0].data.offset")).toEqual([10, 20]);
+  run(`arucoApplyRemote(${JSON.stringify({ type: "mark.delete", id: mark.id })})`);
+  expect(run("drawnObjects.length + measurements.length + floatingLabels.length")).toBe(0);
+  expect(document.querySelector(".floating-label")).toBeNull();
+  expect(postMessage).not.toHaveBeenCalled();
+});
+
+it("erases a whole grouped distance mark rather than leaving an unerasable group", () => {
+  const { run, postMessage } = studio();
+  const mark = { id: note.id, kind: "measurement", data: { type: "direct-distance", points: [[0, 0, 0], [2, 0, 0]], offset: [0, 0], style: { color: 0, opacity: 1, lineWidth: 0.002, zoom: 300 } } };
+  run(`arucoLive = true; arucoApplyRemote(${JSON.stringify({ type: "mark.add", mark })})`);
+  run("eraseAtPoint(new THREE.Vector3(1,0,0))");
+  expect(run("arucoMarkList().length")).toBe(0);
+  expect(postMessage).toHaveBeenCalledWith({ type: "ARUCO_COLLAB_OP", op: { type: "mark.delete", id: mark.id } }, "*");
+});
+
+it("erases the middle of a two-point line and syncs the deletion after replay", () => {
+  const { run, postMessage } = studio();
+  run(`
+    arucoLive = true;
+    currentZoom = 100;
+    camera.updateMatrixWorld();
+    mouse = new THREE.Vector2();
+    renderer.domElement.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 200 });
+    function clickCanvas(x) {
+      lastClickTime = 0;
+      const event = { clientX: x, clientY: 100, button: 0 };
+      onDown(event);
+      onUp(event);
+    }
+    currentTool = 'line';
+    clickCanvas(94);
+    clickCanvas(106);
+  `);
+  expect(run("drawnObjects.length")).toBe(1);
+
+  run("currentTool = 'eraser'; eraserRadius = 0.01; clickCanvas(100)");
+  expect(run("drawnObjects.length")).toBe(0);
+  const addOp = postMessage.mock.calls[0]?.[0].op;
+  expect(addOp).toMatchObject({ type: "mark.add", mark: { kind: "stroke" } });
+  const { id } = addOp.mark;
+  const deleteOp = { type: "mark.delete", id };
+  expect(postMessage).toHaveBeenLastCalledWith({ type: "ARUCO_COLLAB_OP", op: deleteOp }, "*");
+
+  run(`arucoApplyRemote(${JSON.stringify(addOp)})`);
+  expect(run("drawnObjects.length")).toBe(1);
+  expect(run("arucoMarkList()[0].id")).toBe(id);
+  postMessage.mockClear();
+  run("clickCanvas(100)");
+  expect(run("drawnObjects.length")).toBe(0);
+  expect(postMessage.mock.calls).toEqual([[{ type: "ARUCO_COLLAB_OP", op: deleteOp }, "*"]]);
+});
+
+
+it.each([false, true])("creates v4 mark IDs without randomUUID when live mode is %s", live => {
+  const { run } = studio({ getRandomValues: crypto.getRandomValues.bind(crypto) });
+  run(`arucoLive = ${live}; createAnnotation(new THREE.Vector3(1,2,3), null)`);
+  expect(run("arucoMarkList()[0].id")).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});

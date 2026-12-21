@@ -1,0 +1,273 @@
+import { uuid4 } from "@/shared/lib/uuid4";
+import { applyOp, inverseOf, type ChatMessage, type ClientMessage, type LockKind, type MarkState, type Op, type Peer, type Rejection, type RtcPeerState, type RtcSignalKind, type ServerMessage } from "@/features/collab/collab-protocol";
+
+export const OFFLINE_QUEUE_MS = 60000;
+export type CollabStatus = "connecting" | "live" | "offline" | "closed";
+export type CloseReason = "revoked" | "not_found" | "full" | "unauthorized";
+export type CollabEvents = {
+  onWelcome(you: Peer, marks: MarkState[], seq: number, filesVersion?: number): void;
+  onOp(op: Op, seq: number, actor: string | null, own: boolean): void;
+  onPeers(peers: Peer[]): void;
+  onCursor(conn: string, p: [number, number, number] | null): void;
+  onRole(role: "viewer" | "editor"): void;
+  onStatus(status: CollabStatus): void;
+  onClosed(reason: CloseReason): void;
+  onNotice(message: string): void;
+  onRejected(cid: string, reason: Rejection): void;
+  onLock(by: Peer | null, kind: LockKind | null): void;
+  onSnapshot(version: number, savedAt: string, by: string | null): void;
+  onChatHistory?(messages: ChatMessage[]): void;
+  onChat?(message: ChatMessage): void;
+  onRtcPeers?(peers: Record<string, RtcPeerState>): void;
+  onRtcSignal?(from: string, kind: RtcSignalKind, payload: Record<string, unknown> | null): void;
+};
+export function liveUrl(jobId: string, loc: Pick<Location, "protocol" | "host"> = window.location): string {
+  const wsOrigin = (import.meta.env.VITE_WS_ORIGIN as string | undefined)?.replace(/\/+$/, "");
+  if (wsOrigin) return `${wsOrigin}/api/v1/canvases/${encodeURIComponent(jobId)}/live`;
+  return `${loc.protocol === "https:" ? "wss" : "ws"}://${loc.host}/api/v1/canvases/${encodeURIComponent(jobId)}/live`;
+}
+type Pending = { message: Extract<ClientMessage, { t: "op" }>; at: number; undo: boolean; sent: boolean };
+type LockResult = { token: string } | { by: Peer } | { offline: true };
+type LockRequest = { kind: LockKind; resolve: (result: LockResult) => void; timer: ReturnType<typeof setTimeout> };
+const LOCK_RENEW_MS = 30000;
+const LOCK_REQUEST_MS = 10000;
+type Options = { socket?: (url: string) => WebSocket; now?: () => number; queueMs?: number; backoffMs?: number[] };
+export class CollabClient {
+  private ws: WebSocket | null = null;
+  private status: CollabStatus = "closed";
+  private stopped = false;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private attempt = 0;
+  private state = new Map<string, MarkState>();
+  private pending = new Map<string, Pending>();
+  private history: { op: Op; expect: number }[] = [];
+  private you: Peer | null = null;
+  private lastCursor = -Infinity;
+  private seq = 0;
+  private lockRequest: LockRequest | null = null;
+  private lockToken: string | null = null;
+  private lockTimer: ReturnType<typeof setInterval> | null = null;
+  private socket: (url: string) => WebSocket;
+  private now: () => number;
+  private queueMs: number;
+  private backoffMs: number[];
+  constructor(private url: string, private events: CollabEvents, options: Options = {}) {
+    this.socket = options.socket ?? ((url) => new WebSocket(url));
+    this.now = options.now ?? Date.now;
+    this.queueMs = options.queueMs ?? OFFLINE_QUEUE_MS;
+    this.backoffMs = options.backoffMs?.length ? options.backoffMs : [500, 1000, 2000, 5000, 10000];
+  }
+  private setStatus(status: CollabStatus) { this.status = status; this.events.onStatus(status); }
+  connect(): void {
+    if (this.ws || this.timer) return;
+    this.stopped = false;
+    this.setStatus("connecting");
+    this.open();
+  }
+  private open(): void {
+    if (this.stopped) return;
+    let ws: WebSocket;
+    try { ws = this.socket(this.url); } catch { this.disconnected(1006); return; }
+    this.ws = ws;
+    ws.onmessage = (event) => {
+      if (this.ws !== ws || this.stopped) return;
+      let message: ServerMessage;
+      try { message = JSON.parse(event.data); } catch { return; }
+      this.receive(message);
+    };
+    ws.onclose = (event) => { if (this.ws === ws && !this.stopped) this.disconnected(event.code); };
+    ws.onerror = () => { ws.close(); };
+  }
+  private disconnected(code: number): void {
+    this.ws = null;
+    this.finishLockRequest({ offline: true });
+    this.clearLock();
+    for (const item of this.pending.values()) item.sent = false;
+    const reasons: Record<number, CloseReason> = { 4403: "revoked", 4404: "not_found", 4429: "full", 4401: "unauthorized" };
+    if (reasons[code]) {
+      this.stopped = true; this.pending.clear(); this.setStatus("closed"); this.events.onClosed(reasons[code]); return;
+    }
+    this.setStatus("offline");
+    const delay = this.backoffMs[Math.min(this.attempt++, this.backoffMs.length - 1)];
+    this.timer = setTimeout(() => { this.timer = null; this.open(); }, delay);
+  }
+  private receive(message: ServerMessage): void {
+    switch (message.t) {
+      case "welcome": {
+        this.you = message.you; this.seq = message.seq;
+        this.state = new Map(message.marks.map((mark) => [mark.id, mark]));
+        this.attempt = 0; this.setStatus("live");
+        this.events.onWelcome(message.you, this.marks(), message.seq, message.files_version);
+        this.events.onPeers(message.peers);
+        if (message.chat) this.events.onChatHistory?.(message.chat);
+        if (message.rtc_peers) this.events.onRtcPeers?.(message.rtc_peers);
+        let dropped = false;
+        for (const [cid, item] of this.pending) {
+          if (this.now() - item.at > this.queueMs) { this.pending.delete(cid); dropped = true; }
+          else if (!item.sent) this.transmit(item);
+        }
+        if (dropped) this.events.onNotice("Một số thao tác khi mất kết nối không được lưu.");
+        break;
+      }
+      case "op": {
+        if (message.seq <= this.seq) break;
+        const before = message.op.type === "marks.reset" ? undefined : this.state.get(message.op.type === "mark.add" ? message.op.mark.id : message.op.id);
+        const pending = this.pending.get(message.cid);
+        const own = message.actor === this.you?.conn;
+        this.state = applyOp(this.state, message.op, message.seq, message.actor);
+        this.seq = message.seq;
+        if (own) {
+          this.pending.delete(message.cid);
+          if (!pending?.undo && message.op.type !== "marks.reset") this.history.push(inverseOf(message.op, before, message.seq));
+          else if (pending?.undo && message.op.type !== "marks.reset") {
+            // My successful inverse advances the mark too. Rebase the next
+            // inverse for this mark; another actor's edit is never rebased.
+            const id = message.op.type === "mark.add" ? message.op.mark.id : message.op.id;
+            for (let i = this.history.length - 1; i >= 0; i--) {
+              const entry = this.history[i];
+              if (entry.op.type !== "marks.reset" && (entry.op.type === "mark.add" ? entry.op.mark.id : entry.op.id) === id) {
+                if (entry.expect >= 0) entry.expect = message.seq;
+                break;
+              }
+            }
+          }
+        }
+        if (message.op.type === "marks.reset") this.history = [];
+        this.events.onOp(message.op, message.seq, message.actor, own);
+        break;
+      }
+      case "nack": {
+        if (message.cid === "") {
+          this.finishLockRequest({ offline: true });
+          break;
+        }
+        const item = this.pending.get(message.cid);
+        this.pending.delete(message.cid);
+        if (item?.undo) {
+          if (message.reason === "stale") this.events.onNotice("Không hoàn tác được vì người khác đã thay đổi đánh dấu này.");
+        } else this.events.onRejected(message.cid, message.reason);
+        break;
+      }
+      case "presence": this.events.onPeers(message.peers); break;
+      case "cursor": this.events.onCursor(message.conn, message.p); break;
+      case "role":
+        if (this.you) this.you.role = message.role;
+        if (message.role === "viewer") {
+          if (this.lockToken) this.releaseLock(this.lockToken);
+          this.finishLockRequest({ offline: true });
+        }
+        this.events.onRole(message.role);
+        break;
+      case "lock.granted":
+        if (this.lockRequest?.kind !== message.kind) {
+          this.sendControl({ t: "lock.release", token: message.token });
+          break;
+        }
+        this.clearLock();
+        this.lockToken = message.token;
+        this.lockTimer = setInterval(() => {
+          this.sendControl({ t: "lock.renew", token: message.token });
+        }, LOCK_RENEW_MS);
+        this.finishLockRequest({ token: message.token });
+        break;
+      case "lock.denied":
+        this.finishLockRequest({ by: message.by });
+        break;
+      case "lock":
+        if (!message.by || message.by.conn !== this.you?.conn) this.clearLock();
+        this.events.onLock(message.by, message.kind);
+        break;
+      case "snapshot":
+        this.events.onSnapshot(message.version, message.saved_at, message.by);
+        break;
+      case "chat.msg":
+        this.events.onChat?.(message.msg);
+        break;
+      case "rtc.peers":
+        this.events.onRtcPeers?.(message.peers);
+        break;
+      case "rtc.signal":
+        this.events.onRtcSignal?.(message.from, message.kind, message.payload);
+        break;
+    }
+  }
+  private sendControl(message: ClientMessage): boolean {
+    const ws = this.ws;
+    if (this.status !== "live" || ws?.readyState !== 1) return false;
+    try { ws.send(JSON.stringify(message)); return true; }
+    catch { ws.close(); return false; }
+  }
+  private finishLockRequest(result: LockResult): void {
+    const pending = this.lockRequest;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    this.lockRequest = null;
+    pending.resolve(result);
+  }
+  private clearLock(): void {
+    if (this.lockTimer !== null) clearInterval(this.lockTimer);
+    this.lockTimer = null;
+    this.lockToken = null;
+  }
+  requestLock(kind: LockKind): Promise<LockResult> {
+    if (this.status !== "live" || this.lockRequest || this.lockToken || this.you?.role === "viewer") {
+      return Promise.resolve({ offline: true });
+    }
+    return new Promise(resolve => {
+      const timer = setTimeout(() => {
+        this.finishLockRequest({ offline: true });
+        this.ws?.close();
+      }, LOCK_REQUEST_MS);
+      this.lockRequest = { kind, resolve, timer };
+      if (!this.sendControl({ t: "lock.request", kind })) this.finishLockRequest({ offline: true });
+    });
+  }
+  releaseLock(token: string): void {
+    if (this.lockToken !== token) return;
+    this.clearLock();
+    this.sendControl({ t: "lock.release", token });
+  }
+  private transmit(item: Pending): void {
+    if (this.status !== "live" || this.ws?.readyState !== 1) return;
+    try { this.ws.send(JSON.stringify(item.message)); item.sent = true; }
+    catch { this.ws.close(); }
+  }
+  private enqueue(op: Op, undo: boolean, expect?: number): string {
+    const cid = uuid4();
+    const item: Pending = { message: { t: "op", cid, op, ...(expect !== undefined ? { expect } : {}) }, at: this.now(), undo, sent: false };
+    if (!this.stopped) { this.pending.set(cid, item); this.transmit(item); }
+    return cid;
+  }
+  send(op: Op): string { return this.enqueue(op, false); }
+  cursor(p: [number, number, number] | null): void {
+    if (this.status !== "live" || this.ws?.readyState !== 1 || this.now() - this.lastCursor < 50) return;
+    this.lastCursor = this.now(); this.ws.send(JSON.stringify({ t: "cursor", p }));
+  }
+  sendChat(text: string): boolean {
+    const clean = text.trim().slice(0, 800);
+    if (!clean) return false;
+    return this.sendControl({ t: "chat.send", text: clean });
+  }
+  sendRtcState(active: boolean, audio: boolean, video: boolean): boolean {
+    return this.sendControl({ t: "rtc.state", active, audio, video });
+  }
+  sendRtcSignal(to: string, kind: RtcSignalKind, payload: Record<string, unknown> | null): boolean {
+    return this.sendControl({ t: "rtc.signal", to, kind, payload });
+  }
+  undo(): boolean {
+    if (Array.from(this.pending.values()).some(item => item.undo)) return false;
+    const inverse = this.history.pop();
+    if (!inverse || this.stopped) return false;
+    this.enqueue(inverse.op, true, inverse.expect); return true;
+  }
+  marks(): MarkState[] { return Array.from(this.state.values()); }
+  close(): void {
+    this.stopped = true;
+    if (this.lockToken) this.releaseLock(this.lockToken);
+    this.finishLockRequest({ offline: true });
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    const ws = this.ws; this.ws = null; ws?.close();
+    this.pending.clear(); this.history = []; this.setStatus("closed");
+  }
+}

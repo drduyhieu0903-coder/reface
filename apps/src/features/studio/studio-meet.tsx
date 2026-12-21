@@ -1,0 +1,650 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  MessageSquare,
+  Mic,
+  MicOff,
+  PhoneOff,
+  Send,
+  Video,
+  VideoOff,
+  X,
+} from "lucide-react";
+import type { ChatMessage, Peer, RtcPeerState, RtcSignalKind } from "@/features/collab";
+import { roleText } from "@/shared/i18n/vi";
+
+const RTC_CONFIG: RTCConfiguration = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    { urls: "stun:stun2.l.google.com:19302" },
+  ],
+};
+
+const QUICK_CHIPS = ["👍 Đồng ý", "🔍 Zoom mũi", "📏 Kiểm tra đo", "✏️ Xem đánh dấu"];
+
+export type IncomingRtcSignal = {
+  seq: number;
+  from: string;
+  kind: RtcSignalKind;
+  payload: Record<string, unknown> | null;
+};
+
+type StudioMeetProps = {
+  jobId: string;
+  live: boolean;
+  you: string | null;
+  peers: Peer[];
+  messages: ChatMessage[];
+  rtcPeers: Record<string, RtcPeerState>;
+  incomingSignal: IncomingRtcSignal | null;
+  onSendChat: (text: string) => void;
+  onRtcState: (active: boolean, audio: boolean, video: boolean) => void;
+  onRtcSignal: (to: string, kind: RtcSignalKind, payload: Record<string, unknown> | null) => void;
+};
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toLocaleUpperCase("vi");
+  return (parts[0] || "BS").slice(0, 2).toLocaleUpperCase("vi");
+}
+
+function formatClock(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+}
+
+function VideoTile({
+  stream,
+  name,
+  color,
+  roleLabel,
+  isLocal,
+  audioOn,
+  videoOn,
+  speaking,
+}: {
+  stream: MediaStream | null;
+  name: string;
+  color: string;
+  roleLabel: string;
+  isLocal: boolean;
+  audioOn: boolean;
+  videoOn: boolean;
+  speaking: boolean;
+}) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el && el.srcObject !== stream) {
+      el.srcObject = stream;
+      if (stream) void el.play().catch(() => {});
+    }
+  }, [stream]);
+
+  const showVideo = Boolean(
+    videoOn && stream && stream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled),
+  );
+
+  return (
+    <div
+      className={`relative aspect-[4/3] w-full overflow-hidden rounded-lg border-2 bg-slate-950 transition ${
+        speaking ? "border-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.55)]" : "border-slate-700/80"
+      }`}
+    >
+      <video
+        ref={ref}
+        autoPlay
+        playsInline
+        muted={isLocal}
+        className={`h-full w-full object-cover ${isLocal ? "scale-x-[-1]" : ""} ${showVideo ? "opacity-100" : "opacity-0"}`}
+      />
+      {!showVideo && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-slate-900 text-slate-200">
+          <span
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold text-white"
+            style={{ backgroundColor: color || "#2563eb" }}
+          >
+            {initials(name)}
+          </span>
+          <span className="text-[10px] text-slate-400">Đã tắt camera</span>
+        </div>
+      )}
+      <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex items-center justify-between gap-1">
+        <span className="truncate rounded bg-slate-950/80 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+          {name} {isLocal ? "(Bạn)" : ""} · {roleLabel}
+        </span>
+        <span className="rounded bg-slate-950/80 p-0.5 text-white">
+          {audioOn ? <Mic size={11} className="text-emerald-400" /> : <MicOff size={11} className="text-rose-400" />}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function StudioMeet({
+  jobId,
+  live,
+  you,
+  peers,
+  messages,
+  rtcPeers,
+  incomingSignal,
+  onSendChat,
+  onRtcState,
+  onRtcSignal,
+}: StudioMeetProps) {
+  const [chatOpen, setChatOpen] = useState(false);
+  const [seenCount, setSeenCount] = useState(0);
+  const [draft, setDraft] = useState("");
+  const [inCall, setInCall] = useState(false);
+  const [micOn, setMicOn] = useState(false);
+  const [camOn, setCamOn] = useState(false);
+  const [gridCollapsed, setGridCollapsed] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
+  const [speakingMap, setSpeakingMap] = useState<Record<string, boolean>>({});
+
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const pcsRef = useRef<Record<string, RTCPeerConnection>>({});
+  const analysersRef = useRef<Record<string, { ctx: AudioContext; analyser: AnalyserNode; data: Uint8Array<ArrayBuffer> }>>({});
+  const feedRef = useRef<HTMLDivElement>(null);
+  const onRtcSignalRef = useRef(onRtcSignal);
+  onRtcSignalRef.current = onRtcSignal;
+  const onRtcStateRef = useRef(onRtcState);
+  onRtcStateRef.current = onRtcState;
+  const micRef = useRef(micOn);
+  micRef.current = micOn;
+  const camRef = useRef(camOn);
+  camRef.current = camOn;
+  const rtcPeersRef = useRef(rtcPeers);
+  rtcPeersRef.current = rtcPeers;
+
+  const peerMap = useMemo(() => new Map(peers.map((p) => [p.conn, p])), [peers]);
+  const jitsiUrl = useMemo(() => `https://meet.jit.si/ArUcoVSP-${jobId.replace(/[^A-Za-z0-9]/g, "").slice(0, 16)}`, [jobId]);
+  const unread = chatOpen ? 0 : Math.max(0, messages.length - seenCount);
+  const rtcCount = Object.keys(rtcPeers).length;
+
+  useEffect(() => {
+    if (chatOpen) {
+      setSeenCount(messages.length);
+      if (feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight;
+    }
+  }, [chatOpen, messages.length]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(""), 5500);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  function attachAnalyser(conn: string, stream: MediaStream) {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx || !stream.getAudioTracks().length || analysersRef.current[conn]) return;
+      const ctx = new AudioCtx();
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+      analysersRef.current[conn] = { ctx, analyser, data: new Uint8Array(analyser.frequencyBinCount) };
+    } catch {
+      /* ignore audio context restrictions */
+    }
+  }
+
+  function closePeer(conn: string) {
+    const pc = pcsRef.current[conn];
+    if (pc) {
+      try { pc.close(); } catch { /* noop */ }
+      delete pcsRef.current[conn];
+    }
+    const a = analysersRef.current[conn];
+    if (a) {
+      try { void a.ctx.close(); } catch { /* noop */ }
+      delete analysersRef.current[conn];
+    }
+    setRemoteStreams((prev) => {
+      if (!(conn in prev)) return prev;
+      const next = { ...prev };
+      delete next[conn];
+      return next;
+    });
+  }
+
+  function ensurePc(remoteConn: string): RTCPeerConnection {
+    if (pcsRef.current[remoteConn]) return pcsRef.current[remoteConn];
+    const pc = new RTCPeerConnection(RTC_CONFIG);
+    pcsRef.current[remoteConn] = pc;
+    const ls = localStreamRef.current;
+    if (ls) ls.getTracks().forEach((track) => pc.addTrack(track, ls));
+    pc.onicecandidate = (e) => {
+      if (e.candidate) onRtcSignalRef.current(remoteConn, "candidate", e.candidate.toJSON() as Record<string, unknown>);
+    };
+    pc.ontrack = (e) => {
+      const stream = e.streams?.[0] ?? new MediaStream([e.track]);
+      attachAnalyser(remoteConn, stream);
+      setRemoteStreams((prev) => ({ ...prev, [remoteConn]: stream }));
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "failed" || pc.connectionState === "closed") closePeer(remoteConn);
+    };
+    return pc;
+  }
+
+  function sendOffer(remoteConn: string) {
+    const pc = ensurePc(remoteConn);
+    void pc
+      .createOffer()
+      .then((offer) => pc.setLocalDescription(offer).then(() => offer))
+      .then((offer) => onRtcSignalRef.current(remoteConn, "offer", offer as unknown as Record<string, unknown>))
+      .catch(() => {});
+  }
+
+  // Initiate offers deterministically when new peers join call
+  useEffect(() => {
+    if (!inCall || !you) return;
+    Object.keys(rtcPeers).forEach((conn) => {
+      if (conn !== you && !pcsRef.current[conn] && you > conn) sendOffer(conn);
+    });
+    Object.keys(pcsRef.current).forEach((conn) => {
+      if (!(conn in rtcPeers)) closePeer(conn);
+    });
+  }, [inCall, you, rtcPeers]);
+
+  // Handle incoming WebRTC signaling
+  useEffect(() => {
+    if (!incomingSignal || !you || incomingSignal.from === you) return;
+    const { from, kind, payload } = incomingSignal;
+    if (kind === "leave") {
+      closePeer(from);
+      return;
+    }
+    if (!inCall) return;
+    if (kind === "offer" && payload) {
+      const pc = ensurePc(from);
+      void pc
+        .setRemoteDescription(new RTCSessionDescription(payload as unknown as RTCSessionDescriptionInit))
+        .then(() => pc.createAnswer())
+        .then((ans) => pc.setLocalDescription(ans).then(() => ans))
+        .then((ans) => onRtcSignalRef.current(from, "answer", ans as unknown as Record<string, unknown>))
+        .catch(() => {});
+    } else if (kind === "answer" && payload && pcsRef.current[from]) {
+      void pcsRef.current[from]
+        .setRemoteDescription(new RTCSessionDescription(payload as unknown as RTCSessionDescriptionInit))
+        .catch(() => {});
+    } else if (kind === "candidate" && payload && pcsRef.current[from]) {
+      void pcsRef.current[from]
+        .addIceCandidate(new RTCIceCandidate(payload as unknown as RTCIceCandidateInit))
+        .catch(() => {});
+    }
+  }, [incomingSignal, inCall, you]);
+
+  // Active-speaker ring detector
+  useEffect(() => {
+    if (!inCall) return;
+    const id = setInterval(() => {
+      const next: Record<string, boolean> = {};
+      Object.entries(analysersRef.current).forEach(([conn, a]) => {
+        try {
+          a.analyser.getByteFrequencyData(a.data);
+          let sum = 0;
+          for (let i = 0; i < a.data.length; i++) sum += a.data[i];
+          const avg = sum / a.data.length;
+          const muted = conn === you ? !micRef.current : rtcPeersRef.current[conn]?.audio === false;
+          next[conn] = !muted && avg > 18;
+        } catch {
+          next[conn] = false;
+        }
+      });
+      setSpeakingMap(next);
+    }, 200);
+    return () => clearInterval(id);
+  }, [inCall, you]);
+
+  // Clean up on unmount
+  useEffect(() => {
+    return () => {
+      Object.keys(pcsRef.current).forEach(closePeer);
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((t) => { try { t.stop(); } catch { /* noop */ } });
+        localStreamRef.current = null;
+      }
+    };
+  }, []);
+
+  async function joinCall(wantAudio: boolean, wantVideo: boolean) {
+    if (!live) {
+      setNotice("Chưa kết nối phòng trực tuyến.");
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setNotice("Trình duyệt cần HTTPS hoặc localhost để bật Mic/Webcam. Bạn có thể mở Jitsi Meet bên cạnh.");
+      return;
+    }
+    try {
+      let stream: MediaStream;
+      let nextAudio = wantAudio;
+      let nextVideo = wantVideo;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: wantVideo ? { width: { ideal: 480 }, height: { ideal: 360 }, facingMode: "user" } : false,
+        });
+        nextVideo = wantVideo && stream.getVideoTracks().length > 0;
+      } catch (err) {
+        if (wantVideo) {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          nextAudio = true;
+          nextVideo = false;
+          setNotice("Không tìm thấy camera — đã vào bằng giọng nói.");
+        } else {
+          throw err;
+        }
+      }
+      stream.getAudioTracks().forEach((t) => { t.enabled = nextAudio; });
+      stream.getVideoTracks().forEach((t) => { t.enabled = nextVideo; });
+      localStreamRef.current = stream;
+      setLocalStream(stream);
+      setMicOn(nextAudio);
+      setCamOn(nextVideo);
+      setInCall(true);
+      if (you) attachAnalyser(you, stream);
+      onRtcStateRef.current(true, nextAudio, nextVideo);
+    } catch {
+      setNotice("Không thể truy cập Mic/Camera. Hãy kiểm tra quyền trên trình duyệt hoặc dùng Jitsi Meet.");
+    }
+  }
+
+  async function toggleMic() {
+    if (!inCall) {
+      await joinCall(true, false);
+      return;
+    }
+    const next = !micOn;
+    localStreamRef.current?.getAudioTracks().forEach((t) => { t.enabled = next; });
+    setMicOn(next);
+    onRtcStateRef.current(true, next, camOn);
+  }
+
+  async function toggleCam() {
+    if (!inCall) {
+      await joinCall(true, true);
+      return;
+    }
+    const ls = localStreamRef.current;
+    if (!camOn && ls && ls.getVideoTracks().length === 0) {
+      try {
+        const vs = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 480 }, height: { ideal: 360 }, facingMode: "user" },
+        });
+        const vt = vs.getVideoTracks()[0];
+        if (vt) {
+          ls.addTrack(vt);
+          Object.entries(pcsRef.current).forEach(([conn, pc]) => {
+            pc.addTrack(vt, ls);
+            sendOffer(conn);
+          });
+          setCamOn(true);
+          onRtcStateRef.current(true, micOn, true);
+          return;
+        }
+      } catch {
+        setNotice("Không thể bật camera — hãy kiểm tra quyền trình duyệt.");
+        return;
+      }
+    }
+    const next = !camOn;
+    ls?.getVideoTracks().forEach((t) => { t.enabled = next; });
+    setCamOn(next);
+    onRtcStateRef.current(true, micOn, next);
+  }
+
+  function leaveCall() {
+    setInCall(false);
+    setMicOn(false);
+    setCamOn(false);
+    onRtcSignalRef.current("", "leave", null);
+    onRtcStateRef.current(false, false, false);
+    Object.keys(pcsRef.current).forEach(closePeer);
+    localStreamRef.current?.getTracks().forEach((t) => { try { t.stop(); } catch { /* noop */ } });
+    localStreamRef.current = null;
+    setLocalStream(null);
+  }
+
+  function submitChat(text: string) {
+    const clean = text.trim();
+    if (!clean) return;
+    if (!live) {
+      setNotice("Chưa kết nối phòng trực tuyến.");
+      return;
+    }
+    onSendChat(clean);
+    setDraft("");
+  }
+
+  const activeTileConns = useMemo(() => {
+    const list: string[] = [];
+    if (inCall && you) list.push(you);
+    Object.keys(rtcPeers).forEach((conn) => {
+      if (conn !== you && !list.includes(conn)) list.push(conn);
+    });
+    return list;
+  }, [inCall, you, rtcPeers]);
+
+  return (
+    <>
+      {/* Notice toast */}
+      {notice && (
+        <div className="fixed bottom-16 right-4 z-50 max-w-xs rounded-xl border border-amber-400/60 bg-slate-950/95 px-3 py-2 text-xs text-amber-100 shadow-xl">
+          <div className="flex items-start justify-between gap-2">
+            <span>{notice}</span>
+            <button type="button" onClick={() => setNotice("")} className="text-amber-300 hover:text-white">
+              <X size={13} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Video Grid */}
+      {activeTileConns.length > 0 && (
+        <div className="fixed right-4 top-20 z-40 flex w-48 flex-col gap-2 rounded-xl border border-slate-700/80 bg-slate-950/90 p-2 text-white shadow-2xl backdrop-blur">
+          <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300">
+            <span>📹 {activeTileConns.length} đang gọi</span>
+            <button
+              type="button"
+              onClick={() => setGridCollapsed((v) => !v)}
+              className="rounded bg-slate-800 p-0.5 hover:bg-slate-700"
+              title={gridCollapsed ? "Hiện video" : "Thu gọn"}
+            >
+              {gridCollapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
+            </button>
+          </div>
+          {!gridCollapsed &&
+            activeTileConns.map((conn) => {
+              const info = peerMap.get(conn);
+              const isLocal = conn === you;
+              const st = isLocal ? { audio: micOn, video: camOn } : (rtcPeers[conn] ?? { audio: true, video: false });
+              return (
+                <VideoTile
+                  key={conn}
+                  stream={isLocal ? localStream : (remoteStreams[conn] ?? null)}
+                  name={info?.name ?? "Bác sĩ"}
+                  color={info?.color ?? "#2563eb"}
+                  roleLabel={info ? roleText[info.role] : "Khách"}
+                  isLocal={isLocal}
+                  audioOn={st.audio}
+                  videoOn={st.video}
+                  speaking={Boolean(speakingMap[conn])}
+                />
+              );
+            })}
+        </div>
+      )}
+
+      {/* Slide-over Consultation Chat Drawer */}
+      {chatOpen && (
+        <div className="fixed bottom-16 right-4 z-50 flex h-[410px] max-h-[65vh] w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-sky-400/40 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur">
+          <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-3 py-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-sky-200">
+              <MessageSquare size={14} />
+              <span>Hội chẩn trực tuyến</span>
+              {rtcCount > 0 && <span className="text-[10px] text-emerald-400">• {rtcCount} gọi</span>}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <a
+                href={jitsiUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-200 hover:bg-slate-700"
+                title="Mở Jitsi Meet (6+ bác sĩ / mạng chặn P2P)"
+              >
+                <ExternalLink size={11} /> Meet
+              </a>
+              <button
+                type="button"
+                onClick={() => setChatOpen(false)}
+                className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+
+          <div ref={feedRef} className="flex-1 space-y-2 overflow-y-auto p-3">
+            {messages.length === 0 ? (
+              <p className="mt-8 text-center text-xs text-slate-500">
+                Chưa có tin nhắn. Hãy trao đổi phác đồ phẫu thuật tại đây!
+              </p>
+            ) : (
+              messages.map((m) => {
+                const mine = m.conn === you;
+                return (
+                  <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
+                    <span className="mb-0.5 text-[10px] text-slate-400">
+                      {mine ? "Bạn" : m.name} · {formatClock(m.at)}
+                    </span>
+                    <div
+                      className={`max-w-[85%] whitespace-pre-wrap break-words rounded-xl px-2.5 py-1.5 text-xs ${
+                        mine
+                          ? "rounded-br-sm bg-sky-600 text-white"
+                          : "rounded-bl-sm border border-slate-700/80 bg-slate-800 text-slate-100"
+                      }`}
+                    >
+                      {m.text}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="flex gap-1.5 overflow-x-auto border-t border-slate-800/80 bg-slate-900/60 px-2.5 py-1.5">
+            {QUICK_CHIPS.map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => submitChat(chip)}
+                className="shrink-0 rounded-full border border-slate-700 bg-slate-800 px-2.5 py-0.5 text-[10px] font-medium text-slate-200 hover:border-sky-400 hover:text-white"
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
+
+          <form
+            className="flex gap-1.5 border-t border-slate-800 bg-slate-900/90 p-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitChat(draft);
+            }}
+          >
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="Nhập tin nhắn... (Enter)"
+              maxLength={800}
+              className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-500"
+            />
+            <button
+              type="submit"
+              disabled={!draft.trim() || !live}
+              className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+            >
+              <Send size={12} />
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Compact Google Meet-style Floating Dock */}
+      <div className="fixed bottom-4 right-4 z-50 flex items-center gap-1.5 rounded-full border border-sky-400/40 bg-slate-950/90 px-2 py-1.5 text-xs font-semibold text-white shadow-xl backdrop-blur">
+        <button
+          type="button"
+          onClick={() => void toggleMic()}
+          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 transition ${
+            inCall && micOn
+              ? "border-emerald-500 bg-emerald-500/20 text-emerald-300"
+              : inCall && !micOn
+                ? "border-rose-500 bg-rose-500/20 text-rose-300"
+                : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+          }`}
+          title="Voice (Micro)"
+        >
+          {inCall && !micOn ? <MicOff size={13} /> : <Mic size={13} />}
+          <span>{inCall ? (micOn ? "Mic" : "Tắt") : "Mic"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void toggleCam()}
+          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 transition ${
+            inCall && camOn
+              ? "border-emerald-500 bg-emerald-500/20 text-emerald-300"
+              : inCall && !camOn
+                ? "border-rose-500 bg-rose-500/20 text-rose-300"
+                : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+          }`}
+          title="Webcam"
+        >
+          {inCall && !camOn ? <VideoOff size={13} /> : <Video size={13} />}
+          <span>Cam</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setChatOpen((v) => !v)}
+          className={`relative inline-flex items-center gap-1 rounded-full border px-2.5 py-1 transition ${
+            chatOpen
+              ? "border-sky-400 bg-sky-500/20 text-sky-200"
+              : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+          }`}
+          title="Chat hội chẩn"
+        >
+          <MessageSquare size={13} />
+          <span>Chat</span>
+          {unread > 0 && (
+            <span className="absolute -right-1 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+              {unread > 99 ? "99+" : unread}
+            </span>
+          )}
+        </button>
+
+        {inCall && (
+          <button
+            type="button"
+            onClick={leaveCall}
+            className="inline-flex items-center rounded-full border border-rose-500 bg-rose-600 px-2 py-1 text-white hover:bg-rose-500"
+            title="Rời cuộc gọi"
+          >
+            <PhoneOff size={13} />
+          </button>
+        )}
+      </div>
+    </>
+  );
+}

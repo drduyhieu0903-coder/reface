@@ -1,0 +1,7 @@
+# Install production dependencies first, then an NVIDIA CUDA-enabled COLMAP build.
+-r requirements.txt
+# Torch is optional telemetry/acceleration; CUDA wheels are platform-specific.
+torch>=2.4,<3
+# Dense GPU reconstruction REQUIRES CUDA-enabled pycolmap (has_cuda=true plus
+# patch_match_stereo API) OR a COLMAP CLI built with CUDA, and NVIDIA drivers.
+# Do not install a CPU-only pycolmap wheel and assume torch enables COLMAP CUDA.

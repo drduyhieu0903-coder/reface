@@ -1,0 +1,27 @@
+# Environment and secrets
+.env
+.env.*
+*.key
+*.pem
+credentials.json
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.class
+*.so
+.pytest_cache/
+
+# Output and large data
+data/
+colmap_work/
+output*/
+*.mp4
+*.avi
+*.mov
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

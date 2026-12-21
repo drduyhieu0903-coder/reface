@@ -1,0 +1,135 @@
+# Copied from moctra (D:/Future_Work/moctra/compose.traefik.yml) — the single shared Traefik.
+# Only change vs moctra: https readTimeout raised to 1800s (see entrypoints below).
+# If moctra's Traefik already runs on the server, apply that one line there instead of starting this file.
+services:
+  # Docker Socket Proxy — isolates Docker socket access, only exposes
+  # read-only container & network metadata that Traefik needs.
+  dockerproxy:
+    image: tecnativa/docker-socket-proxy:latest
+    restart: always
+    environment:
+      CONTAINERS: 1
+      NETWORKS: 1
+      SERVICES: 0
+      TASKS: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - traefik-internal
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+  traefik:
+    image: traefik:3.6
+    ports:
+      # Listen on port 80, default for HTTP, necessary to redirect to HTTPS
+      - 80:80
+      # Listen on port 443, default for HTTPS
+      - 443:443
+    restart: always
+    depends_on:
+      - dockerproxy
+    environment:
+      - CF_DNS_API_TOKEN=${CF_DNS_API_TOKEN?Variable not set}
+    labels:
+      # Enable Traefik for this service, to make it available in the public network
+      - traefik.enable=true
+      # Use the traefik-public network (declared below)
+      - traefik.docker.network=traefik-public
+      - traefik.constraint-label=traefik-public
+      # Security headers middleware — defined once, referenced by all services
+      - traefik.http.middlewares.security-headers.headers.stsSeconds=31536000
+      - traefik.http.middlewares.security-headers.headers.stsIncludeSubdomains=true
+      - traefik.http.middlewares.security-headers.headers.stsPreload=true
+      - traefik.http.middlewares.security-headers.headers.contentTypeNosniff=true
+      - traefik.http.middlewares.security-headers.headers.frameDeny=true
+      - traefik.http.middlewares.security-headers.headers.browserXssFilter=true
+      - traefik.http.middlewares.security-headers.headers.referrerPolicy=strict-origin-when-cross-origin
+      - traefik.http.middlewares.security-headers.headers.customResponseHeaders.server=
+    volumes:
+      # Mount the volume to store the certificates
+      - traefik-public-certificates:/certificates
+    command:
+      # Use Docker Socket Proxy instead of mounting docker.sock directly
+      - --providers.docker.endpoint=tcp://dockerproxy:2375
+      # Do not expose all Docker services, only the ones explicitly exposed
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.constraints=Label(`traefik.constraint-label`, `traefik-public`)
+      # Create an entrypoint "http" listening on port 80
+      - --entrypoints.http.address=:80
+      - --entrypoints.http.http.redirections.entrypoint.to=https
+      - --entrypoints.http.http.redirections.entrypoint.scheme=https
+      # Trust Cloudflare IPs for X-Forwarded-* headers (real client IP)
+      # Source: https://www.cloudflare.com/ips/ — review periodically
+      - --entrypoints.http.forwardedHeaders.trustedIPs=173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32
+      # Create an entrypoint "https" listening on port 443
+      - --entrypoints.https.address=:443
+      - --entrypoints.https.forwardedHeaders.trustedIPs=173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32
+      # Large video uploads (up to 4 GB) to the aruco stack: Traefik v3 defaults readTimeout to 60s,
+      # which aborts slow uploads mid-body. Raise it on the https entrypoint (shared with moctra).
+      - --entrypoints.https.transport.respondingTimeouts.readTimeout=1800s
+      # Create the certificate resolver "le" for Let's Encrypt, uses the environment variable EMAIL
+      - --certificatesresolvers.le.acme.email=${EMAIL?Variable not set}
+      # Store the Let's Encrypt certificates in the mounted volume
+      - --certificatesresolvers.le.acme.storage=/certificates/acme.json
+      # Use DNS challenge with Cloudflare provider
+      - --certificatesresolvers.le.acme.dnschallenge=true
+      - --certificatesresolvers.le.acme.dnschallenge.provider=cloudflare
+      - --certificatesresolvers.le.acme.dnschallenge.resolvers=1.1.1.1:53,8.8.8.8:53
+      # Second resolver "le-http" for domains whose DNS is NOT on Cloudflare (e.g. Mat Bao):
+      # HTTP-01 challenge on port 80, only needs an A record pointing at this server.
+      - --certificatesresolvers.le-http.acme.email=${EMAIL?Variable not set}
+      - --certificatesresolvers.le-http.acme.storage=/certificates/acme-http.json
+      - --certificatesresolvers.le-http.acme.httpchallenge=true
+      - --certificatesresolvers.le-http.acme.httpchallenge.entrypoint=http
+      # Log JSON & Log Level
+      - --log.level=INFO
+      - --log.format=json
+      - --accesslog=true
+      - --accesslog.format=json
+      # Enable ping for healthcheck
+      - --ping=true
+
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+    deploy:
+      resources:
+        limits:
+          cpus: '1.00'
+          memory: 512M
+        reservations:
+          memory: 128M
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      # Use the public network created to be shared between Traefik and
+      # any other service that needs to be publicly available with HTTPS
+      - traefik-public
+      # Internal network for Docker Socket Proxy communication
+      - traefik-internal
+
+volumes:
+  # Create a volume to store the certificates, even if the container is recreated
+  traefik-public-certificates:
+
+networks:
+  # Use the previously created public network "traefik-public", shared with other
+  # services that need to be publicly available via this Traefik
+  traefik-public:
+    external: true
+  # Internal network for Traefik <-> Docker Socket Proxy (not exposed)
+  traefik-internal:
+    internal: true

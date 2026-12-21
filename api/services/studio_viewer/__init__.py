@@ -1,0 +1,436 @@
+"""The original Streamlit "Three.js Photorealistic Studio" served as one HTML page.
+
+``studio.html`` is the 61edf04 ``render_studio_viewer`` page (see
+``build_template.py``). Rendering inlines the vendored libraries, so the page
+needs no CDN, and embeds the job's OBJ/MTL/texture exactly as the original did.
+Saving ("💾 Save Project") posts the project to the parent page, which sends it
+to the API; :func:`prepare_project_outputs` validates it into job output files.
+Reopening the saved project replays its marks and view settings
+(:func:`studio_state`).
+"""
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+import math
+import re
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from functools import lru_cache
+from pathlib import Path
+
+from .build_template import FONT_LINKS
+
+HERE = Path(__file__).resolve().parent
+VENDOR_DIR = HERE / "vendor"
+TEMPLATE_PATH = HERE / "studio.html"
+
+DEFAULT_HEIGHT = 780  # the original app rendered the Studio at height=780
+ORIGINAL_OBJ = "face_model_calibrated.obj"
+ORIGINAL_MTL = "face_model_calibrated.mtl"
+STUDIO_OBJ = "face_model_studio.obj"
+STUDIO_MTL = "face_model_studio.mtl"
+STUDIO_TEXTURE = "face_model_studio_texture.jpg"
+STUDIO_PROJECT = "studio_project.json"
+
+_WEB_SAFE_B64_LIMIT = 2 * 1024 * 1024
+_WEB_SAFE_MAX_DIM = 2048
+_MAX_TEXTURE_SIDE = 8192
+_TEXTURE_MAP_KEYWORDS = {"bump", "disp", "decal", "refl", "norm"}
+_NUMBER = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
+_FACE_REF = re.compile(r"(-?\d+)(?:/(-?\d*)(?:/(-?\d+))?)?")
+_DATA_URL = re.compile(r"data:image/(jpeg|jpg|png);base64,", re.IGNORECASE)
+_SAVED_AT = re.compile(r"^# saved_at: (\S+)$", re.MULTILINE)
+_MAX_MARKS = 2000
+_MAX_MARK_POINTS = 20000
+_MAX_NOTE_CHARS = 2000
+_MAX_COORD = 1e6
+_MEASURE_POINTS = {"distance": 2, "direct-distance": 2, "angle": 3}
+_LIGHT_PRESETS = {"daylight", "warm", "cool", "surgical"}
+_RENDER_MODES = {"texture", "vertexColor", "skin", "clay", "wireframe"}
+_ICON_CSS = (
+    "@font-face{font-family:'Material Icons';font-style:normal;font-weight:400;"
+    "src:url(data:font/woff2;base64,%s) format('woff2');}"
+    ".material-icons{font-family:'Material Icons';font-weight:normal;font-style:normal;font-size:24px;"
+    "line-height:1;letter-spacing:normal;text-transform:none;display:inline-block;white-space:nowrap;"
+    "word-wrap:normal;direction:ltr;-webkit-font-feature-settings:'liga';font-feature-settings:'liga';"
+    "-webkit-font-smoothing:antialiased;}"
+)
+
+
+class StudioProjectError(ValueError):
+    """A saved project that cannot become job output files."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def _vendor_block(name: str) -> str:
+    if name == "material-icons.css":
+        font = base64.b64encode((VENDOR_DIR / "material-icons.woff2").read_bytes()).decode("ascii")
+        return "<style>" + _ICON_CSS % font + "</style>"
+    code = (VENDOR_DIR / name).read_text(encoding="utf-8")
+    if "</script" in code.lower():
+        raise RuntimeError(f"{name} cannot be inlined: contains a closing script tag")
+    return "<script>\n" + code + "\n</script>"
+
+
+GUEST_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:"
+
+
+@lru_cache(maxsize=2)
+def page_template(guest: bool = False) -> str:
+    """Studio HTML with vendored libraries inlined; data placeholders remain."""
+    template = TEMPLATE_PATH.read_text(encoding="utf-8")
+    if guest:
+        template = template.replace(FONT_LINKS, "").replace("<body>", "<body data-guest-view>", 1).replace(
+            "<head>", f'<head><meta http-equiv="Content-Security-Policy" content="{GUEST_CSP}">', 1,
+        )
+    return re.sub(r"<!--aruco-vendor:([A-Za-z0-9_.-]+)-->", lambda m: _vendor_block(m.group(1)), template)
+
+
+def web_safe_texture_b64(data: bytes) -> str:
+    """Port of 61edf04 ``make_web_safe_b64``: shrink >2 MB textures to 2048 px JPEG q95."""
+    b64 = base64.b64encode(data).decode("ascii")
+    if len(b64) < 100 or len(b64) <= _WEB_SAFE_B64_LIMIT:
+        return b64
+    try:
+        import cv2
+        import numpy as np
+
+        image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED)
+        if image is None:
+            return b64
+        height, width = image.shape[:2]
+        if max(height, width) > _WEB_SAFE_MAX_DIM:
+            scale = _WEB_SAFE_MAX_DIM / float(max(height, width))
+            image = cv2.resize(image, (int(width * scale), int(height * scale)), interpolation=cv2.INTER_AREA)
+        _, buffer = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        return base64.b64encode(buffer.tobytes()).decode("ascii")
+    except Exception:
+        return b64
+
+
+def _is_texture_map(line: str) -> bool:
+    tokens = line.split()
+    keyword = tokens[0].lower() if tokens else ""
+    return keyword.startswith("map_") or keyword in _TEXTURE_MAP_KEYWORDS
+
+
+def texture_name_from_mtl(mtl_text: str) -> str | None:
+    """File name of the diffuse map (``map_Kd``), never a path."""
+    for line in mtl_text.splitlines():
+        tokens = line.split()
+        if len(tokens) >= 2 and tokens[0] == "map_Kd":
+            return Path(tokens[-1].replace("\\", "/")).name or None
+    return None
+
+
+def strip_texture_maps(mtl_text: str) -> str:
+    """The texture is embedded separately; MTL file references would only 404."""
+    return "\n".join(line for line in mtl_text.splitlines() if not _is_texture_map(line))
+
+
+def render_studio_html(obj_text: str, mtl_text: str = "", texture: bytes | None = None, *,
+                       height: int = DEFAULT_HEIGHT, scale_factor: float = 1.0,
+                       state: dict | None = None, guest: bool = False) -> str:
+    """The Studio page for one mesh; ``state`` (from :func:`studio_state`) is replayed on load."""
+    state_json = json.dumps(state, ensure_ascii=True, separators=(",", ":")) if state else ""
+    values = {
+        "__ARUCO_STATE_B64__": base64.b64encode(state_json.encode("ascii")).decode("ascii"),
+        "__ARUCO_SCALE_FACTOR_4F__": f"{scale_factor:.4f}",
+        "__ARUCO_SCALE_FACTOR__": f"{scale_factor}",
+        "__ARUCO_HEIGHT__": str(int(height)),
+        "__ARUCO_TEXTURE_B64__": web_safe_texture_b64(texture) if texture else "",
+        "__ARUCO_MTL_B64__": base64.b64encode(strip_texture_maps(mtl_text).encode("utf-8")).decode("ascii"),
+        "__ARUCO_OBJ_B64__": base64.b64encode(obj_text.encode("utf-8")).decode("ascii"),
+    }
+    pattern = re.compile("|".join(re.escape(key) for key in sorted(values, key=len, reverse=True)))
+    # One pass: inserted base64 is never rescanned for placeholders.
+    return pattern.sub(lambda match: values[match.group(0)], page_template(guest))
+
+
+def saved_at(obj_text: str) -> str | None:
+    match = _SAVED_AT.search(obj_text[:512])
+    return match.group(1) if match else None
+
+
+# ---- saving --------------------------------------------------------------------
+@dataclass(frozen=True)
+class ProjectOutputs:
+    files: dict[str, bytes]
+    saved_at: str
+    vertices: int
+    faces: int
+    has_texture: bool
+
+
+def _numbers(tokens: list[str], minimum: int, maximum: int, line_no: int) -> None:
+    if not minimum <= len(tokens) <= maximum or not all(_NUMBER.fullmatch(t) for t in tokens):
+        raise StudioProjectError("invalid_mesh", f"Dòng OBJ {line_no} không hợp lệ.")
+
+
+def sanitize_obj(text: str, stamp: str) -> tuple[str, int, int]:
+    """Keep only validated v/vt/vn/f records; rewrite the material binding."""
+    out = ["# ArUco Face 3D Studio - saved project mesh", f"# saved_at: {stamp}",
+           f"mtllib {STUDIO_MTL}", "usemtl default"]
+    counts = {"v": 0, "vt": 0, "vn": 0}
+    faces = 0
+    for line_no, raw in enumerate(text.splitlines(), 1):
+        tokens = raw.split()
+        if not tokens or tokens[0].startswith("#"):
+            continue
+        keyword, args = tokens[0], tokens[1:]
+        if keyword == "v":
+            _numbers(args, 3, 6, line_no)
+        elif keyword == "vt":
+            _numbers(args, 2, 3, line_no)
+        elif keyword == "vn":
+            _numbers(args, 3, 3, line_no)
+        elif keyword == "f":
+            if len(args) < 3:
+                raise StudioProjectError("invalid_mesh", f"Mặt OBJ dòng {line_no} không đủ đỉnh.")
+            for ref in args:
+                match = _FACE_REF.fullmatch(ref)
+                if match is None:
+                    raise StudioProjectError("invalid_mesh", f"Mặt OBJ dòng {line_no} không hợp lệ.")
+                for value, kind in zip(match.groups(), ("v", "vt", "vn")):
+                    if value and not 1 <= int(value) <= counts[kind]:
+                        raise StudioProjectError("invalid_mesh", f"Chỉ số đỉnh dòng {line_no} vượt phạm vi.")
+            faces += 1
+        elif keyword in {"mtllib", "usemtl", "o", "g", "s"}:
+            continue
+        else:
+            raise StudioProjectError("invalid_mesh", f"Bản ghi OBJ '{keyword[:20]}' không được hỗ trợ.")
+        if keyword in counts:
+            counts[keyword] += 1
+        out.append(" ".join(tokens))
+    if counts["v"] < 3 or faces < 1:
+        raise StudioProjectError("invalid_mesh", "Project không có lưới 3D hợp lệ.")
+    return "\n".join(out) + "\n", counts["v"], faces
+
+
+def decode_texture(data_url: str) -> bytes:
+    """Validated JPEG bytes from the Studio's ``healCanvas.toDataURL``."""
+    match = _DATA_URL.match(data_url)
+    if match is None:
+        raise StudioProjectError("invalid_texture", "Texture phải là ảnh JPEG/PNG dạng data URL.")
+    try:
+        raw = base64.b64decode(data_url[match.end():], validate=True)
+    except (binascii.Error, ValueError):
+        raise StudioProjectError("invalid_texture", "Texture base64 không hợp lệ.") from None
+    import cv2
+    import numpy as np
+
+    image = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+    if image is None:
+        raise StudioProjectError("invalid_texture", "Không đọc được ảnh texture.")
+    height, width = image.shape[:2]
+    if not (16 <= width <= _MAX_TEXTURE_SIDE and 16 <= height <= _MAX_TEXTURE_SIDE):
+        raise StudioProjectError("invalid_texture", "Kích thước texture không hợp lệ.")
+    if raw[:3] == b"\xff\xd8\xff":
+        return raw
+    ok, buffer = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    if not ok:
+        raise StudioProjectError("invalid_texture", "Không mã hóa được texture.")
+    return buffer.tobytes()
+
+
+def studio_mtl(has_texture: bool) -> str:
+    lines = ["# ArUco Face 3D Studio - saved project material", "newmtl default",
+             "Ka 1.000000 1.000000 1.000000", "Kd 1.000000 1.000000 1.000000",
+             "Ks 0.000000 0.000000 0.000000", "d 1.0", "illum 1"]
+    if has_texture:
+        lines.append(f"map_Kd {STUDIO_TEXTURE}")
+    return "\n".join(lines) + "\n"
+
+
+def prepare_project_outputs(raw: bytes, marks_override: dict | None = None, *, include_lighting: bool = True) -> ProjectOutputs:
+    """Turn a Studio ``projectData`` JSON body into the files a job keeps."""
+    try:
+        project = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise StudioProjectError("invalid_project", "Project không phải JSON hợp lệ.") from None
+    if not isinstance(project, dict) or not isinstance(project.get("version"), str):
+        raise StudioProjectError("invalid_project", "Project Studio không hợp lệ.")
+    if marks_override is not None:
+        project["marks"] = marks_override
+    if not include_lighting:
+        project.pop("lightingSettings", None)
+    if marks_override is not None or not include_lighting:
+        raw = json.dumps(project, ensure_ascii=False).encode("utf-8")
+    mesh = project.get("meshData")
+    obj_text = mesh.get("objText") if isinstance(mesh, dict) else None
+    if not isinstance(obj_text, str) or not obj_text.strip():
+        raise StudioProjectError("invalid_mesh", "Project không có lưới 3D.")
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    obj, vertices, faces = sanitize_obj(obj_text, stamp)
+    texture_url = project.get("textureBase64")
+    if texture_url is not None and not isinstance(texture_url, str):
+        raise StudioProjectError("invalid_texture", "Texture không hợp lệ.")
+    texture = decode_texture(texture_url) if texture_url else None
+    files = {STUDIO_OBJ: obj.encode("utf-8"), STUDIO_MTL: studio_mtl(texture is not None).encode("utf-8"),
+             STUDIO_PROJECT: raw}
+    if texture is not None:
+        files[STUDIO_TEXTURE] = texture
+    return ProjectOutputs(files=files, saved_at=stamp, vertices=vertices, faces=faces,
+                          has_texture=texture is not None)
+
+
+# ---- reopening a saved project ---------------------------------------------------
+class _Invalid(Exception):
+    """One mark that cannot be replayed; it is skipped, the others still are."""
+
+
+def _num(value: object, low: float, high: float) -> float:
+    if (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+            or not low <= value <= high):
+        raise _Invalid
+    return float(value)
+
+
+def _point(value: object) -> list[float]:
+    if not isinstance(value, list) or len(value) != 3:
+        raise _Invalid
+    return [_num(v, -_MAX_COORD, _MAX_COORD) for v in value]
+
+
+def _points(value: object, least: int, most: int) -> list[list[float]]:
+    if not isinstance(value, list) or not least <= len(value) <= most:
+        raise _Invalid
+    return [_point(p) for p in value]
+
+
+def _colour(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 0xFFFFFF:
+        raise _Invalid
+    return value
+
+
+def _offset(value: object) -> list[float]:
+    if not isinstance(value, list) or len(value) != 2:
+        raise _Invalid
+    return [_num(v, -1e5, 1e5) for v in value]
+
+
+def _style(value: object) -> dict:
+    if not isinstance(value, dict):
+        raise _Invalid
+    return {"color": _colour(value.get("color")), "opacity": _num(value.get("opacity"), 0, 1),
+            "lineWidth": _num(value.get("lineWidth"), 0, 1), "zoom": _num(value.get("zoom"), 1e-6, 1e7)}
+
+
+def _stroke(item: dict) -> dict:
+    return {"points": _points(item.get("points"), 2, _MAX_MARK_POINTS), "style": _style(item.get("style"))}
+
+
+def _measurement(item: dict) -> dict:
+    kind = item.get("type")
+    if kind == "area":
+        points = _points(item.get("points"), 3, _MAX_MARK_POINTS)
+    elif kind in _MEASURE_POINTS:
+        points = _points(item.get("points"), _MEASURE_POINTS[kind], _MEASURE_POINTS[kind])
+    else:
+        raise _Invalid
+    return {"type": kind, "points": points, "style": _style(item.get("style")), "offset": _offset(item.get("offset"))}
+
+
+def _annotation(item: dict) -> dict:
+    ident, text = item.get("id"), item.get("text")
+    if isinstance(ident, bool) or not isinstance(ident, int) or not 1 <= ident <= 100_000 or not isinstance(text, str):
+        raise _Invalid
+    return {"id": ident, "point": _point(item.get("point")), "offset": _offset(item.get("offset")),
+            "text": text[:_MAX_NOTE_CHARS], "color": _colour(item.get("color"))}
+
+
+def _lighting(value: object) -> dict:
+    if not isinstance(value, dict):
+        return {}
+    lighting: dict = {}
+    for key in ("brightness", "contrast", "shininess"):
+        try:
+            lighting[key] = _num(value.get(key), 0, 100)
+        except _Invalid:
+            pass
+    if isinstance(value.get("smoothShading"), bool):
+        lighting["smoothShading"] = value["smoothShading"]
+    if value.get("lightPreset") in _LIGHT_PRESETS:
+        lighting["lightPreset"] = value["lightPreset"]
+    if value.get("renderMode") in _RENDER_MODES:
+        lighting["renderMode"] = value["renderMode"]
+    return lighting
+
+
+def _valid(items: object, clean) -> list[dict]:
+    if not isinstance(items, list):
+        return []
+    kept = []
+    for item in items[:_MAX_MARKS]:
+        if isinstance(item, dict):
+            try:
+                kept.append(clean(item))
+            except _Invalid:
+                continue
+    return kept
+
+
+def studio_state(raw: bytes, marks: list[dict] | None = None) -> dict | None:
+    """Marks and view settings of a saved ``studio_project.json`` for the page to replay.
+
+    Every value is re-validated into a fixed shape (numbers, colours, bounded
+    text): the page runs same-origin with the app, so nothing from the file is
+    embedded as-is. Marks are in the face mesh's own frame (``projectData.marks``
+    from the Studio). Projects saved before marks were recorded restore their
+    view settings only.
+    """
+    try:
+        project = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(project, dict):
+        return None
+    if marks is not None:
+        live = []
+        for mark in marks:
+            try:
+                live.append({"id": mark["id"], "kind": mark["kind"], "data": mark_data(mark["kind"], mark["data"])})
+            except (KeyError, StudioProjectError):
+                continue
+        return {"lighting": _lighting(project.get("lightingSettings")), "marks": live}
+    marks = project.get("marks") if isinstance(project.get("marks"), dict) else {}
+    state = {
+        "lighting": _lighting(project.get("lightingSettings")),
+        "strokes": _valid(marks.get("strokes"), _stroke),
+        "measurements": _valid(marks.get("measurements"), _measurement),
+        "annotations": _valid(marks.get("annotations"), _annotation),
+    }
+    return state if any(state.values()) else None
+
+
+def canvas_file_names(original_mtl: str | None) -> frozenset[str]:
+    names = {ORIGINAL_OBJ, ORIGINAL_MTL, STUDIO_OBJ, STUDIO_MTL, STUDIO_TEXTURE,
+             STUDIO_PROJECT, "preview_frontal.png"}
+    texture = texture_name_from_mtl(original_mtl or "")
+    if texture:
+        names.add(texture)
+    return frozenset(names)
+
+
+def mark_data(kind: str, data: object) -> dict:
+    """Validate a live mark with the same bounds as saved Studio marks."""
+    try:
+        if not isinstance(data, dict):
+            raise _Invalid
+        if kind == "stroke":
+            return _stroke(data)
+        if kind == "measurement":
+            return _measurement(data)
+        if kind == "annotation":
+            note = _annotation({**data, "id": data.get("number")})
+            return {"number": note.pop("id"), **note}
+        raise _Invalid
+    except (_Invalid, TypeError):
+        raise StudioProjectError("invalid_mark", "Dữ liệu đánh dấu không hợp lệ.") from None

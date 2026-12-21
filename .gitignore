@@ -1,52 +1,145 @@
-# Environment and secrets
+# ==============================================================================
+# 1. Environment & API Secrets (CRITICAL FOR GITHUB SECURITY)
+# ==============================================================================
 .env
 .env.*
 !.env.example
 *.key
 *.pem
 credentials.json
-live_tunnel_config.json
-camera_calibration.json
-*checkpoint*.json
+secrets.toml
+.streamlit/secrets.toml
 
-# Python cache
+# ==============================================================================
+# 2. Python Bytecode, Caches & Environments
+# ==============================================================================
 __pycache__/
 *.py[cod]
-*.class
+*$py.class
 *.so
+*.dylib
+*.dll
 .pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+venv/
+.venv/
+env/
+ENV/
 
-# Heavy ML models (download separately)
-models/*.onnx
-models/*.pt
-models/*.pth
-models/*.bin
+# ==============================================================================
+# 3. AI Model Weights (Large binary files, auto-downloadable via tools/)
+# ==============================================================================
 *.onnx
+*.pth
+*.pt
+*.bin
+*.weights
 *.task
+models/*.onnx
+models/*.task
+api/engines/*/models/*.onnx
+api/engines/*/models/*.task
 
-# Data, videos, meshes, outputs, and logs
+# ==============================================================================
+# 4. Large Video Data & Reconstruction Outputs
+# ==============================================================================
 data/
-colmap_work/
+output/
 output*/
-workspace*/
-frames*/
-raw_frames*/
+output_cpu/
+output_gpu/
+colmap_work/
 *.mp4
 *.avi
 *.mov
 *.mkv
 *.webm
+
+# ==============================================================================
+# 5. Local Backups & Heavy Release Archives (>100MB, Non-Code)
+# ==============================================================================
+backups/
+dist_releases/
+*.zip
+*.tar
+*.tar.gz
+*.7z
+*.rar
+
+# ==============================================================================
+# 6. Heavy External Medical Literature & Slide Decks
+# ==============================================================================
+docs_and_research/medical_literature/
+docs_and_research/manuscripts_and_reports/
+presentations/
+*.pptx
+
+# ==============================================================================
+# 7. Executables & Binaries
+# ==============================================================================
+tools/cloudflared.exe
+*.exe
+
+# ==============================================================================
+# 8. Test Reports & Temporary Sample Data
+# ==============================================================================
+tests/reports/
+tests/sample_data/temp*
+
+# ==============================================================================
+# 8b. Runtime state, logs & caches (regenerated automatically)
+# ==============================================================================
+# Per-user settings written by utils/config_manager.py (falls back to defaults)
+config/user_settings.json
+**/config/user_settings.json
+*.log
+*.npz
+*.npy
+*.db
+*.sqlite
+.ipynb_checkpoints/
+.mypy_cache/
+.ruff_cache/
+.cache/
+
+# Office documents (drafts / proposals, not source)
+*.docx
+~$*
+
+# ==============================================================================
+# 9. IDE, Editor & Operating System Artifacts
+# ==============================================================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+*.lnk
+
+# React application and browser verification
+node_modules/
+coverage/
+playwright-report/
+test-results/
+**/.taste-skill/inspect/
+**/.taste-skill/*.png
+
+.claude/
+
+# ==============================================================================
+# 10. Sample 3D Scans & Patient/Demo Data (Do NOT push to GitHub)
+# ==============================================================================
+tests/sample_data/
+asymmetry/sample_data/
+asymmetry/demo scaniverse/
 *.obj
 *.mtl
 *.ply
 *.stl
-*.zip
-*.log
-*.tmp
-*.bak
-
-# IDE / OS
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db

@@ -1,19 +1,2 @@
-opencv-python-headless>=4.8.0
-opencv-contrib-python>=4.8.0
-pycolmap>=0.6.0
-open3d>=0.17.0
-streamlit>=1.30.0
-numpy>=1.24.0,<2.0.0
-Pillow>=9.5.0
-scipy>=1.10.0
-trimesh>=4.0.0
-plotly>=5.15.0
-mediapipe>=0.10.0
-reportlab>=3.6.0
-google-generativeai>=0.3.0
-python-dotenv>=1.0.0
-networkx>=3.0
-matplotlib>=3.7.0
-onnxruntime>=1.16.0
-numba>=0.58.0
-pymeshlab>=2023.12
+# Compatibility entry point for backend runtime dependencies.
+-r api/requirements.txt

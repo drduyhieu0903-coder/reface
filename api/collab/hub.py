@@ -1,0 +1,548 @@
+"""Single-process live rooms; room locks cover persistence AND broadcast order."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import math
+import time
+import uuid
+from collections.abc import Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from typing import Literal, TypeVar
+
+from anyio import BrokenResourceError, ClosedResourceError
+from fastapi import WebSocket, WebSocketDisconnect
+from starlette.concurrency import run_in_threadpool
+
+from api.sharing.access import CanvasRole, resolve_canvas_access
+from api.auth import Principal
+from api.models import User, utcnow
+from api.sharing.service import resolve_public_canvas
+from .docs import Applied, DocStore
+from .marks import InvalidOp, parse_client_op
+from .versions import VersionStore
+
+ROOM_CAPACITY = 10
+FLUSH_IDLE_SECONDS = 30
+LOCK_TTL_SECONDS = 120
+PERIODIC_VERSION_SECONDS = 600
+PEER_COLORS = ("#2349F0", "#E5484D", "#30A46C", "#F76B15", "#8E4EC6", "#0090FF", "#D6409F", "#12A594", "#FFB224", "#6E56CF")
+log = logging.getLogger(__name__)
+SnapshotResult = TypeVar("SnapshotResult")
+PEER_DISCONNECTED = (RuntimeError, OSError, WebSocketDisconnect, BrokenResourceError, ClosedResourceError)
+
+
+@dataclass
+class Peer:
+    conn: str
+    user_id: uuid.UUID
+    email: str
+    name: str
+    role: CanvasRole
+    color: str
+    websocket: WebSocket
+
+    def payload(self):
+        return {"conn": self.conn, "name": self.name, "color": self.color, "role": self.role}
+
+
+class RoomFull(Exception):
+    pass
+
+
+@dataclass
+class CanvasLock:
+    token: str
+    conn: str
+    kind: Literal["mesh", "texture"]
+    expires_at: float
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    version: int
+    saved_at: str
+    reset: Applied | None = None
+
+
+@dataclass
+class _Room:
+    peers: dict[str, Peer] = field(default_factory=dict)
+    guests: set[WebSocket] = field(default_factory=set)
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    idle: asyncio.Task | None = None
+    lease: CanvasLock | None = None
+    lease_timer: asyncio.Task | None = None
+    periodic: asyncio.Task | None = None
+    last_version_at: float = 0.0
+    chat: list[dict] = field(default_factory=list)
+    chat_seq: int = 0
+    rtc_peers: dict[str, dict] = field(default_factory=dict)
+
+
+class CanvasHub:
+    def __init__(self, docs: DocStore, *, versions: VersionStore, flush_idle_seconds: float = FLUSH_IDLE_SECONDS,
+                 clock: Callable[[], float] = time.monotonic,
+                 periodic_seconds: float = PERIODIC_VERSION_SECONDS, check_seconds: float = 60):
+        self.docs = docs
+        self.versions = versions
+        self.flush_idle_seconds = flush_idle_seconds
+        self.clock = clock
+        self.periodic_seconds = periodic_seconds
+        self.check_seconds = check_seconds
+        self.rooms: dict[str, _Room] = {}
+
+    @asynccontextmanager
+    async def _locked(self, job_id: str):
+        # A waiter may hold an old room after the last peer leaves. Retry the
+        # registry lookup under its lock so joins cannot create split rooms.
+        while True:
+            room = self.rooms.setdefault(job_id, _Room())
+            await room.lock.acquire()
+            if self.rooms.get(job_id) is room:
+                break
+            room.lock.release()
+        try:
+            yield room
+        finally:
+            if not room.peers and not room.guests and room.idle is None and self.rooms.get(job_id) is room:
+                self.rooms.pop(job_id, None)
+            room.lock.release()
+
+    async def _broadcast(self, room, message, *, exclude=None):
+        fields = {"op": ("t", "seq", "op"), "snapshot": ("t", "version")}.get(message["t"])
+        if fields:
+            event = {key: message[key] for key in fields}
+            for guest in list(room.guests):
+                try:
+                    await guest.send_json(event)
+                except PEER_DISCONNECTED:
+                    room.guests.discard(guest)
+        for peer in list(room.peers.values()):
+            if peer.conn != exclude:
+                try:
+                    await peer.websocket.send_json(message)
+                except PEER_DISCONNECTED:
+                    # The endpoint's finally removes the disconnected peer.
+                    pass
+
+    async def _presence(self, room):
+        await self._broadcast(room, {"t": "presence", "peers": [p.payload() for p in room.peers.values()]})
+
+    def _active_lease(self, room: _Room) -> CanvasLock | None:
+        lease = room.lease
+        holder = room.peers.get(lease.conn) if lease else None
+        if holder and holder.role != "viewer" and lease.expires_at > self.clock():
+            return lease
+        return None
+
+    def check_lock(self, job_id: str, token: str | None) -> Literal["ok", "locked", "required", "free"]:
+        room = self.rooms.get(job_id)
+        if token is None:
+            return "required" if room and room.peers else "free"
+        lease = self._active_lease(room) if room else None
+        return "ok" if lease and lease.token == token else "locked"
+
+    def lock_holder(self, job_id: str) -> Peer | None:
+        room = self.rooms.get(job_id)
+        if room and (lease := self._active_lease(room)):
+            return room.peers[lease.conn]
+        return None
+
+    def _lock_message(self, room: _Room) -> dict:
+        lease = self._active_lease(room)
+        return {"t": "lock", "by": room.peers[lease.conn].payload() if lease else None,
+                "kind": lease.kind if lease else None}
+
+    def _cancel_lease_timer(self, room: _Room) -> None:
+        if room.lease_timer is not None:
+            if room.lease_timer is not asyncio.current_task():
+                room.lease_timer.cancel()
+            room.lease_timer = None
+
+    async def _clear_lease(self, room: _Room) -> None:
+        room.lease = None
+        self._cancel_lease_timer(room)
+        await self._broadcast(room, self._lock_message(room))
+
+    async def _expire_lease(self, room: _Room) -> None:
+        if room.lease and self._active_lease(room) is None:
+            await self._clear_lease(room)
+
+    def _schedule_lease_timer(self, job_id: str, room: _Room, lease: CanvasLock) -> None:
+        self._cancel_lease_timer(room)
+
+        async def expire():
+            while (delay := lease.expires_at - self.clock()) > 0:
+                await asyncio.sleep(delay)
+            async with self._locked(job_id) as current:
+                if current is room and current.lease is lease:
+                    await self._expire_lease(current)
+
+        room.lease_timer = asyncio.create_task(expire())
+
+    async def _handle_lock(self, job_id: str, room: _Room, peer: Peer, message: dict) -> None:
+        await self._expire_lease(room)
+        lease = room.lease
+        action = message["t"]
+        if action == "lock.request":
+            kind = message.get("kind")
+            if peer.role == "viewer" or kind not in ("mesh", "texture"):
+                reason = "forbidden" if peer.role == "viewer" else "invalid"
+                await peer.websocket.send_json({"t": "nack", "cid": "", "reason": reason})
+                return
+            if lease and (lease.conn != peer.conn or lease.kind != kind):
+                holder = room.peers[lease.conn]
+                await peer.websocket.send_json({"t": "lock.denied", "by": holder.payload()})
+                return
+            if lease is None:
+                lease = room.lease = CanvasLock(uuid.uuid4().hex, peer.conn, kind, self.clock() + LOCK_TTL_SECONDS)
+                self._schedule_lease_timer(job_id, room, lease)
+            await peer.websocket.send_json({"t": "lock.granted", "token": lease.token, "kind": lease.kind})
+            await self._broadcast(room, self._lock_message(room))
+        elif lease and lease.conn == peer.conn and message.get("token") == lease.token:
+            if action == "lock.release":
+                await self._clear_lease(room)
+            else:
+                lease.expires_at = self.clock() + LOCK_TTL_SECONDS
+                self._schedule_lease_timer(job_id, room, lease)
+
+    async def release(self, job_id: str, token: str) -> None:
+        async with self._locked(job_id) as room:
+            if room.lease and room.lease.token == token:
+                await self._clear_lease(room)
+
+    async def broadcast_snapshot(self, job_id: str, version: int, saved_at: str, by: str | None) -> None:
+        async with self._locked(job_id) as room:
+            await self._emit_snapshot(room, Snapshot(version, saved_at), by)
+
+    async def _emit_snapshot(self, room: _Room, snapshot: Snapshot, by: str | None) -> None:
+        room.last_version_at = self.clock()
+        await self._broadcast(room, {"t": "snapshot", "version": snapshot.version,
+                                     "saved_at": snapshot.saved_at, "by": by})
+
+    async def broadcast_reset(self, job_id: str, applied: Applied) -> None:
+        async with self._locked(job_id) as room:
+            await self._emit_reset(job_id, room, applied)
+
+    async def _emit_reset(self, job_id: str, room: _Room, applied: Applied) -> None:
+        await self._broadcast(room, {"t": "op", "seq": applied.seq, "actor": None, "cid": "", "op": applied.op})
+        if room.peers:
+            self._schedule_flush(job_id, room)
+
+    async def commit_snapshot(self, job_id: str, *, authorize: Callable[[], str | None],
+                              write: Callable[[], tuple[Snapshot, SnapshotResult]],
+                              token: str | None = None) -> SnapshotResult:
+        """Order model changes, mark operations, and notifications for one canvas."""
+        async with self._locked(job_id) as room:
+            by = authorize()
+            snapshot, result = await run_in_threadpool(write)
+            if token is not None and room.lease and room.lease.token == token:
+                await self._clear_lease(room)
+            if snapshot.reset is not None:
+                await self._emit_reset(job_id, room, snapshot.reset)
+            await self._emit_snapshot(room, snapshot, by)
+            return result
+
+    async def tick(self, job_id: str) -> int | None:
+        async with self._locked(job_id) as room:
+            if not room.peers or self.clock() - room.last_version_at < self.periodic_seconds:
+                return None
+
+            def save_periodic():
+                doc = self.docs.load(job_id)
+                latest = self.versions.latest(job_id)
+                if doc.seq <= (latest.doc_seq if latest else 0):
+                    return None
+                marks = list(doc.marks.values())
+                if latest is None or latest.version == 0:
+                    legacy = self.versions.ensure_studio_baseline(job_id, marks=marks, doc_seq=doc.seq)
+                    if legacy is not None:
+                        return legacy
+                return self.versions.create(job_id, reason="periodic", marks=marks, doc_seq=doc.seq, actor=None)
+
+            version = await run_in_threadpool(save_periodic)
+            if version is not None:
+                room.last_version_at = self.clock()
+            return version
+
+    def _schedule_periodic(self, job_id: str, room: _Room) -> None:
+        room.last_version_at = self.clock()
+
+        async def check():
+            while True:
+                await asyncio.sleep(self.check_seconds)
+                try:
+                    await self.tick(job_id)
+                except Exception:
+                    log.exception("Could not create periodic version for canvas %s", job_id)
+
+        room.periodic = asyncio.create_task(check())
+
+    def _cancel_periodic(self, room: _Room) -> None:
+        if room.periodic is not None:
+            room.periodic.cancel()
+            room.periodic = None
+
+    async def join(self, job_id: str, peer: Peer) -> None:
+        async with self._locked(job_id) as room:
+            if len(room.peers) >= ROOM_CAPACITY:
+                raise RoomFull
+            doc = await run_in_threadpool(self.docs.load, job_id)
+            def current_access():
+                with self.docs.database.session() as session:
+                    user = session.get(User, peer.user_id)
+                    if user is None or not user.is_active:
+                        return None
+                    principal = Principal(user.id, user.email, user.role, uuid.UUID(int=0), utcnow(), user.is_active, user.created_at)
+                    return resolve_canvas_access(session, job_id, principal)
+            access = await run_in_threadpool(current_access)
+            if access is None:
+                raise PermissionError
+            peer.role = access.role
+            peer.color = next(c for c in PEER_COLORS if c not in {p.color for p in room.peers.values()})
+            await self._expire_lease(room)
+            latest = await run_in_threadpool(self.versions.latest, job_id)
+            room.peers[peer.conn] = peer
+            await peer.websocket.send_json({"t": "welcome", "you": peer.payload(), "seq": doc.seq,
+                "marks": list(doc.marks.values()), "peers": [p.payload() for p in room.peers.values()],
+                "files_version": latest.files_version if latest else 0,
+                "chat": list(room.chat),
+                "rtc_peers": dict(room.rtc_peers)})
+            if self._active_lease(room):
+                await peer.websocket.send_json(self._lock_message(room))
+            await self._presence(room)
+            if room.periodic is None:
+                self._schedule_periodic(job_id, room)
+
+    async def join_guest(self, job_id: str, token: str, websocket: WebSocket) -> None:
+        async with self._locked(job_id) as room:
+            def current_access():
+                with self.docs.database.session() as session:
+                    return resolve_public_canvas(session, token)
+            if await run_in_threadpool(current_access) != job_id:
+                raise PermissionError
+            if len(room.guests) >= ROOM_CAPACITY:
+                raise RoomFull
+            doc = await run_in_threadpool(self.docs.load, job_id)
+            latest = await run_in_threadpool(self.versions.latest, job_id)
+            marks = [{key: mark[key] for key in ("id", "kind", "data")} for mark in doc.marks.values()]
+            await websocket.send_json({"t": "welcome", "seq": doc.seq, "marks": marks,
+                                       "files_version": latest.files_version if latest else 0})
+            room.guests.add(websocket)
+
+    async def leave_guest(self, job_id: str, websocket: WebSocket) -> None:
+        async with self._locked(job_id) as room:
+            room.guests.discard(websocket)
+
+    async def close_guests(self, room: _Room, code: int) -> None:
+        for guest in list(room.guests):
+            try:
+                await guest.close(code)
+            except PEER_DISCONNECTED:
+                pass
+        room.guests.clear()
+
+    def _cancel_idle(self, room):
+        if room.idle is not None:
+            room.idle.cancel()
+            room.idle = None
+
+    def _schedule_flush(self, job_id, room):
+        self._cancel_idle(room)
+
+        async def flush_later():
+            try:
+                await asyncio.sleep(self.flush_idle_seconds)
+                async with self._locked(job_id) as current:
+                    if current is room:
+                        await run_in_threadpool(self.docs.flush, job_id)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("Could not flush live canvas %s", job_id)
+        room.idle = asyncio.create_task(flush_later())
+
+    async def leave(self, job_id: str, conn: str) -> None:
+        if job_id not in self.rooms:
+            return
+        async with self._locked(job_id) as room:
+            room.peers.pop(conn, None)
+            had_rtc = room.rtc_peers.pop(conn, None) is not None
+            await self._expire_lease(room)
+            if room.peers:
+                if had_rtc:
+                    await self._broadcast(room, {"t": "rtc.signal", "from": conn, "kind": "leave", "payload": None})
+                    await self._broadcast(room, {"t": "rtc.peers", "peers": dict(room.rtc_peers)})
+                await self._presence(room)
+            else:
+                self._cancel_idle(room)
+                self._cancel_periodic(room)
+                try:
+                    await run_in_threadpool(self.docs.flush, job_id)
+                finally:
+                    if not room.guests:
+                        self.rooms.pop(job_id, None)
+
+    async def handle(self, job_id: str, peer: Peer, message: dict) -> None:
+        async with self._locked(job_id) as room:
+            if peer.conn not in room.peers:
+                return
+            kind = message.get("t")
+            if kind in ("lock.request", "lock.release", "lock.renew"):
+                await self._handle_lock(job_id, room, peer, message)
+            elif kind == "op":
+                cid, expect = message.get("cid"), message.get("expect")
+                if not isinstance(cid, str):
+                    await peer.websocket.close(4400)
+                    return
+                reason = None
+                if peer.role == "viewer":
+                    reason = "forbidden"
+                elif expect is not None and (type(expect) is not int or expect < -1):
+                    reason = "invalid"
+                else:
+                    try:
+                        op = parse_client_op(message.get("op"))
+                    except InvalidOp:
+                        reason = "invalid"
+                    else:
+                        result = await run_in_threadpool(self.docs.apply, job_id, op, expect=expect,
+                                                          actor_id=peer.user_id, by=peer.conn)
+                        if isinstance(result, Applied):
+                            await self._broadcast(room, {"t": "op", "seq": result.seq, "actor": peer.conn,
+                                                          "cid": cid, "op": result.op})
+                            self._schedule_flush(job_id, room)
+                        else:
+                            reason = result.reason
+                if reason:
+                    await peer.websocket.send_json({"t": "nack", "cid": cid, "reason": reason})
+            elif kind == "cursor":
+                p = message.get("p")
+                if p is not None and (not isinstance(p, list) or len(p) != 3 or any(
+                    isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or abs(v) > 1e6 for v in p)):
+                    await peer.websocket.close(4400)
+                    return
+                await self._broadcast(room, {"t": "cursor", "conn": peer.conn, "p": p}, exclude=peer.conn)
+            elif kind == "chat.send":
+                raw_text = message.get("text")
+                if not isinstance(raw_text, str):
+                    await peer.websocket.close(4400)
+                    return
+                text = raw_text.strip()[:800]
+                if not text:
+                    return
+                room.chat_seq += 1
+                msg = {
+                    "id": room.chat_seq,
+                    "conn": peer.conn,
+                    "name": peer.name,
+                    "color": peer.color,
+                    "role": peer.role,
+                    "text": text,
+                    "at": utcnow().isoformat(),
+                }
+                room.chat.append(msg)
+                if len(room.chat) > 200:
+                    del room.chat[:-200]
+                await self._broadcast(room, {"t": "chat.msg", "msg": msg})
+            elif kind == "rtc.state":
+                active = bool(message.get("active"))
+                if active:
+                    room.rtc_peers[peer.conn] = {
+                        "audio": bool(message.get("audio")),
+                        "video": bool(message.get("video")),
+                    }
+                else:
+                    room.rtc_peers.pop(peer.conn, None)
+                await self._broadcast(room, {"t": "rtc.peers", "peers": dict(room.rtc_peers)})
+            elif kind == "rtc.signal":
+                sig_kind = message.get("kind")
+                to_conn = message.get("to")
+                payload = message.get("payload")
+                if sig_kind not in ("offer", "answer", "candidate", "leave") or not isinstance(payload, (dict, type(None))):
+                    await peer.websocket.close(4400)
+                    return
+                if sig_kind == "leave":
+                    room.rtc_peers.pop(peer.conn, None)
+                    await self._broadcast(room, {"t": "rtc.signal", "from": peer.conn, "kind": "leave", "payload": None}, exclude=peer.conn)
+                    await self._broadcast(room, {"t": "rtc.peers", "peers": dict(room.rtc_peers)})
+                elif isinstance(to_conn, str) and to_conn in room.peers and to_conn != peer.conn:
+                    target = room.peers[to_conn]
+                    try:
+                        await target.websocket.send_json({
+                            "t": "rtc.signal",
+                            "from": peer.conn,
+                            "kind": sig_kind,
+                            "payload": payload,
+                        })
+                    except PEER_DISCONNECTED:
+                        pass
+            else:
+                await peer.websocket.close(4400)
+
+    async def _kick(self, room, email, code):
+        count = 0
+        for conn, peer in list(room.peers.items()):
+            if peer.email == email:
+                room.peers.pop(conn)
+                room.rtc_peers.pop(conn, None)
+                try:
+                    await peer.websocket.close(code)
+                except PEER_DISCONNECTED:
+                    pass
+                count += 1
+        await self._expire_lease(room)
+        if not room.peers:
+            self._cancel_periodic(room)
+        else:
+            await self._broadcast(room, {"t": "rtc.peers", "peers": dict(room.rtc_peers)})
+        await self._presence(room)
+        return count
+
+    async def kick(self, job_id: str, email: str, code: int = 4403) -> int:
+        async with self._locked(job_id) as room:
+            return await self._kick(room, email, code)
+
+    async def _set_role(self, room, email, role):
+        for peer in room.peers.values():
+            if peer.email == email and peer.role != "owner":
+                peer.role = role
+                try:
+                    await peer.websocket.send_json({"t": "role", "role": role})
+                except PEER_DISCONNECTED:
+                    pass
+        await self._expire_lease(room)
+        await self._presence(room)
+
+    async def set_role(self, job_id: str, email: str, role: Literal["viewer", "editor"]) -> None:
+        async with self._locked(job_id) as room:
+            await self._set_role(room, email, role)
+
+    async def _close_room(self, job_id: str, room: _Room, code: int) -> None:
+        self._cancel_idle(room)
+        self._cancel_lease_timer(room)
+        self._cancel_periodic(room)
+        await self.close_guests(room, code)
+        for peer in list(room.peers.values()):
+            try:
+                await peer.websocket.close(code)
+            except PEER_DISCONNECTED:
+                pass
+        room.peers.clear()
+        self.rooms.pop(job_id, None)
+
+    async def delete_canvas(self, job_id: str, delete: Callable[[], None]) -> None:
+        async with self._locked(job_id) as room:
+            await run_in_threadpool(delete)
+            await self._close_room(job_id, room, 4404)
+
+    async def close_room(self, job_id: str, code: int = 4404) -> None:
+        async with self._locked(job_id) as room:
+            await self._close_room(job_id, room, code)
+
+    async def shutdown(self) -> None:
+        for job_id in list(self.rooms):
+            await self.close_room(job_id, code=1001)
+            await run_in_threadpool(self.docs.flush, job_id)

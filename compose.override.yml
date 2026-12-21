@@ -1,0 +1,10 @@
+# Local only. Account authentication remains enabled; sign in with email/password.
+# PostgreSQL stays private on the Compose network (no published database port).
+# Do not publish these ports publicly for real patient data.
+services:
+  app:
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:80"
+  api:
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
