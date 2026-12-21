@@ -281,3 +281,41 @@ it("isolates the outer buccal shell area and includes flipped STL winding triang
   expect(area).toBeGreaterThan(34);
   expect(area).toBeLessThan(38);
 });
+
+it("bakes 90-degree pitch and 180-degree horizontal rotations directly into mesh geometry", () => {
+  const { run } = studio();
+  const res = run(`
+    const geom = new THREE.BufferGeometry();
+    // Asymmetric single triangle pointing along +Z (DICOM Z-up)
+    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+      -1, 0, 0,
+       1, 0, 0,
+       0, 0, 4,
+    ]), 3));
+    geom.computeVertexNormals();
+    const mesh = new THREE.Mesh(geom, new THREE.MeshBasicMaterial());
+    scene.remove(targetObject);
+    targetObject = mesh;
+    scene.add(targetObject);
+
+    // 1. Pitch 90° (-90° around X): Z-up apex (0,0,4) -> Y-up apex (0,2,0) after re-centering
+    window.rotateModel('pitch90');
+    const afterPitch = (() => {
+      const p = targetObject.geometry.attributes.position;
+      return [p.getX(2), p.getY(2), p.getZ(2), targetObject.rotation.x];
+    })();
+
+    // 2. Flip horizontal (180° around Y): (x, y, z) -> (-x, y, -z)
+    const beforeFlipX0 = targetObject.geometry.attributes.position.getX(0);
+    window.flipModel('horizontal');
+    const afterFlipX0 = targetObject.geometry.attributes.position.getX(0);
+    const objText = window.generateCurrentMeshOBJText();
+    ({ afterPitch, beforeFlipX0, afterFlipX0, objText, rotY: targetObject.rotation.y });
+  `);
+  expect(res.afterPitch[1]).toBeCloseTo(2.0, 4);
+  expect(res.afterPitch[2]).toBeCloseTo(0.0, 4);
+  expect(res.afterPitch[3]).toBe(0);
+  expect(res.afterFlipX0).toBeCloseTo(-res.beforeFlipX0, 4);
+  expect(res.rotY).toBe(0);
+  expect(res.objText).toContain("v ");
+});

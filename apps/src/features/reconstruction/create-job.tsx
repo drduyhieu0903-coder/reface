@@ -20,6 +20,7 @@ import { bytes } from "@/shared/lib/utils";
 type UploadOptions = Pick<Options, "engine" | "preset">;
 type CreateMode = "video" | "meshes";
 type MeshUnit = "auto" | "mm" | "cm" | "m";
+type MeshOrientation = "auto" | "dicom_lps" | "dicom_ras" | "opencv" | "yup_back_z" | "zup_front_x" | "none";
 
 const defaultOptions: UploadOptions = { engine: "cpu", preset: "deep" };
 const maxNameLength = 120;
@@ -72,6 +73,7 @@ export function CreateJob({
   const [file, setFile] = useState<File>();
   const [meshFiles, setMeshFiles] = useState<File[]>([]);
   const [meshUnit, setMeshUnit] = useState<MeshUnit>("auto");
+  const [meshOrientation, setMeshOrientation] = useState<MeshOrientation>("auto");
   const videoInput = useRef<HTMLInputElement>(null);
   const recordInput = useRef<HTMLInputElement>(null);
   const meshInput = useRef<HTMLInputElement>(null);
@@ -97,6 +99,7 @@ export function CreateJob({
     setFile(undefined);
     setMeshFiles([]);
     setMeshUnit("auto");
+    setMeshOrientation("auto");
     if (videoInput.current) videoInput.current.value = "";
     if (recordInput.current) recordInput.current.value = "";
     if (meshInput.current) meshInput.current.value = "";
@@ -115,6 +118,7 @@ export function CreateJob({
         body.append("project_name", projectName.trim());
         if (patientName.trim()) body.append("patient_name", patientName.trim());
         body.append("unit", meshUnit);
+        body.append("orientation", meshOrientation);
         meshFiles.forEach((f) => body.append("files", f, f.name));
         setProgress({ loaded: 0, total });
         try {
@@ -472,20 +476,37 @@ export function CreateJob({
                 </ul>
               )}
             </div>
-            <Field label="Đơn vị kích thước" id="mesh-unit">
-              <select
-                id="mesh-unit"
-                value={meshUnit}
-                onChange={(e) => setMeshUnit(e.target.value as MeshUnit)}
-              >
-                <option value="auto">Tự động nhận diện (mm / m)</option>
-                <option value="mm">Milimét (mm — CBCT / IOS)</option>
-                <option value="cm">Centimét (cm)</option>
-                <option value="m">Mét (m — iOS / Scaniverse)</option>
-              </select>
-            </Field>
+            <div className="form-grid">
+              <Field label="Đơn vị kích thước" id="mesh-unit">
+                <select
+                  id="mesh-unit"
+                  value={meshUnit}
+                  onChange={(e) => setMeshUnit(e.target.value as MeshUnit)}
+                >
+                  <option value="auto">Tự động nhận diện (mm / m)</option>
+                  <option value="mm">Milimét (mm — CBCT / IOS)</option>
+                  <option value="cm">Centimét (cm)</option>
+                  <option value="m">Mét (m — iOS / Scaniverse)</option>
+                </select>
+              </Field>
+              <Field label="Chuẩn hóa hướng xoay" id="mesh-orientation">
+                <select
+                  id="mesh-orientation"
+                  value={meshOrientation}
+                  onChange={(e) => setMeshOrientation(e.target.value as MeshOrientation)}
+                >
+                  <option value="auto">Tự động chuẩn hóa Trên/Dưới · Trái/Phải · Trước</option>
+                  <option value="dicom_lps">CBCT / DICOM chuẩn LPS (Z-lên, mặt -Y)</option>
+                  <option value="dicom_ras">3DSlicer / NIfTI chuẩn RAS (Z-lên, mặt +Y)</option>
+                  <option value="opencv">Camera / OpenCV (Y-xuống, mặt -Z)</option>
+                  <option value="yup_back_z">Y-lên, mặt hướng -Z (quay 180°)</option>
+                  <option value="zup_front_x">Z-lên, mặt hướng +X</option>
+                  <option value="none">Giữ nguyên trục gốc (không xoay)</option>
+                </select>
+              </Field>
+            </div>
             <p className="hint">
-              Có thể chọn lần lượt từ nhiều thư mục (ví dụ: xương CBCT .stl + cung răng IOS .ply + da mặt .obj/.png). Các lớp đã đồng trục sẽ giữ nguyên vị trí khi gộp vào 3D Studio.
+              Có thể chọn lần lượt từ nhiều thư mục (ví dụ: xương CBCT .stl + cung răng IOS .ply + da mặt .obj/.png). Mô hình được xoay cứng theo chuẩn Trên/Dưới/Trái/Phải/Trước (không lật gương) và vẫn giữ đồng trục giữa các lớp.
             </p>
           </>
         )}

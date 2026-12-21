@@ -29,6 +29,7 @@ from ..schemas import (
 )
 from ..services.mesh_import import (
     ALLOWED_IMPORT_EXTENSIONS,
+    ALLOWED_ORIENTATION_MODES,
     PRIMARY_MESH_EXTENSIONS,
     import_clinical_meshes,
 )
@@ -212,6 +213,9 @@ async def import_meshes_job(request: Request, settings: Settings = Depends(get_s
         unit = (upload.fields.get("unit") or "auto").strip().lower()
         if unit not in ("auto", "mm", "cm", "m"):
             raise ApiError(422, "validation_error", message="Đơn vị kích thước không hợp lệ (auto, mm, cm, m).")
+        orientation = (upload.fields.get("orientation") or "auto").strip().lower()
+        if orientation not in ALLOWED_ORIENTATION_MODES:
+            raise ApiError(422, "validation_error", message="Chế độ chuẩn hóa hướng 3D không hợp lệ.")
         try:
             stats = await run_in_threadpool(
                 import_clinical_meshes,
@@ -219,6 +223,7 @@ async def import_meshes_job(request: Request, settings: Settings = Depends(get_s
                 store.output_dir(job_id),
                 original_names=[item.filename for item in upload.files],
                 unit=unit,  # type: ignore[arg-type]
+                orientation=orientation,  # type: ignore[arg-type]
             )
         except ValueError as exc:
             code = "mesh_too_complex" if "tam giác" in str(exc) else "invalid_mesh"

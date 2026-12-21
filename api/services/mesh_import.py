@@ -36,6 +36,8 @@ _LUT_STRIP_HEIGHT = 64  # 4 px per row so bilinear filtering never bleeds across
 _BONE_RE = re.compile(r"(cbct|bone|skull|mandib|maxill|crani|\bct\b|xuong)", re.IGNORECASE)
 _TEETH_RE = re.compile(r"(ios|teeth|tooth|arch|upper|lower|dental|gingiva|intraoral|rang|ham)", re.IGNORECASE)
 _SKIN_RE = re.compile(r"(face|facial|skin|soft|scaniverse|mat)", re.IGNORECASE)
+_UPPER_ARCH_RE = re.compile(r"(upper|maxill|crani|tren|ham[-_ ]?tren)", re.IGNORECASE)
+_LOWER_ARCH_RE = re.compile(r"(lower|mandib|duoi|ham[-_ ]?duoi)", re.IGNORECASE)
 _FALLBACK_PALETTE: list[tuple[float, float, float]] = [
     (0.93, 0.89, 0.82),  # bone ivory
     (0.95, 0.95, 0.97),  # dental enamel
@@ -44,6 +46,355 @@ _FALLBACK_PALETTE: list[tuple[float, float, float]] = [
 ]
 
 UnitMode = Literal["auto", "mm", "cm", "m"]
+OrientationMode = Literal["auto", "dicom_lps", "dicom_ras", "opencv", "yup_back_z", "zup_front_x", "none"]
+ALLOWED_ORIENTATION_MODES: tuple[str, ...] = (
+    "auto", "dicom_lps", "dicom_ras", "opencv", "yup_back_z", "zup_front_x", "none",
+)
+
+# Proper SO(3) preset rotations mapping input coordinates -> Studio canonical frame:
+#   +X = Screen Right (Patient Left), +Y = Up (Superior), +Z = Front (Anterior)
+_ORIENTATION_PRESETS: dict[str, np.ndarray] = {
+    "yup_front_z": np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64),
+    "dicom_lps": np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]], dtype=np.float64),
+    "dicom_ras": np.array([[-1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]], dtype=np.float64),
+    "opencv": np.array([[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]], dtype=np.float64),
+    "yup_back_z": np.array([[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]], dtype=np.float64),
+    "zup_front_x": np.array([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]], dtype=np.float64),
+}
+
+
+def _generate_proper_axis_rotations() -> list[tuple[str, np.ndarray]]:
+    """Generate all 24 proper axis-aligned rotation matrices in SO(3) (det == +1)."""
+    axes = np.eye(3, dtype=np.float64)
+    rots: list[tuple[str, np.ndarray]] = []
+    preset_lookup = {
+        tuple(int(round(x)) for x in mat.ravel()): name
+        for name, mat in _ORIENTATION_PRESETS.items()
+    }
+    for ix in range(3):
+        for sx in (1.0, -1.0):
+            ex = axes[ix] * sx
+            for iy in range(3):
+                if iy == ix:
+                    continue
+                for sy in (1.0, -1.0):
+                    ey = axes[iy] * sy
+                    ez = np.cross(ex, ey)  # guarantees det([ex, ey, ez]) == +1
+                    mat = np.stack([ex, ey, ez], axis=0)
+                    key = tuple(int(round(x)) for x in mat.ravel())
+                    label = preset_lookup.get(key)
+                    if label is None:
+                        names = ["X", "Y", "Z"]
+                        iz = int(np.argmax(np.abs(ez)))
+                        sz = "+" if ez[iz] > 0 else "-"
+                        sx_s = "+" if sx > 0 else "-"
+                        sy_s = "+" if sy > 0 else "-"
+                        label = f"rot_{sx_s}{names[ix]}_{sy_s}{names[iy]}_{sz}{names[iz]}"
+                    rots.append((label, mat))
+    return rots
+
+
+_SO3_AXIS_ROTATIONS = _generate_proper_axis_rotations()
+
+
+def _compute_symmetry_scores(centroids: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """Compute bilateral symmetry correlation along original axes (0=X, 1=Y, 2=Z)."""
+    n_bins = 24
+    c_min = centroids.min(axis=0)
+    c_max = centroids.max(axis=0)
+    span = np.maximum(c_max - c_min, 1e-4)
+    norm = np.clip((centroids - c_min) / span, 0.0, 0.9999)
+    idx = (norm * n_bins).astype(np.int32)
+    grid = np.zeros((n_bins, n_bins, n_bins), dtype=np.float64)
+    np.add.at(grid, (idx[:, 0], idx[:, 1], idx[:, 2]), weights)
+    # 3x3x3 box smoothing makes mirror correlation robust to asymmetric scans/noise
+    smooth = grid
+    for ax in range(3):
+        padded = np.pad(smooth, [(1, 1) if k == ax else (0, 0) for k in range(3)], mode="constant")
+        sl0 = [slice(None)] * 3
+        sl1 = [slice(None)] * 3
+        sl2 = [slice(None)] * 3
+        sl0[ax], sl1[ax], sl2[ax] = slice(0, -2), slice(1, -1), slice(2, None)
+        smooth = (padded[tuple(sl0)] + padded[tuple(sl1)] + padded[tuple(sl2)]) / 3.0
+    flat = smooth.ravel()
+    centered = flat - flat.mean()
+    denom = float(np.linalg.norm(centered))
+    if denom < 1e-12:
+        return np.zeros(3, dtype=np.float64)
+    scores = np.zeros(3, dtype=np.float64)
+    for ax in range(3):
+        flipped = np.flip(smooth, axis=ax).ravel() - flat.mean()
+        f_denom = float(np.linalg.norm(flipped))
+        if f_denom > 1e-12:
+            scores[ax] = float(np.dot(centered, flipped) / (denom * f_denom))
+    return scores
+
+
+def _compute_boundary_protrusion(verts: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    """Return unit vector from open boundary rim centroid to interior centroid (winding-invariant)."""
+    if len(verts) < 4 or len(faces) < 1:
+        return np.zeros(3, dtype=np.float64)
+    f = np.asarray(faces, dtype=np.int64)
+    e01 = np.sort(f[:, [0, 1]], axis=1)
+    e12 = np.sort(f[:, [1, 2]], axis=1)
+    e20 = np.sort(f[:, [2, 0]], axis=1)
+    edges = np.concatenate([e01, e12, e20], axis=0)
+    # Encode vertex pair as single int64 key for fast edge counting
+    stride = int(len(verts)) + 1
+    keys = edges[:, 0] * stride + edges[:, 1]
+    uniq_keys, counts = np.unique(keys, return_counts=True)
+    bnd_keys = uniq_keys[counts == 1]
+    if len(bnd_keys) < 6:
+        return np.zeros(3, dtype=np.float64)
+    v_a = bnd_keys // stride
+    v_b = bnd_keys % stride
+    bnd_verts = np.unique(np.concatenate([v_a, v_b]))
+    if len(bnd_verts) >= len(verts) - 2:
+        return np.zeros(3, dtype=np.float64)
+    mask = np.ones(len(verts), dtype=bool)
+    mask[bnd_verts] = False
+    bnd_center = np.asarray(verts[bnd_verts], dtype=np.float64).mean(axis=0)
+    int_center = np.asarray(verts[mask], dtype=np.float64).mean(axis=0)
+    vec = int_center - bnd_center
+    mag = float(np.linalg.norm(vec))
+    return (vec / mag) if mag > 1e-6 else np.zeros(3, dtype=np.float64)
+
+
+def _compute_uv_up_vector(verts: np.ndarray, uv: np.ndarray | None) -> np.ndarray:
+    """Estimate the 3D direction along which texture UV 'v' increases (typically chin -> forehead)."""
+    if uv is None or len(uv) != len(verts) or len(verts) < 10:
+        return np.zeros(3, dtype=np.float64)
+    v_coord = np.asarray(uv[:, 1], dtype=np.float64)
+    v_std = float(v_coord.std())
+    if v_std < 1e-4 or not np.isfinite(v_std):
+        return np.zeros(3, dtype=np.float64)
+    pts = np.asarray(verts, dtype=np.float64)
+    cov = np.dot((v_coord - v_coord.mean()), (pts - pts.mean(axis=0))) / float(len(pts))
+    mag = float(np.linalg.norm(cov))
+    return (cov / mag) if mag > 1e-6 else np.zeros(3, dtype=np.float64)
+
+
+def _detect_canonical_rotation(layers: list[_LayerMesh]) -> tuple[np.ndarray, str]:
+    """Choose the best proper SO(3) axis rotation mapping clinical meshes into Studio canonical space."""
+    all_min = np.min([l.vertices.min(axis=0) for l in layers], axis=0).astype(np.float64)
+    all_max = np.max([l.vertices.max(axis=0) for l in layers], axis=0).astype(np.float64)
+    bbox_center = 0.5 * (all_min + all_max)
+    max_global_dim = float(np.max(all_max - all_min))
+
+    sampled_c_list: list[np.ndarray] = []
+    sampled_w_list: list[np.ndarray] = []
+    max_total_samples = 24_000
+    total_faces = sum(len(l.faces) for l in layers)
+
+    face_norm_acc = np.zeros(3, dtype=np.float64)
+    face_bnd_acc = np.zeros(3, dtype=np.float64)
+    face_uv_acc = np.zeros(3, dtype=np.float64)
+    face_area_sum = 0.0
+    face_samples_c: list[np.ndarray] = []
+    face_samples_w: list[np.ndarray] = []
+
+    upper_centroids: list[np.ndarray] = []
+    lower_centroids: list[np.ndarray] = []
+    arch_norm_acc = np.zeros(3, dtype=np.float64)
+    arch_area_sum = 0.0
+
+    has_face_layer = False
+    has_upper_name = False
+    has_lower_name = False
+    all_teeth_like = True
+    any_stl = False
+
+    for l in layers:
+        if l.ext == ".stl":
+            any_stl = True
+        v = np.asarray(l.vertices, dtype=np.float64)
+        f = np.asarray(l.faces, dtype=np.int64)
+        if len(f) < 1:
+            continue
+        l_size = v.max(axis=0) - v.min(axis=0)
+        l_max = float(np.max(l_size))
+        l_name = l.name or ""
+        is_upper = bool(_UPPER_ARCH_RE.search(l_name))
+        is_lower = bool(_LOWER_ARCH_RE.search(l_name))
+        is_teeth = bool(_TEETH_RE.search(l_name)) or (l_max < 95.0 and not _SKIN_RE.search(l_name) and not _BONE_RE.search(l_name))
+        if not is_teeth:
+            all_teeth_like = False
+
+        # Subsample triangles deterministically for speed
+        target_n = max(1, int(round(max_total_samples * (len(f) / float(max(total_faces, 1))))))
+        if len(f) > target_n:
+            step = len(f) / float(target_n)
+            sel = np.floor(np.arange(target_n) * step).astype(np.int64)
+            f_sub = f[sel]
+        else:
+            f_sub = f
+
+        tri = v[f_sub]
+        centroids = tri.mean(axis=1)
+        fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        areas = 0.5 * np.linalg.norm(fn, axis=1)
+        area_sum = float(areas.sum())
+        if area_sum <= 1e-12:
+            continue
+        mean_fn = fn.sum(axis=0) / (2.0 * area_sum)
+        norm_mag = float(np.linalg.norm(mean_fn))
+        l_center = (centroids * areas[:, None]).sum(axis=0) / area_sum
+
+        sampled_c_list.append(centroids)
+        sampled_w_list.append(areas)
+
+        if is_upper:
+            has_upper_name = True
+            upper_centroids.append(l_center)
+        if is_lower:
+            has_lower_name = True
+            lower_centroids.append(l_center)
+
+        is_face = bool(_SKIN_RE.search(l_name)) or (l.uv is not None and l.image is not None) or (
+            norm_mag > 0.32 and l_max >= 85.0 and not is_teeth and not _BONE_RE.search(l_name)
+        )
+        if is_face:
+            has_face_layer = True
+            face_area_sum += area_sum
+            face_norm_acc += mean_fn * area_sum
+            bnd_vec = _compute_boundary_protrusion(v, f)
+            if np.linalg.norm(bnd_vec) > 1e-4:
+                face_bnd_acc += bnd_vec * area_sum
+            if l.uv is not None and l.image is not None:
+                uv_up = _compute_uv_up_vector(v, l.uv)
+                if np.linalg.norm(uv_up) > 1e-4:
+                    face_uv_acc += uv_up * area_sum
+            face_samples_c.append(centroids)
+            face_samples_w.append(areas)
+        elif is_teeth:
+            arch_area_sum += area_sum
+            arch_norm_acc += mean_fn * area_sum
+
+    if not sampled_c_list:
+        return _ORIENTATION_PRESETS["yup_front_z"].copy(), "yup_front_z"
+
+    all_c = np.concatenate(sampled_c_list, axis=0) - bbox_center
+    all_w = np.concatenate(sampled_w_list, axis=0)
+    sym_scores = _compute_symmetry_scores(all_c, all_w)
+
+    face_norm = np.zeros(3, dtype=np.float64)
+    face_bnd = np.zeros(3, dtype=np.float64)
+    face_uv_up = np.zeros(3, dtype=np.float64)
+    if has_face_layer and face_area_sum > 1e-12:
+        fn_avg = face_norm_acc / face_area_sum
+        if np.linalg.norm(fn_avg) > 0.15:
+            face_norm = fn_avg / np.linalg.norm(fn_avg)
+        fb_avg = face_bnd_acc / face_area_sum
+        if np.linalg.norm(fb_avg) > 1e-4:
+            face_bnd = fb_avg / np.linalg.norm(fb_avg)
+        uv_avg = face_uv_acc / face_area_sum
+        if np.linalg.norm(uv_avg) > 1e-4:
+            face_uv_up = uv_avg / np.linalg.norm(uv_avg)
+
+    face_c = (np.concatenate(face_samples_c, axis=0) - bbox_center) if face_samples_c else None
+    face_w = np.concatenate(face_samples_w, axis=0) if face_samples_w else None
+
+    delta_ul = np.zeros(3, dtype=np.float64)
+    if upper_centroids and lower_centroids:
+        diff = np.mean(upper_centroids, axis=0) - np.mean(lower_centroids, axis=0)
+        mag = float(np.linalg.norm(diff))
+        if mag > 1e-3:
+            delta_ul = diff / mag
+
+    arch_norm = np.zeros(3, dtype=np.float64)
+    if arch_area_sum > 1e-12:
+        an_avg = arch_norm_acc / arch_area_sum
+        if np.linalg.norm(an_avg) > 0.22:
+            arch_norm = an_avg / np.linalg.norm(an_avg)
+
+    best_score = -1e18
+    best_label = "yup_front_z"
+    best_mat = _ORIENTATION_PRESETS["yup_front_z"]
+
+    for label, mat in _SO3_AXIS_ROTATIONS:
+        ex, ey, ez = mat[0], mat[1], mat[2]
+        x_axis = int(np.argmax(np.abs(ex)))
+        score = 3.2 * float(sym_scores[x_axis])
+
+        rot_c = all_c @ mat.T
+        c_min = rot_c.min(axis=0)
+        c_max = rot_c.max(axis=0)
+        half = np.maximum(0.5 * (c_max - c_min), 1e-3)
+        hx, hy, hz = float(half[0]), float(half[1]), float(half[2])
+        px, py, pz = rot_c[:, 0], rot_c[:, 1], rot_c[:, 2]
+
+        # B. Anterior-posterior horseshoe / midline-apex cue (+Z = anterior)
+        ant_mask = pz > (0.55 * hz)
+        post_mask = pz < (-0.55 * hz)
+        if np.any(ant_mask) and np.any(post_mask):
+            ant_w = all_w[ant_mask]
+            post_w = all_w[post_mask]
+            ant_sum = float(ant_w.sum())
+            post_sum = float(post_w.sum())
+            if ant_sum > 1e-9 and post_sum > 1e-9:
+                mid_ant = float(ant_w[np.abs(px[ant_mask]) < (0.28 * hx)].sum() / ant_sum)
+                mid_post = float(post_w[np.abs(px[post_mask]) < (0.28 * hx)].sum() / post_sum)
+                splay_ant = float((np.abs(px[ant_mask]) * ant_w).sum() / ant_sum)
+                splay_post = float((np.abs(px[post_mask]) * post_w).sum() / post_sum)
+                score += 2.2 * (mid_ant - mid_post)
+                score += 1.8 * ((splay_post - splay_ant) / hx)
+
+        # C. Facial shell cues (normal/protrusion -> +Z, UV v -> +Y, shallow Z depth)
+        if has_face_layer:
+            if np.linalg.norm(face_norm) > 0.5:
+                score += 4.0 * float(np.dot(face_norm, ez))
+            if np.linalg.norm(face_bnd) > 0.5:
+                score += 2.0 * float(np.dot(face_bnd, ez))
+            if hz < max(hx, hy):
+                score += 1.2
+            elif hz > max(hx, hy) * 1.12:
+                score -= 1.5
+            if np.linalg.norm(face_uv_up) > 0.5:
+                score += 3.5 * float(np.dot(face_uv_up, ey))
+            if face_c is not None and face_w is not None:
+                f_rot = face_c @ mat.T
+                f_y = f_rot[:, 1]
+                f_x = np.abs(f_rot[:, 0])
+                upper_band = (f_y > 0.05 * hy) & (f_y < 0.70 * hy)
+                chin_band = f_y < (-0.55 * hy)
+                if np.count_nonzero(upper_band) >= 20 and np.count_nonzero(chin_band) >= 20:
+                    w_up = float(np.percentile(f_x[upper_band], 85))
+                    w_lo = float(np.percentile(f_x[chin_band], 85))
+                    score += 1.4 * ((w_up - w_lo) / hx)
+
+        # D. Multi-layer upper vs lower deterministic Superior (+Y) cue
+        if np.linalg.norm(delta_ul) > 0.5:
+            score += 5.0 * float(np.dot(delta_ul, ey))
+
+        # E. Pure IOS dental arch aspect-ratio & occlusal normal cue
+        if (not has_face_layer) and all_teeth_like and max_global_dim < 110.0:
+            if hy <= hz <= hx * 1.15:
+                score += 2.2
+            elif hy < hx:
+                score += 1.4
+            if np.linalg.norm(arch_norm) > 0.5 and not (has_upper_name and has_lower_name):
+                if has_upper_name and not has_lower_name:
+                    score += 3.0 * float(np.dot(-arch_norm, ey))
+                else:
+                    score += 3.0 * float(np.dot(arch_norm, ey))
+
+        # F. Standard clinical scanner axis tie-breakers
+        if (any_stl or (not has_face_layer)) and mat[1, 2] > 0.5:
+            score += 0.65
+            if label == "dicom_lps":
+                score += 0.25
+        if mat[1, 1] > 0.5 and mat[2, 2] > 0.5:
+            score += 0.55
+        if mat[1, 1] < -0.5 and mat[2, 2] < -0.5:
+            score += 0.20
+
+        if score > best_score:
+            best_score = score
+            best_label = label
+            best_mat = mat
+
+    assert abs(float(np.linalg.det(best_mat)) - 1.0) < 1e-5
+    return best_mat.copy(), best_label
 
 
 @dataclass
@@ -465,12 +816,15 @@ def import_clinical_meshes(
     *,
     original_names: list[str] | None = None,
     unit: UnitMode = "auto",
+    orientation: OrientationMode = "auto",
 ) -> dict:
     """Import one or more clinical 3D mesh files into a unified Reface Studio output folder."""
     if not input_paths:
         raise ValueError("Không có tệp nào để nhập.")
     if unit not in ("auto", "mm", "cm", "m"):
         raise ValueError(f"Đơn vị không hợp lệ: {unit}")
+    if orientation not in ALLOWED_ORIENTATION_MODES:
+        raise ValueError(f"Chế độ chuẩn hóa hướng không hợp lệ: {orientation}")
 
     names = original_names if original_names and len(original_names) == len(input_paths) else [p.name for p in input_paths]
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -550,6 +904,54 @@ def import_clinical_meshes(
             )
             for l in layers
         ]
+
+        # Normalize orientation across ALL layers with ONE shared proper SO(3) rotation
+        # (det == +1: preserves Left/Right anatomy and multi-layer co-registration).
+        if orientation == "none":
+            applied_orientation = "none"
+        else:
+            if orientation == "auto":
+                rot_mat, applied_orientation = _detect_canonical_rotation(scaled_layers)
+            else:
+                rot_mat = _ORIENTATION_PRESETS[orientation]
+                applied_orientation = orientation
+            s_min = np.min([l.vertices.min(axis=0) for l in scaled_layers], axis=0).astype(np.float64)
+            s_max = np.max([l.vertices.max(axis=0) for l in scaled_layers], axis=0).astype(np.float64)
+            shared_center = 0.5 * (s_min + s_max)
+            rotated_layers: list[_LayerMesh] = []
+            for l in scaled_layers:
+                rv = ((np.asarray(l.vertices, dtype=np.float64) - shared_center) @ rot_mat.T).astype(np.float32)
+                rn = (np.asarray(l.normals, dtype=np.float64) @ rot_mat.T).astype(np.float32)
+                n_len = np.linalg.norm(rn, axis=1, keepdims=True)
+                good_n = n_len[:, 0] > 1e-8
+                rn[good_n] /= n_len[good_n]
+                rotated_layers.append(_LayerMesh(
+                    name=l.name,
+                    ext=l.ext,
+                    vertices=rv,
+                    normals=rn,
+                    faces=l.faces,
+                    uv=l.uv,
+                    image=l.image,
+                    colors=l.colors,
+                ))
+            # Re-center combined bounding box precisely at (0, 0, 0)
+            r_min = np.min([l.vertices.min(axis=0) for l in rotated_layers], axis=0)
+            r_max = np.max([l.vertices.max(axis=0) for l in rotated_layers], axis=0)
+            resid_center = 0.5 * (r_min + r_max)
+            scaled_layers = [
+                _LayerMesh(
+                    name=l.name,
+                    ext=l.ext,
+                    vertices=(l.vertices - resid_center).astype(np.float32),
+                    normals=l.normals,
+                    faces=l.faces,
+                    uv=l.uv,
+                    image=l.image,
+                    colors=l.colors,
+                )
+                for l in rotated_layers
+            ]
 
         # Combine into one unified mesh
         vert_offsets: list[int] = []
@@ -645,6 +1047,8 @@ def import_clinical_meshes(
             "faces": int(len(combined_faces)),
             "color_mode": color_mode,
             "unit_requested": unit,
+            "orientation_requested": orientation,
+            "orientation_applied": applied_orientation,
             "scale_applied": float(scale),
             "dimensions_mm": [round(float(x), 2) for x in final_size],
             "has_texture": tex_filename is not None,

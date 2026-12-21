@@ -1982,9 +1982,11 @@
                 </div>
                 
                 <div style="height: 1px; background: rgba(255,255,255,0.14); margin: 7px 0;"></div>
-                <div style="display: flex; gap: 4px; justify-content: space-between;">
-                    <button type="button" class="nav-btn" style="flex: 1; font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="flipModel('vertical')" title="Lật dọc 180°"><i class="material-icons" style="font-size: 12px; pointer-events:none;">swap_vert</i> Lật dọc</button>
-                    <button type="button" class="nav-btn" style="flex: 1; font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="flipModel('horizontal')" title="Xoay ngang 180°"><i class="material-icons" style="font-size: 12px; pointer-events:none;">sync</i> 180°</button>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px;">
+                    <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="rotateModel('pitch90')" title="Nghiêng mô hình 90° (chuyển trục Z-lên sang Y-lên)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">rotate_90_degrees_cw</i> Nghiêng 90°</button>
+                    <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="rotateModel('yaw90')" title="Xoay ngang mô hình 90° (đưa mặt chính diện về trước)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">rotate_right</i> Xoay 90°</button>
+                    <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="flipModel('vertical')" title="Lật dọc 180° (lưu cố định vào mô hình)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">swap_vert</i> Lật dọc</button>
+                    <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="flipModel('horizontal')" title="Xoay ngang 180° (lưu cố định vào mô hình)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">sync</i> 180°</button>
                 </div>
             </div>
         </div>
@@ -8169,14 +8171,122 @@
                     .easing(TWEEN.Easing.Cubic.Out)
                     .start();
             }
-            window.flipModel = function(axis) {
-                if (!targetObject) return;
-                if (axis === 'vertical') {
-                    targetObject.rotation.z += Math.PI;
-                } else if (axis === 'horizontal') {
-                    targetObject.rotation.y += Math.PI;
+            function applyBakedModelRotation(rotMatrix4) {
+                if (typeof arucoEditable === 'function' && !arucoEditable()) return false;
+                if (!targetObject) return false;
+                const tm = getTargetMesh();
+                if (!tm || !tm.geometry || !tm.geometry.attributes || !tm.geometry.attributes.position) return false;
+
+                // Absorb any unbaked rotation already sitting on targetObject before baking the new step
+                const fullRot = rotMatrix4.clone();
+                if (targetObject.rotation && (targetObject.rotation.x !== 0 || targetObject.rotation.y !== 0 || targetObject.rotation.z !== 0)) {
+                    const prevEulerMat = new THREE.Matrix4().makeRotationFromEuler(targetObject.rotation);
+                    fullRot.multiply(prevEulerMat);
                 }
-                renderer.render(scene, camera);
+                const normalMat = new THREE.Matrix3().getNormalMatrix(fullRot);
+
+                const existingMarks = (typeof arucoMarkList === 'function') ? arucoMarkList() : [];
+                const geom = tm.geometry;
+                const posAttr = geom.attributes.position;
+                const v = new THREE.Vector3();
+
+                for (let i = 0; i < posAttr.count; i++) {
+                    v.fromBufferAttribute(posAttr, i).applyMatrix4(fullRot);
+                    posAttr.setXYZ(i, v.x, v.y, v.z);
+                }
+                posAttr.needsUpdate = true;
+
+                if (geom.attributes.normal) {
+                    const normAttr = geom.attributes.normal;
+                    for (let i = 0; i < normAttr.count; i++) {
+                        v.fromBufferAttribute(normAttr, i).applyMatrix3(normalMat).normalize();
+                        normAttr.setXYZ(i, v.x, v.y, v.z);
+                    }
+                    normAttr.needsUpdate = true;
+                }
+                if (geom.userData && geom.userData.smoothNormals) {
+                    const sn = geom.userData.smoothNormals;
+                    for (let i = 0; i < sn.count; i++) {
+                        v.fromBufferAttribute(sn, i).applyMatrix3(normalMat).normalize();
+                        sn.setXYZ(i, v.x, v.y, v.z);
+                    }
+                    sn.needsUpdate = true;
+                }
+
+                geom.computeBoundingBox();
+                const centerShift = new THREE.Vector3();
+                if (geom.boundingBox && !geom.boundingBox.isEmpty()) {
+                    geom.boundingBox.getCenter(centerShift);
+                    if (isFinite(centerShift.x) && isFinite(centerShift.y) && isFinite(centerShift.z) && centerShift.lengthSq() > 1e-8) {
+                        for (let i = 0; i < posAttr.count; i++) {
+                            v.fromBufferAttribute(posAttr, i).sub(centerShift);
+                            posAttr.setXYZ(i, v.x, v.y, v.z);
+                        }
+                        posAttr.needsUpdate = true;
+                        geom.computeBoundingBox();
+                    } else {
+                        centerShift.set(0, 0, 0);
+                    }
+                }
+                geom.computeBoundingSphere();
+
+                targetObject.rotation.set(0, 0, 0);
+                targetObject.position.set(0, 0, 0);
+                targetObject.updateWorldMatrix(true, true);
+
+                window.preRefineGeometry = geom.clone();
+                if (window.raycastCollisionMesh) {
+                    window.raycastCollisionMesh.geometry = window.preRefineGeometry;
+                }
+                window.meshGeometryModified = true;
+
+                if (typeof calculateOrigBBox === 'function') calculateOrigBBox();
+                if (typeof setupSliderRanges === 'function') setupSliderRanges();
+
+                if (existingMarks && existingMarks.length > 0 && typeof arucoApplyRemote === 'function') {
+                    const rotPt = (arr) => {
+                        const p = new THREE.Vector3(arr[0], arr[1], arr[2]).applyMatrix4(fullRot).sub(centerShift);
+                        return [+p.x.toFixed(4), +p.y.toFixed(4), +p.z.toFixed(4)];
+                    };
+                    const rotatedMarks = existingMarks.map(m => {
+                        const data = Object.assign({}, m.data);
+                        if (Array.isArray(data.points)) data.points = data.points.map(rotPt);
+                        if (Array.isArray(data.point)) data.point = rotPt(data.point);
+                        return { id: m.id, kind: m.kind, data };
+                    });
+                    arucoApplyRemote({ type: 'marks.reset', marks: rotatedMarks });
+                }
+
+                if (renderer && typeof renderer.render === 'function' && scene && camera) {
+                    renderer.render(scene, camera);
+                }
+                return true;
+            }
+            window.rotateModel = function(direction) {
+                const rot = new THREE.Matrix4();
+                if (direction === 'pitch90') {
+                    // Rotate -90° around X: maps DICOM Z-up (0,0,1) -> Studio Y-up (0,1,0)
+                    rot.makeRotationX(-Math.PI / 2);
+                } else if (direction === 'yaw90') {
+                    // Rotate +90° around Y: turns profile view 90° toward front (+Z)
+                    rot.makeRotationY(Math.PI / 2);
+                } else if (direction === 'roll90') {
+                    rot.makeRotationZ(Math.PI / 2);
+                } else {
+                    return false;
+                }
+                return applyBakedModelRotation(rot);
+            };
+            window.flipModel = function(axis) {
+                const rot = new THREE.Matrix4();
+                if (axis === 'vertical') {
+                    rot.makeRotationZ(Math.PI);
+                } else if (axis === 'horizontal') {
+                    rot.makeRotationY(Math.PI);
+                } else {
+                    return false;
+                }
+                return applyBakedModelRotation(rot);
             };
             // --- SCREENSHOT FUNCTION (COPY TO CLIPBOARD - PYTHON F-STRING FORMAT) ---
             window.captureScreenshot = async function() {
@@ -8500,7 +8610,7 @@
             function arucoEditable() { return window.arucoRole !== 'viewer'; }
             const HEAL_IDLE_MS = 20000;
             const arucoHeavyControls = [
-                '#t-crop', '#t-refine', '#t-heal', '.heal-mode-btn', '#btn-refine-apply',
+                '#t-crop', '#t-refine', '#t-heal', '.heal-mode-btn', '#btn-refine-apply', '.model-align-btn',
                 'button[onclick="executeGeometryCrop()"]', 'button[onclick*="executeInstantTextureSharpen"]',
                 'button[onclick*="executeSmoothSkinDenoise"]', 'button[onclick*="executeRevertTexture"]',
                 'input[id^="color-"]', 'button[onclick^="setColorPreset("]'
@@ -8894,6 +9004,14 @@
                 const wasOpen = cropModeActive;
                 return arucoWithLock('mesh', 'crop', () => wasOpen && !cropModeActive ? false : arucoCrop());
             };
+            const arucoRotateModel = window.rotateModel;
+            window.rotateModel = function(direction) {
+                return arucoWithLock('mesh', 'refine', () => arucoRotateModel(direction));
+            };
+            const arucoFlipModel = window.flipModel;
+            window.flipModel = function(axis) {
+                return arucoWithLock('mesh', 'refine', () => arucoFlipModel(axis));
+            };
             const arucoHealDab = apply3DHealAtHit;
             apply3DHealAtHit = function(hit, singleClick) {
                 if (!window.arucoLive) return arucoEditable() && arucoHealDab(hit, singleClick);
@@ -8936,7 +9054,7 @@
             });
             const arucoCollabStyle = document.createElement('style');
             arucoCollabStyle.textContent = `
-                body.aruco-readonly :is(.tool-btn:not(#t-view):not(#t-lighting):not(#t-fullscreen), .heal-panel, .refine-panel, .crop-panel, .export-btn.save) { display:none !important; }
+                body.aruco-readonly :is(.tool-btn:not(#t-view):not(#t-lighting):not(#t-fullscreen), .heal-panel, .refine-panel, .crop-panel, .export-btn.save, .model-align-btn) { display:none !important; }
                 body.aruco-readonly :is(.annotation-header,.floating-label) { pointer-events:none !important; }
                 body.aruco-readonly .annotation-delete { display:none; }
                 body.aruco-guest :is(.export-panel, #t-fullscreen) { display:none !important; }
