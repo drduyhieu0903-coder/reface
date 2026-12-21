@@ -5,6 +5,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/api/:path*", "destination": "https://ignored-meant-mineral-washington.trycloudflare.com/api/:path*" },
+    { "source": "/health", "destination": "https://ignored-meant-mineral-washington.trycloudflare.com/health" },
     { "source": "/about", "destination": "/about/index.html" },
     { "source": "/about/", "destination": "/about/index.html" },
     { "source": "/((?!api/|health|assets/|about/).*)", "destination": "/index.html" }
