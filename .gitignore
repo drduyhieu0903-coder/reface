@@ -1,0 +1,52 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+credentials.json
+live_tunnel_config.json
+camera_calibration.json
+*checkpoint*.json
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.class
+*.so
+.pytest_cache/
+
+# Heavy ML models (download separately)
+models/*.onnx
+models/*.pt
+models/*.pth
+models/*.bin
+*.onnx
+*.task
+
+# Data, videos, meshes, outputs, and logs
+data/
+colmap_work/
+output*/
+workspace*/
+frames*/
+raw_frames*/
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+*.obj
+*.mtl
+*.ply
+*.stl
+*.zip
+*.log
+*.tmp
+*.bak
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
