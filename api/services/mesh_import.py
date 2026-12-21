@@ -137,6 +137,62 @@ def _extract_vertex_colors(mesh: trimesh.Trimesh, fallback: tuple[float, float, 
     return default
 
 
+def _compute_vertex_normals(verts: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    """Compute area-weighted smooth vertex normals safely."""
+    verts_f64 = np.asarray(verts, dtype=np.float64)
+    v0 = verts_f64[faces[:, 0]]
+    v1 = verts_f64[faces[:, 1]]
+    v2 = verts_f64[faces[:, 2]]
+    fn = np.cross(v1 - v0, v2 - v0)
+    vn = np.zeros_like(verts_f64)
+    np.add.at(vn, faces[:, 0], fn)
+    np.add.at(vn, faces[:, 1], fn)
+    np.add.at(vn, faces[:, 2], fn)
+    lens = np.linalg.norm(vn, axis=1, keepdims=True)
+    good_n = lens[:, 0] > 1e-12
+    vn[good_n] /= lens[good_n]
+    vn[~good_n] = np.array([0.0, 0.0, 1.0])
+    return vn.astype(np.float32)
+
+
+def _weld_untextured_layer(
+    verts: np.ndarray,
+    faces: np.ndarray,
+    colors: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None:
+    """Weld coincident vertices (e.g. STL triangle soup) while preserving color seams."""
+    if len(verts) < 3 or len(faces) < 1:
+        return None
+    pos_key = np.rint(np.asarray(verts, dtype=np.float64) * 1e5).astype(np.int64)
+    col_key = np.rint(np.asarray(colors, dtype=np.float64) * 1000.0).astype(np.int64)
+    keys = np.concatenate([pos_key, col_key], axis=1)
+    _, first_idx, inverse = np.unique(keys, axis=0, return_index=True, return_inverse=True)
+
+    welded_faces = inverse[faces].astype(np.int64)
+    non_deg = (
+        (welded_faces[:, 0] != welded_faces[:, 1])
+        & (welded_faces[:, 1] != welded_faces[:, 2])
+        & (welded_faces[:, 0] != welded_faces[:, 2])
+    )
+    welded_faces = welded_faces[non_deg]
+    if len(welded_faces) < 1:
+        return None
+
+    welded_verts = np.asarray(verts, dtype=np.float32)[first_idx]
+    welded_colors = np.asarray(colors, dtype=np.float32)[first_idx]
+
+    # Ensure closed watertight CBCT/IOS shells have outward-pointing winding.
+    try:
+        tm_check = trimesh.Trimesh(vertices=welded_verts, faces=welded_faces, process=False)
+        if tm_check.is_watertight and float(tm_check.volume) < 0.0:
+            welded_faces = welded_faces[:, [0, 2, 1]]
+    except Exception:
+        pass
+
+    welded_normals = _compute_vertex_normals(welded_verts, welded_faces)
+    return welded_verts, welded_normals, welded_faces.astype(np.int32), welded_colors
+
+
 def _clean_geometry(
     mesh: trimesh.Trimesh,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray | None] | None:
@@ -171,21 +227,8 @@ def _clean_geometry(
     if len(faces) < 1:
         return None
 
-    # Compute smooth vertex normals
-    v0 = verts[faces[:, 0]]
-    v1 = verts[faces[:, 1]]
-    v2 = verts[faces[:, 2]]
-    fn = np.cross(v1 - v0, v2 - v0)
-    vn = np.zeros_like(verts)
-    np.add.at(vn, faces[:, 0], fn)
-    np.add.at(vn, faces[:, 1], fn)
-    np.add.at(vn, faces[:, 2], fn)
-    lens = np.linalg.norm(vn, axis=1, keepdims=True)
-    good_n = lens[:, 0] > 1e-12
-    vn[good_n] /= lens[good_n]
-    vn[~good_n] = np.array([0.0, 0.0, 1.0])
-
-    return verts.astype(np.float32), vn.astype(np.float32), faces.astype(np.int32), keep_idx
+    vn = _compute_vertex_normals(verts, faces)
+    return verts.astype(np.float32), vn, faces.astype(np.int32), keep_idx
 
 
 def _extract_geometries_from_file(
@@ -250,6 +293,10 @@ def _extract_geometries_from_file(
             image = None
             vc_full = _extract_vertex_colors(geom, fallback)
             colors = vc_full[keep_idx]
+            if len(faces) > 0:
+                welded = _weld_untextured_layer(verts, faces, colors)
+                if welded is not None:
+                    verts, normals, faces, colors = welded
 
         layers.append(_LayerMesh(
             name=label,

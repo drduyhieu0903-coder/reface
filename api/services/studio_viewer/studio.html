@@ -5857,9 +5857,94 @@
                     eraserRadius = parseFloat(document.getElementById('p-eraser').value);
                     document.getElementById('eraser-val').innerText = (eraserRadius * 100).toFixed(0);
                     if(eraserCursor) {
-                        eraserCursor.scale.setScalar(eraserRadius * currentZoom);
+                        eraserCursor.scale.setScalar(eraserRadius * getEffectiveZoom());
                     }
                 }
+            }
+            // --- LIVE VIEW-DISTANCE SCALING & SURFACE GEOMETRY HELPERS ---
+            let arucoStyleZoomOverride = null;
+            let lastBrushHit = null;
+            function getEffectiveZoom() {
+                if (arucoStyleZoomOverride !== null && isFinite(arucoStyleZoomOverride) && arucoStyleZoomOverride > 0) {
+                    return arucoStyleZoomOverride;
+                }
+                if (typeof camera !== 'undefined' && camera && typeof controls !== 'undefined' && controls && controls.target && camera.position && typeof camera.position.distanceTo === 'function') {
+                    const liveDist = camera.position.distanceTo(controls.target);
+                    if (isFinite(liveDist) && liveDist > 0.1) {
+                        const minZ = Math.max(currentZoom * 0.03, 3.0);
+                        const maxZ = Math.max(currentZoom * 4.0, 2500.0);
+                        return Math.min(maxZ, Math.max(minZ, liveDist));
+                    }
+                }
+                return currentZoom;
+            }
+            function getSurfaceOffsetDistance(effZoom) {
+                const z = (typeof effZoom === 'number' && isFinite(effZoom) && effZoom > 0) ? effZoom : getEffectiveZoom();
+                const lw = (typeof settings !== 'undefined' && settings.lineWidth) ? settings.lineWidth : 0.002;
+                const of = (typeof settings !== 'undefined' && settings.offsetFactor) ? settings.offsetFactor : 0.001;
+                const tubeRadius = Math.max(lw * z, 0.06);
+                return Math.max(tubeRadius * 0.58, z * of * 0.5, 0.04);
+            }
+            function getHitSurfaceNormal(hit, towardDir) {
+                const faceWorldNormal = (hit && hit.face && hit.object)
+                    ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
+                    : new THREE.Vector3(0, 0, 1);
+                if (faceWorldNormal.lengthSq() < 1e-10) faceWorldNormal.set(0, 0, 1);
+                let worldNormal = faceWorldNormal.clone();
+                if (hit && hit.face && hit.object && hit.object.geometry && hit.object.geometry.attributes) {
+                    const attrs = hit.object.geometry.attributes;
+                    const posAttr = attrs.position;
+                    const normAttr = attrs.normal;
+                    if (posAttr && normAttr && hit.face.a < posAttr.count && hit.face.b < posAttr.count && hit.face.c < posAttr.count && hit.face.a < normAttr.count && hit.face.b < normAttr.count && hit.face.c < normAttr.count) {
+                        const mw = hit.object.matrixWorld;
+                        const vA = new THREE.Vector3().fromBufferAttribute(posAttr, hit.face.a).applyMatrix4(mw);
+                        const vB = new THREE.Vector3().fromBufferAttribute(posAttr, hit.face.b).applyMatrix4(mw);
+                        const vC = new THREE.Vector3().fromBufferAttribute(posAttr, hit.face.c).applyMatrix4(mw);
+                        const bary = new THREE.Vector3();
+                        if (THREE.Triangle && typeof THREE.Triangle.getBarycoord === 'function') {
+                            THREE.Triangle.getBarycoord(hit.point, vA, vB, vC, bary);
+                            if (isFinite(bary.x) && isFinite(bary.y) && isFinite(bary.z) && bary.x >= -0.05 && bary.y >= -0.05 && bary.z >= -0.05) {
+                                const nA = new THREE.Vector3().fromBufferAttribute(normAttr, hit.face.a).transformDirection(mw);
+                                const nB = new THREE.Vector3().fromBufferAttribute(normAttr, hit.face.b).transformDirection(mw);
+                                const nC = new THREE.Vector3().fromBufferAttribute(normAttr, hit.face.c).transformDirection(mw);
+                                const localFace = hit.face.normal.clone().transformDirection(mw);
+                                if (nA.dot(localFace) < 0) nA.negate();
+                                if (nB.dot(localFace) < 0) nB.negate();
+                                if (nC.dot(localFace) < 0) nC.negate();
+                                const blended = new THREE.Vector3()
+                                    .addScaledVector(nA, bary.x)
+                                    .addScaledVector(nB, bary.y)
+                                    .addScaledVector(nC, bary.z);
+                                if (blended.lengthSq() > 1e-10) {
+                                    worldNormal = blended.normalize();
+                                }
+                            }
+                        }
+                    }
+                }
+                const refDir = (towardDir && towardDir.lengthSq() > 1e-10)
+                    ? towardDir
+                    : ((typeof camera !== 'undefined' && camera && hit && hit.point) ? camera.position.clone().sub(hit.point) : null);
+                if (refDir && refDir.lengthSq() > 1e-10 && worldNormal.dot(refDir) < 0) {
+                    worldNormal.negate();
+                }
+                return worldNormal.normalize();
+            }
+            function pickContinuousHit(hits, prevHit) {
+                if (!hits || hits.length === 0) return null;
+                if (!prevHit || hits.length === 1) return hits[0];
+                const effZoom = getEffectiveZoom();
+                const layerTol = Math.max(4.5, effZoom * 0.06);
+                let best = null;
+                let bestDist = Infinity;
+                for (let i = 0; i < hits.length; i++) {
+                    const d = hits[i].point.distanceTo(prevHit.point);
+                    if (d <= layerTol && d < bestDist) {
+                        bestDist = d;
+                        best = hits[i];
+                    }
+                }
+                return best || hits[0];
             }
             // --- RAYCASTING COLLISION ACCELERATION PROXY (LOCKED 60 FPS) ---
             function getRaycastMesh() {
@@ -5883,33 +5968,200 @@
                 raycaster.setFromCamera(mouse, camera);
                 return raycaster.intersectObject(tm, false);
             }
-            function getOffsetPoint(hit) {
-                const lineWidth = (typeof settings !== 'undefined' && settings.lineWidth) ? settings.lineWidth : 0.002;
-                const tubeRadius = lineWidth * currentZoom;
-                const offset = Math.max(tubeRadius * 0.7, currentZoom * settings.offsetFactor, 0.25);
-                const worldNormal = (hit.face && hit.object) ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0, 0, 1);
-                return hit.point.clone().add(worldNormal.multiplyScalar(offset));
+            function getOffsetPoint(hit, towardDir) {
+                const worldNormal = getHitSurfaceNormal(hit, towardDir);
+                const offset = getSurfaceOffsetDistance();
+                const out = hit.point.clone().addScaledVector(worldNormal, offset);
+                out._rawPoint = hit.point.clone();
+                out._surfaceNormal = worldNormal.clone();
+                return out;
             }
-            // --- SURFACE PROJECTION ---
-            function projectPointsOnSurface(p1, p2, steps = 40) {
-                const tm = getRaycastMesh();
-                if (!tm) return [p1, p2];
-                const points = [];
-                for(let i = 0; i <= steps; i++) {
-                    const t = i / steps;
-                    const interpPoint = new THREE.Vector3().lerpVectors(p1, p2, t);
-                    
-                    const dir = interpPoint.clone().sub(camera.position).normalize();
-                    raycaster.set(camera.position, dir);
+            // --- SURFACE PROJECTION (CAMERA-INDEPENDENT, MULTI-LAYER & GAP-SAFE) ---
+            function probeEndpointSurface(pt, tm, fallbackDir) {
+                if (pt && pt._rawPoint && pt._surfaceNormal) {
+                    return { raw: pt._rawPoint.clone(), normal: pt._surfaceNormal.clone().normalize() };
+                }
+                const normFallback = (fallbackDir && fallbackDir.lengthSq() > 1e-8)
+                    ? fallbackDir.clone().normalize()
+                    : new THREE.Vector3(0, 0, 1);
+                if (!tm) return { raw: pt.clone(), normal: normFallback };
+                const probeDist = Math.max(2.0, getEffectiveZoom() * 0.025);
+                const axes = [
+                    normFallback,
+                    new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
+                    new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
+                    new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
+                ];
+                let bestHit = null;
+                let bestDist = Infinity;
+                const origin = new THREE.Vector3();
+                const dir = new THREE.Vector3();
+                for (let a = 0; a < axes.length; a++) {
+                    const axis = axes[a];
+                    origin.copy(pt).addScaledVector(axis, probeDist);
+                    dir.copy(axis).negate();
+                    raycaster.set(origin, dir);
                     const hits = raycaster.intersectObject(tm, false);
-                    
-                    if(hits.length > 0) {
-                        points.push(getOffsetPoint(hits[0]));
-                    } else {
-                        points.push(interpPoint);
+                    for (let h = 0; h < hits.length; h++) {
+                        const d = hits[h].point.distanceTo(pt);
+                        if (d <= probeDist * 1.5 && d < bestDist) {
+                            bestDist = d;
+                            bestHit = hits[h];
+                        }
                     }
                 }
-                return points;
+                if (bestHit) {
+                    const outDir = pt.clone().sub(bestHit.point);
+                    const refDir = outDir.lengthSq() > 1e-8 ? outDir : normFallback;
+                    return { raw: bestHit.point.clone(), normal: getHitSurfaceNormal(bestHit, refDir) };
+                }
+                return { raw: pt.clone(), normal: normFallback };
+            }
+            function traceSurfacePath(p1, p2, requestedSteps = 40) {
+                const tm = getRaycastMesh();
+                if (!tm) return { surfacePoints: [p1.clone(), p2.clone()], renderPoints: [p1.clone(), p2.clone()] };
+                const camDir1 = (typeof camera !== 'undefined' && camera && camera.position)
+                    ? camera.position.clone().sub(p1).normalize()
+                    : new THREE.Vector3(0, 0, 1);
+                const camDir2 = (typeof camera !== 'undefined' && camera && camera.position)
+                    ? camera.position.clone().sub(p2).normalize()
+                    : new THREE.Vector3(0, 0, 1);
+                const e1 = probeEndpointSurface(p1, tm, camDir1);
+                const e2 = probeEndpointSurface(p2, tm, camDir2);
+                const raw1 = e1.raw;
+                const raw2 = e2.raw;
+                const n1 = e1.normal;
+                const n2 = e2.normal;
+                const chord = raw1.distanceTo(raw2);
+                if (chord <= 1e-5) {
+                    return { surfacePoints: [raw1, raw2], renderPoints: [p1.clone(), p2.clone()] };
+                }
+                const effZoom = getEffectiveZoom();
+                const stepTarget = Math.max(0.22, Math.min(0.85, chord / 48, effZoom * 0.003));
+                const steps = Math.min(160, Math.max(requestedSteps || 40, Math.ceil(chord / stepTarget)));
+                const rawSamples = new Array(steps + 1);
+                const normSamples = new Array(steps + 1);
+                rawSamples[0] = raw1.clone();
+                normSamples[0] = n1.clone();
+                rawSamples[steps] = raw2.clone();
+                normSamples[steps] = n2.clone();
+
+                const searchSpan = Math.max(2.0, Math.min(chord * 0.55, 35.0));
+                const maxChordDev = searchSpan * 1.25;
+                const stepChord = chord / steps;
+                let prevRaw = raw1.clone();
+                let prevNorm = n1.clone();
+                let gapRun = 0;
+
+                for (let i = 1; i < steps; i++) {
+                    const t = i / steps;
+                    const chordPt = new THREE.Vector3().lerpVectors(raw1, raw2, t);
+                    const guideNorm = (n1.dot(n2) >= -0.25)
+                        ? n1.clone().lerp(n2, t)
+                        : prevNorm.clone().lerp(n2, Math.min(1.0, 1.5 / Math.max(1, steps - i)));
+                    if (guideNorm.lengthSq() < 1e-8) guideNorm.copy(prevNorm);
+                    guideNorm.normalize();
+
+                    const rayOrigin = chordPt.clone().addScaledVector(guideNorm, searchSpan);
+                    raycaster.set(rayOrigin, guideNorm.clone().negate());
+                    let hits = raycaster.intersectObject(tm, false);
+
+                    const hasNearHit = hits.some(h => h.distance <= searchSpan * 1.9);
+                    if (!hasNearHit && typeof camera !== 'undefined' && camera && camera.position) {
+                        const toCam = camera.position.clone().sub(chordPt);
+                        if (toCam.lengthSq() > 1e-8 && toCam.dot(guideNorm) > 0) {
+                            const camRayDir = chordPt.clone().sub(camera.position).normalize();
+                            raycaster.set(camera.position, camRayDir);
+                            const camHits = raycaster.intersectObject(tm, false);
+                            if (camHits.length > 0) hits = hits.concat(camHits);
+                        }
+                    }
+
+                    const maxJump = Math.max(2.0, stepChord * 4.5 * (1.0 + gapRun * 0.85));
+                    let bestHit = null;
+                    let bestNorm = null;
+                    let bestScore = Infinity;
+                    for (let h = 0; h < hits.length; h++) {
+                        const hit = hits[h];
+                        const dChord = hit.point.distanceTo(chordPt);
+                        const dPrev = hit.point.distanceTo(prevRaw);
+                        if (dChord > maxChordDev || dPrev > maxJump) continue;
+                        const hNorm = getHitSurfaceNormal(hit, guideNorm);
+                        const alignPenalty = (hNorm.dot(guideNorm) >= -0.2) ? 0.0 : maxJump * 0.45;
+                        const score = dPrev * 0.65 + dChord * 0.35 + alignPenalty;
+                        if (score < bestScore) {
+                            bestScore = score;
+                            bestHit = hit;
+                            bestNorm = hNorm;
+                        }
+                    }
+
+                    if (bestHit) {
+                        rawSamples[i] = bestHit.point.clone();
+                        normSamples[i] = bestNorm;
+                        prevRaw = rawSamples[i];
+                        prevNorm = bestNorm;
+                        gapRun = 0;
+                    } else {
+                        rawSamples[i] = null;
+                        normSamples[i] = null;
+                        gapRun += 1;
+                    }
+                }
+
+                // Bridge narrow interdental gaps / foramina linearly between accepted surface hits
+                let lastValid = 0;
+                for (let i = 1; i <= steps; i++) {
+                    if (rawSamples[i] !== null) {
+                        if (i - lastValid > 1) {
+                            const pA = rawSamples[lastValid];
+                            const pB = rawSamples[i];
+                            const nA = normSamples[lastValid];
+                            const nB = normSamples[i];
+                            const span = i - lastValid;
+                            for (let k = lastValid + 1; k < i; k++) {
+                                const alpha = (k - lastValid) / span;
+                                rawSamples[k] = new THREE.Vector3().lerpVectors(pA, pB, alpha);
+                                const interpN = nA.clone().lerp(nB, alpha);
+                                normSamples[k] = interpN.lengthSq() > 1e-8 ? interpN.normalize() : nA.clone();
+                            }
+                        }
+                        lastValid = i;
+                    }
+                }
+
+                // Light facet-jitter smoothing on interior points while keeping endpoints pinned
+                const smoothedRaw = rawSamples.map(p => p.clone());
+                for (let i = 1; i < steps; i++) {
+                    const prevP = rawSamples[i - 1];
+                    const currP = rawSamples[i];
+                    const nextP = rawSamples[i + 1];
+                    const segA = currP.distanceTo(prevP);
+                    const segB = nextP.distanceTo(currP);
+                    if (segA > 1e-5 && segB > 1e-5 && segA < stepChord * 3.0 && segB < stepChord * 3.0) {
+                        const dirA = currP.clone().sub(prevP).divideScalar(segA);
+                        const dirB = nextP.clone().sub(currP).divideScalar(segB);
+                        if (dirA.dot(dirB) > 0.35) {
+                            smoothedRaw[i].set(
+                                prevP.x * 0.2 + currP.x * 0.6 + nextP.x * 0.2,
+                                prevP.y * 0.2 + currP.y * 0.6 + nextP.y * 0.2,
+                                prevP.z * 0.2 + currP.z * 0.6 + nextP.z * 0.2
+                            );
+                        }
+                    }
+                }
+
+                const offset = getSurfaceOffsetDistance(effZoom);
+                const renderPoints = new Array(steps + 1);
+                renderPoints[0] = p1.clone();
+                renderPoints[steps] = p2.clone();
+                for (let i = 1; i < steps; i++) {
+                    renderPoints[i] = smoothedRaw[i].clone().addScaledVector(normSamples[i], offset);
+                }
+                return { surfacePoints: smoothedRaw, renderPoints: renderPoints };
+            }
+            function projectPointsOnSurface(p1, p2, steps = 40) {
+                return traceSurfacePath(p1, p2, steps).renderPoints;
             }
             // --- INTERACTION ---
             function onDown(event) {
@@ -5967,6 +6219,7 @@
                     
                     if (currentTool === 'brush') {
                         isDrawing = true;
+                        lastBrushHit = hits[0];
                         drawPoints = [point];
                         lastDrawTime = Date.now();
                     }
@@ -6063,6 +6316,7 @@
                         lastEraserMoveTime = now;
                         const hits = getIntersects(event);
                         if(hits.length > 0) {
+                            eraserCursor.scale.setScalar(eraserRadius * getEffectiveZoom());
                             eraserCursor.position.copy(getOffsetPoint(hits[0]));
                             eraserCursor.visible = true;
                         } else {
@@ -6095,34 +6349,35 @@
                 lastDrawTime = now;
                 const hits = getIntersects(event);
                 if (hits.length > 0) {
-                    const point = getOffsetPoint(hits[0]);
                     if (currentTool === 'brush') {
+                        const curHit = pickContinuousHit(hits, lastBrushHit);
+                        const effZoom = getEffectiveZoom();
+                        if (lastBrushHit && drawPoints.length > 1) {
+                            const rawJump = curHit.point.distanceTo(lastBrushHit.point);
+                            if (rawJump > Math.max(25.0, effZoom * 0.28)) {
+                                return;
+                            }
+                        }
+                        const point = getOffsetPoint(curHit);
                         const lastPoint = drawPoints[drawPoints.length - 1];
                         const dist = point.distanceTo(lastPoint);
-                        const minStep = Math.max(0.35, currentZoom * 0.0008);
-                        
+                        const minStep = Math.max(0.10, effZoom * 0.0010);
+
                         if (dist >= minStep) {
-                            if (dist > minStep * 3.0) {
-                                const steps = Math.min(Math.floor(dist / minStep), 6);
-                                const tm = getRaycastMesh();
-                                for (let s = 1; s < steps; s++) {
-                                    const interp = new THREE.Vector3().lerpVectors(lastPoint, point, s / steps);
-                                    const dir = interp.clone().sub(camera.position).normalize();
-                                    raycaster.set(camera.position, dir);
-                                    const subHits = tm ? raycaster.intersectObject(tm, false) : [];
-                                    if (subHits.length > 0) {
-                                        drawPoints.push(getOffsetPoint(subHits[0]));
-                                    } else {
-                                        drawPoints.push(interp);
-                                    }
+                            if (dist > minStep * 2.2) {
+                                const subSteps = Math.min(Math.ceil(dist / minStep), 24);
+                                const segPts = traceSurfacePath(lastPoint, point, subSteps).renderPoints;
+                                for (let s = 1; s < segPts.length - 1; s++) {
+                                    drawPoints.push(segPts[s]);
                                 }
                             }
+                            lastBrushHit = curHit;
                             drawPoints.push(point);
                             updateBrushStroke();
                         }
                     }
                     else if (currentTool === 'eraser' && isErasing) {
-                        eraseAtPoint(point);
+                        eraseAtPoint(getOffsetPoint(hits[0]));
                     }
                 }
             }
@@ -6147,13 +6402,14 @@
                 }
                 if (isDrawing && currentTool === 'brush') {
                     isDrawing = false;
+                    lastBrushHit = null;
                     if (drawPoints.length > 10) { 
                         const firstPoint = drawPoints[0];
                         const lastPoint = drawPoints[drawPoints.length - 1];
                         const distance = firstPoint.distanceTo(lastPoint);
                         
                         // Ngưỡng khép kín (5% zoom)
-                        const closeThreshold = currentZoom * 0.05;
+                        const closeThreshold = getEffectiveZoom() * 0.05;
                         if (distance < closeThreshold && settings.autoArea) {
                             // 1. Nối kín vòng dây
                             drawPoints.push(firstPoint);
@@ -6204,8 +6460,8 @@
                 if(drawPoints.length < 2) return;
                 
                 const path = new THREE.CatmullRomCurve3(drawPoints);
-                const tubeRadius = Math.max(settings.lineWidth * currentZoom, 0.4);
-                const tubeGeo = new THREE.TubeGeometry(path, Math.max(drawPoints.length * 2, 20), tubeRadius, 8, false);
+                const tubeRadius = Math.max(settings.lineWidth * getEffectiveZoom(), 0.06);
+                const tubeGeo = new THREE.TubeGeometry(path, Math.max(drawPoints.length * 2, 20), tubeRadius, 10, false);
                 const tubeMat = new THREE.MeshBasicMaterial({
                     color: settings.color,
                     transparent: true,
@@ -6221,12 +6477,12 @@
                 scene.add(tube);
                 tempMeshes.push(tube);
             }
-            function drawSurfaceLine(p1, p2, { color = null, recordStroke = false } = {}) {
-                const projected = projectPointsOnSurface(p1, p2, 40);
+            function drawSurfaceLine(p1, p2, { color = null, recordStroke = false, preProjected = null } = {}) {
+                const projected = preProjected || projectPointsOnSurface(p1, p2, 48);
                 
                 const path = new THREE.CatmullRomCurve3(projected);
-                const tubeRadius = Math.max(settings.lineWidth * currentZoom, 0.4);
-                const tubeGeo = new THREE.TubeGeometry(path, Math.max(projected.length * 2, 20), tubeRadius, 8, false);
+                const tubeRadius = Math.max(settings.lineWidth * getEffectiveZoom(), 0.06);
+                const tubeGeo = new THREE.TubeGeometry(path, Math.max(projected.length * 2, 20), tubeRadius, 10, false);
                 const tubeMat = new THREE.MeshBasicMaterial({
                     color: color ? color : settings.color,
                     transparent: true,
@@ -6251,7 +6507,7 @@
                 if (dist <= 0.00001) return new THREE.Group();
                 
                 const group = new THREE.Group();
-                const radius = Math.max(settings.lineWidth * currentZoom * 0.75, 0.0008);
+                const radius = Math.max(settings.lineWidth * getEffectiveZoom() * 0.75, 0.0008);
                 
                 // Straight 3D cylinder connecting p1 to p2
                 const geom = new THREE.CylinderGeometry(radius, radius, dist, 12, 1);
@@ -6292,7 +6548,8 @@
             }
             function addMarker(point, color, isVertex = false) {
                 // Vertex marker lớn hơn để nổi bật
-                const size = isVertex ? currentZoom * 0.0015 : currentZoom * 0.0008;
+                const z = getEffectiveZoom();
+                const size = isVertex ? Math.max(z * 0.0015, 0.1) : Math.max(z * 0.0008, 0.06);
                 const geo = new THREE.SphereGeometry(size, 16, 16);
                 const mat = new THREE.MeshBasicMaterial({ color: color, depthTest: false });
                 const marker = new THREE.Mesh(geo, mat);
@@ -6304,7 +6561,7 @@
             // --- ANNOTATION TOOL (FIXED: iPad Touch Support) ---
             function createAnnotation(point3D, event) {
                 // 1. Tạo marker 3D với màu hiện tại
-                const markerGeo = new THREE.SphereGeometry(currentZoom * 0.003, 16, 16);
+                const markerGeo = new THREE.SphereGeometry(Math.max(getEffectiveZoom() * 0.003, 0.12), 16, 16);
                 const markerMat = new THREE.MeshBasicMaterial({ color: settings.color, depthTest: false });
                 const marker = new THREE.Mesh(markerGeo, markerMat);
                 marker.position.copy(point3D);
@@ -6483,7 +6740,7 @@
                     wireframe: true
                 });
                 eraserCursor = new THREE.Mesh(geo, mat);
-                eraserCursor.scale.setScalar(eraserRadius * currentZoom);
+                eraserCursor.scale.setScalar(eraserRadius * getEffectiveZoom());
                 eraserCursor.renderOrder = 2000;
                 eraserCursor.visible = false;
                 scene.add(eraserCursor);
@@ -6492,7 +6749,7 @@
             }
             
             function eraseAtPoint(point) {
-                const eraseRadiusWorld = eraserRadius * currentZoom;
+                const eraseRadiusWorld = eraserRadius * getEffectiveZoom();
                 
                 // Check drawn objects
                 for(let i = drawnObjects.length - 1; i >= 0; i--) {
@@ -6850,7 +7107,28 @@
                     const poly2D = areaData.points2D;
                     const flapNormal = areaData.normal || new THREE.Vector3(0, 0, 1);
 
+                    // Compute loop 2D bounds and Z-depth profile to isolate the outer drawn shell
+                    let minLoopX = Infinity, maxLoopX = -Infinity;
+                    let minLoopY = Infinity, maxLoopY = -Infinity;
+                    let minLoopZ = Infinity, maxLoopZ = -Infinity;
+                    for (let i = 0; i < points3D.length; i++) {
+                        const lp = points3D[i].clone().sub(center).applyQuaternion(quat);
+                        if (lp.x < minLoopX) minLoopX = lp.x;
+                        if (lp.x > maxLoopX) maxLoopX = lp.x;
+                        if (lp.y < minLoopY) minLoopY = lp.y;
+                        if (lp.y > maxLoopY) maxLoopY = lp.y;
+                        if (lp.z < minLoopZ) minLoopZ = lp.z;
+                        if (lp.z > maxLoopZ) maxLoopZ = lp.z;
+                    }
+                    const loopSpan = Math.max(maxLoopX - minLoopX, maxLoopY - minLoopY, 1.0);
+                    const maxDepthWindow = Math.max(3.5, loopSpan * 0.45, (maxLoopZ - minLoopZ) + 2.5);
+                    const gridRes = 20;
+                    const cellMaxZ = new Float64Array(gridRes * gridRes);
+                    for (let g = 0; g < cellMaxZ.length; g++) cellMaxZ[g] = -Infinity;
+                    const candidates = [];
+
                     const triCount = indexAttr ? (indexAttr.count / 3) : (posAttr.count / 3);
+                    const pLocal = new THREE.Vector3();
 
                     for (let t = 0; t < triCount; t++) {
                         let iA, iB, iC;
@@ -6883,40 +7161,65 @@
                         if (triCrossLen <= 1e-8) continue;
                         triNorm.divideScalar(triCrossLen);
 
-                        // Chỉ nhận các tam giác cùng hướng với mặt trước vạt da (loại bỏ mặt sau đầu)
-                        if (triNorm.dot(flapNormal) < 0.15) continue;
+                        // Chấp nhận cả tam giác STL bị đảo chiều winding (dùng Math.abs) nhưng loại mặt quá nghiêng
+                        if (Math.abs(triNorm.dot(flapNormal)) < 0.12) continue;
 
                         triCentroid.addVectors(vA, vB).add(vC).divideScalar(3.0);
-                        const pCen2D = triCentroid.clone().sub(center).applyQuaternion(quat);
+                        pLocal.copy(triCentroid).sub(center).applyQuaternion(quat);
+                        if (pLocal.z < minLoopZ - maxDepthWindow || pLocal.z > maxLoopZ + maxDepthWindow) continue;
+
                         const pA2D = vA.clone().sub(center).applyQuaternion(quat);
                         const pB2D = vB.clone().sub(center).applyQuaternion(quat);
                         const pC2D = vC.clone().sub(center).applyQuaternion(quat);
 
-                        const inCen = isPointInPoly2D(pCen2D.x, pCen2D.y, poly2D);
+                        const inCen = isPointInPoly2D(pLocal.x, pLocal.y, poly2D);
                         const inA = isPointInPoly2D(pA2D.x, pA2D.y, poly2D);
                         const inB = isPointInPoly2D(pB2D.x, pB2D.y, poly2D);
                         const inC = isPointInPoly2D(pC2D.x, pC2D.y, poly2D);
 
                         if (inCen || (inA && inB) || (inB && inC) || (inC && inA)) {
-                            surfaceArea3D += (triCrossLen * 0.5);
-
-                            const nA = normAttr ? new THREE.Vector3().fromBufferAttribute(normAttr, iA).transformDirection(matrixWorld) : triNorm;
-                            const nB = normAttr ? new THREE.Vector3().fromBufferAttribute(normAttr, iB).transformDirection(matrixWorld) : triNorm;
-                            const nC = normAttr ? new THREE.Vector3().fromBufferAttribute(normAttr, iC).transformDirection(matrixWorld) : triNorm;
-
-                            const offsetDist = Math.max(0.18, currentZoom * 0.0006);
-
-                            flapPositions.push(
-                                vA.x + nA.x * offsetDist, vA.y + nA.y * offsetDist, vA.z + nA.z * offsetDist,
-                                vB.x + nB.x * offsetDist, vB.y + nB.y * offsetDist, vB.z + nB.z * offsetDist,
-                                vC.x + nC.x * offsetDist, vC.y + nC.y * offsetDist, vC.z + nC.z * offsetDist
-                            );
-                            flapNormals.push(
-                                nA.x, nA.y, nA.z,
-                                nB.x, nB.y, nB.z,
-                                nC.x, nC.y, nC.z
-                            );
+                            const uSpan = Math.max(maxLoopX - minLoopX, 1e-4);
+                            const vSpan = Math.max(maxLoopY - minLoopY, 1e-4);
+                            const gx = Math.min(gridRes - 1, Math.max(0, Math.floor(((pLocal.x - minLoopX) / uSpan) * gridRes)));
+                            const gy = Math.min(gridRes - 1, Math.max(0, Math.floor(((pLocal.y - minLoopY) / vSpan) * gridRes)));
+                            const gIdx = gy * gridRes + gx;
+                            if (pLocal.z > cellMaxZ[gIdx]) cellMaxZ[gIdx] = pLocal.z;
+                            candidates.push({
+                                iA, iB, iC,
+                                vA: vA.clone(), vB: vB.clone(), vC: vC.clone(),
+                                triNorm: triNorm.clone(),
+                                triCrossLen,
+                                z: pLocal.z,
+                                gIdx
+                            });
                         }
+                    }
+
+                    // Pass 2: chỉ giữ lớp vỏ ngoài cùng gần vòng vẽ (loại mặt xương trong / xoang / cung răng đối diện)
+                    const shellThickness = Math.max(2.2, loopSpan * 0.22);
+                    const offsetDist = Math.max(0.05, getEffectiveZoom() * 0.00045);
+                    for (let c = 0; c < candidates.length; c++) {
+                        const cand = candidates[c];
+                        if (cellMaxZ[cand.gIdx] - cand.z > shellThickness) continue;
+                        surfaceArea3D += (cand.triCrossLen * 0.5);
+
+                        const nA = normAttr ? new THREE.Vector3().fromBufferAttribute(normAttr, cand.iA).transformDirection(matrixWorld) : cand.triNorm.clone();
+                        const nB = normAttr ? new THREE.Vector3().fromBufferAttribute(normAttr, cand.iB).transformDirection(matrixWorld) : cand.triNorm.clone();
+                        const nC = normAttr ? new THREE.Vector3().fromBufferAttribute(normAttr, cand.iC).transformDirection(matrixWorld) : cand.triNorm.clone();
+                        if (nA.dot(flapNormal) < 0) nA.negate();
+                        if (nB.dot(flapNormal) < 0) nB.negate();
+                        if (nC.dot(flapNormal) < 0) nC.negate();
+
+                        flapPositions.push(
+                            cand.vA.x + nA.x * offsetDist, cand.vA.y + nA.y * offsetDist, cand.vA.z + nA.z * offsetDist,
+                            cand.vB.x + nB.x * offsetDist, cand.vB.y + nB.y * offsetDist, cand.vB.z + nB.z * offsetDist,
+                            cand.vC.x + nC.x * offsetDist, cand.vC.y + nC.y * offsetDist, cand.vC.z + nC.z * offsetDist
+                        );
+                        flapNormals.push(
+                            nA.x, nA.y, nA.z,
+                            nB.x, nB.y, nB.z,
+                            nC.x, nC.y, nC.z
+                        );
                     }
 
                     if (flapPositions.length >= 9) {
@@ -6971,11 +7274,14 @@
                 return mesh;
             }
             function measureDistance(p1, p2, mode = 'surface') {
-                const dDirect = p1.distanceTo(p2) * SCALE_FACTOR;
-                const projected = projectPointsOnSurface(p1, p2, 40);
+                const traced = traceSurfacePath(p1, p2, 48);
+                const rawP1 = (p1 && p1._rawPoint) ? p1._rawPoint : traced.surfacePoints[0];
+                const rawP2 = (p2 && p2._rawPoint) ? p2._rawPoint : traced.surfacePoints[traced.surfacePoints.length - 1];
+                const dDirect = rawP1.distanceTo(rawP2) * SCALE_FACTOR;
+                const projected = traced.renderPoints;
                 let dSurface = 0;
-                for (let i = 0; i < projected.length - 1; i++) {
-                    dSurface += projected[i].distanceTo(projected[i + 1]) * SCALE_FACTOR;
+                for (let i = 0; i < traced.surfacePoints.length - 1; i++) {
+                    dSurface += traced.surfacePoints[i].distanceTo(traced.surfacePoints[i + 1]) * SCALE_FACTOR;
                 }
                 if (dSurface < dDirect) dSurface = dDirect;
                 const dDelta = dSurface - dDirect;
@@ -7003,14 +7309,16 @@
                     subText = 'Bề mặt: ' + dSurface.toFixed(2) + ' mm';
                     labelType = 'direct-distance';
                 } else {
-                    rulerObject = drawSurfaceLine(p1, p2);
+                    rulerObject = drawSurfaceLine(p1, p2, { preProjected: projected });
                     mainText = dSurface.toFixed(2) + ' mm (Bề mặt)';
                     subText = 'Thẳng: ' + dDirect.toFixed(2) + ' mm';
                     labelType = 'distance';
                 }
                 
-                // Tạo floating label tại trung điểm
-                const midPoint = new THREE.Vector3().lerpVectors(p1, p2, 0.5);
+                // Tạo floating label tại trung điểm trên đường cong bề mặt (không bị chìm trong cung xương/răng)
+                const midPoint = (mode === 'direct' || projected.length < 3)
+                    ? new THREE.Vector3().lerpVectors(p1, p2, 0.5)
+                    : projected[Math.floor(projected.length / 2)].clone();
                 const labelData = createFloatingLabel(midPoint, mainText, labelType, subText);
                 labelData.relatedObjects = [rulerObject];
                 
@@ -7054,8 +7362,8 @@
                 if (measurePoints.length > 0) {
                     const lastPoint = measurePoints[measurePoints.length - 1];
                     const dist = point.distanceTo(lastPoint);
-                    // Ngưỡng lọc: khoảng 1% độ zoom hiện tại
-                    if (dist < currentZoom * 0.01) { 
+                    // Ngưỡng lọc: khoảng 0.8% độ zoom hiện tại
+                    if (dist < getEffectiveZoom() * 0.008) { 
                         console.log("Ignored double tap");
                         return; 
                     }
@@ -7794,6 +8102,7 @@
                 measureMarkers.forEach(m => scene.remove(m));
                 measureMarkers = [];
                 drawPoints = [];
+                lastBrushHit = null;
                 isDrawing = false;
                 isErasing = false;
                 
@@ -7983,7 +8292,7 @@
             // --- SAVED PROJECT MARKS (ArUco) ---
             const ARUCO_STATE_B64 = "__ARUCO_STATE_B64__";
             function arucoStyle() {
-                return { color: settings.color, opacity: settings.opacity, lineWidth: settings.lineWidth, zoom: currentZoom };
+                return { color: settings.color, opacity: settings.opacity, lineWidth: settings.lineWidth, zoom: Number(getEffectiveZoom().toFixed(3)) };
             }
             function arucoMeshMatrix() {
                 const tm = getTargetMesh();
@@ -8034,12 +8343,13 @@
                 return { version: 1, strokes: strokes, measurements: marks, annotations: notes };
             };
             function arucoWithStyle(style, draw) {
-                const saved = { color: settings.color, colorHex: settings.colorHex, opacity: settings.opacity, lineWidth: settings.lineWidth, zoom: currentZoom };
+                const saved = { color: settings.color, colorHex: settings.colorHex, opacity: settings.opacity, lineWidth: settings.lineWidth, zoom: currentZoom, override: arucoStyleZoomOverride };
                 settings.color = style.color;
                 settings.colorHex = '#' + style.color.toString(16).padStart(6, '0').toUpperCase();
                 settings.opacity = style.opacity;
                 settings.lineWidth = style.lineWidth;
                 currentZoom = style.zoom;
+                arucoStyleZoomOverride = (typeof style.zoom === 'number' && isFinite(style.zoom) && style.zoom > 0) ? style.zoom : currentZoom;
                 try {
                     return draw();
                 } finally {
@@ -8048,6 +8358,7 @@
                     settings.opacity = saved.opacity;
                     settings.lineWidth = saved.lineWidth;
                     currentZoom = saved.zoom;
+                    arucoStyleZoomOverride = saved.override;
                 }
             }
             function arucoPlaceLabel(labelData, offset) {
@@ -8501,7 +8812,7 @@
                 if (!arucoEditable()) return;
                 arucoMarkList();
                 if (window.arucoLive) {
-                    const radius = eraserRadius * currentZoom;
+                    const radius = eraserRadius * getEffectiveZoom();
                     drawnObjects.slice().forEach(obj => {
                         if (!drawnObjects.includes(obj)) return;
                         const id = arucoObjectId(obj);

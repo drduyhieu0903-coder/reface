@@ -166,3 +166,118 @@ it.each([false, true])("creates v4 mark IDs without randomUUID when live mode is
   run(`arucoLive = ${live}; createAnnotation(new THREE.Vector3(1,2,3), null)`);
   expect(run("arucoMarkList()[0].id")).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });
+
+it("orients back-facing double-sided STL hit normals toward the camera", () => {
+  const { run } = studio();
+  const z = run(`
+    currentZoom = 100;
+    camera.position.set(0, 0, 100);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    // Rotate plane 180 deg so its geometry normal points -Z (away from camera)
+    const backPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(20, 20),
+      new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+    );
+    backPlane.rotation.y = Math.PI;
+    backPlane.updateMatrixWorld(true);
+    scene.remove(targetObject);
+    targetObject = backPlane;
+    scene.add(targetObject);
+    raycaster.set(new THREE.Vector3(0, 0, 50), new THREE.Vector3(0, 0, -1));
+    const hits = raycaster.intersectObject(targetObject, false);
+    if (!hits.length) throw new Error("expected raycast hit");
+    getOffsetPoint(hits[0]).z;
+  `);
+  expect(z).toBeGreaterThan(0);
+});
+
+it("measures curved IOS/CBCT ridge arcs tightly and replays identically from the opposite camera angle", () => {
+  const { run } = studio();
+  const res = run(`
+    currentZoom = 60;
+    SCALE_FACTOR = 1;
+    camera.position.set(0, 0, 80);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    const sphere = new THREE.Mesh(
+      new THREE.SphereGeometry(15, 32, 24),
+      new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+    );
+    sphere.updateMatrixWorld(true);
+    scene.remove(targetObject);
+    targetObject = sphere;
+    scene.add(targetObject);
+
+    // Hit two points on the front hemisphere of the convex ridge/crown
+    raycaster.set(new THREE.Vector3(-8, 0, 50), new THREE.Vector3(0, 0, -1));
+    const h1 = raycaster.intersectObject(targetObject, false)[0];
+    raycaster.set(new THREE.Vector3(8, 0, 50), new THREE.Vector3(0, 0, -1));
+    const h2 = raycaster.intersectObject(targetObject, false)[0];
+    const p1 = getOffsetPoint(h1);
+    const p2 = getOffsetPoint(h2);
+    measureDistance(p1, p2, 'surface');
+    const initial = measurements[0];
+    const initialSurface = initial.surfaceValue;
+    const initialDirect = initial.directValue;
+
+    // Replay the saved mark while viewing from the OPPOSITE side of the skull
+    const mark = arucoMarkList()[0];
+    camera.position.set(0, 0, -80);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    arucoApplyRemote({ type: 'marks.reset', marks: [mark] });
+    const replayed = measurements[0];
+    ({ initialSurface, initialDirect, replayedSurface: replayed.surfaceValue, replayedDirect: replayed.directValue });
+  `);
+  // Arc over radius-15 sphere between x=-8 and x=8 is 2*15*asin(8/15) ~= 16.86 mm vs direct 16.0 mm
+  expect(res.initialDirect).toBeCloseTo(16.0, 1);
+  expect(res.initialSurface).toBeGreaterThan(res.initialDirect + 0.5);
+  expect(Math.abs(res.replayedSurface - res.initialSurface)).toBeLessThan(0.25);
+});
+
+it("isolates the outer buccal shell area and includes flipped STL winding triangles", () => {
+  const { run } = studio();
+  const area = run(`
+    currentZoom = 40;
+    SCALE_FACTOR = 1;
+    camera.position.set(0, 0, 60);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    // Build a two-layer CBCT-like mesh:
+    // Front buccal 6x6 patch at z=0 with flipped winding on half the triangles
+    // Back lingual 6x6 patch at z=-10 (must be excluded from outer area!)
+    const positions = new Float32Array([
+      // Front tri 1 (normal +Z)
+      -3, -3, 0,   3, -3, 0,   3,  3, 0,
+      // Front tri 2 (normal -Z, flipped STL winding!)
+      -3, -3, 0,  -3,  3, 0,   3,  3, 0,
+      // Back lingual tri 1 at z=-10
+      -3, -3, -10,  3, -3, -10,  3,  3, -10,
+      // Back lingual tri 2 at z=-10
+      -3, -3, -10,  3,  3, -10, -3,  3, -10
+    ]);
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geom.computeVertexNormals();
+    const mesh = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    mesh.updateMatrixWorld(true);
+    scene.remove(targetObject);
+    targetObject = mesh;
+    scene.add(targetObject);
+
+    const loop = [
+      new THREE.Vector3(-2.8, -2.8, 0),
+      new THREE.Vector3( 2.8, -2.8, 0),
+      new THREE.Vector3( 2.8,  2.8, 0),
+      new THREE.Vector3(-2.8,  2.8, 0),
+      new THREE.Vector3(-2.8, -2.8, 0)
+    ];
+    const areaData = calculateArea(loop);
+    fillClosedLoop(loop, areaData);
+    areaData.value;
+  `);
+  // Full front 6x6 patch = 36 mm^2 (NOT 18 from dropped flipped tri, NOT 72 from double-counting back plate)
+  expect(area).toBeGreaterThan(34);
+  expect(area).toBeLessThan(38);
+});
