@@ -307,7 +307,6 @@ def extract_and_filter_frames(
 
     scanned_count = len(all_candidates)
     del all_candidates
-    import gc
     gc.collect()
 
     # Lưu khung hình với Unsharp Masking tăng cường đường viền giải phẫu
