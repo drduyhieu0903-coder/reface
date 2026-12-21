@@ -65,6 +65,7 @@ function newestFirst(a: Job, b: Job) {
 }
 
 export function StudioHomePage() {
+  const navigate = useNavigate();
   const [editingUpload, setEditingUpload] = useState(false);
   const [trackedJobs, setTrackedJobs] = useState(() => new Set<string>());
   const [focusJobId, setFocusJobId] = useState<string | null>(null);
@@ -97,6 +98,11 @@ export function StudioHomePage() {
   }, [jobs.data]);
 
   function handleCreated(job: Job) {
+    if (job.status === "succeeded") {
+      setEditingUpload(false);
+      void navigate({ to: "/studio/$jobId", params: { jobId: job.id } });
+      return;
+    }
     setTrackedJobs((ids) => new Set([...ids, job.id]));
     setEditingUpload(false);
   }
@@ -110,7 +116,17 @@ export function StudioHomePage() {
       <CaseViews current="projects" />
       <CaseHeader
         jobs={showProjects ? items : undefined}
-        action={showProjects && <CreateJob onCreated={handleCreated} />}
+        action={showProjects && (
+          <div className="flex flex-wrap items-center gap-2">
+            <CreateJob
+              initialMode="meshes"
+              triggerLabel="Tải file 3D"
+              triggerVariant="outline"
+              onCreated={handleCreated}
+            />
+            <CreateJob onCreated={handleCreated} />
+          </div>
+        )}
       />
       {shared.isError && <ErrorMessage error={shared.error} retry={() => shared.refetch()} />}
       {!jobs.data ? (

@@ -99,4 +99,47 @@ describe("clinical workflows", () => {
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ id: "created-job" }));
     vi.unstubAllGlobals();
   });
+
+  it("uploads multiple 3D mesh files (STL/PLY) to import-meshes with selected unit", async () => {
+    let uploaded: FormData | undefined;
+    let targetUrl = "";
+    const onCreated = vi.fn();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response(JSON.stringify({ engines: [{ id: "cpu", available: true }, { id: "gpu", available: false }] })),
+    );
+    class UploadRequest {
+      upload: { onprogress: ((event: ProgressEvent) => void) | null } = { onprogress: null };
+      status = 0;
+      responseText = "";
+      withCredentials = false;
+      responseType = "";
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      open(_method: string, url: string) { targetUrl = url; }
+      setRequestHeader() {}
+      abort() { this.onabort?.(); }
+      send(body: FormData) {
+        uploaded = body;
+        this.status = 201;
+        this.responseText = JSON.stringify({ id: "imported-3d", status: "succeeded" });
+        setTimeout(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal("XMLHttpRequest", UploadRequest);
+    mount(<CreateJob initialMode="meshes" triggerLabel="Tải file 3D" onCreated={onCreated} />);
+    await userEvent.click(screen.getByRole("button", { name: "Tải file 3D" }));
+    const stl = new File(["solid x"], "cbct_bone.stl", { type: "model/stl" });
+    const ply = new File(["ply"], "ios_teeth.ply", { type: "application/octet-stream" });
+    await userEvent.upload(screen.getByLabelText("Tệp 3D (CBCT, Facial Scan, IOS)"), [stl, ply]);
+    await userEvent.selectOptions(screen.getByLabelText("Đơn vị kích thước"), "mm");
+    fireEvent.submit(screen.getByRole("button", { name: "Mở trong 3D Studio" }).closest("form")!);
+    await waitFor(() => expect(uploaded).toBeDefined());
+    expect(targetUrl).toBe("/api/v1/reconstructions/import-meshes");
+    expect(uploaded?.getAll("files")).toHaveLength(2);
+    expect(uploaded?.get("unit")).toBe("mm");
+    expect(uploaded?.get("project_name")).toBe("cbct_bone");
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ id: "imported-3d", status: "succeeded" }));
+    vi.unstubAllGlobals();
+  });
 });

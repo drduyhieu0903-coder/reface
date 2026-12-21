@@ -66,6 +66,13 @@ export function StudioViewer({ jobId, role, onClosed }: {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [rtcPeers, setRtcPeers] = useState<Record<string, RtcPeerState>>({});
   const [rtcSignal, setRtcSignal] = useState<IncomingRtcSignal | null>(null);
+  const [raisedHands, setRaisedHands] = useState<string[]>([]);
+  const [muteAllEvent, setMuteAllEvent] = useState<{ seq: number; by: string } | null>(null);
+  const [followCamera, setFollowCamera] = useState(role === "viewer");
+  const followCameraRef = useRef(followCamera);
+  followCameraRef.current = followCamera;
+  const syncingCameraRef = useRef(false);
+  const muteAllSeqRef = useRef(0);
   const rtcSeqRef = useRef(0);
   // Focus mode (phones): the frame covers the screen; asked for by the Studio's own
   // "Toàn màn hình" button, since iPhone Safari cannot make the frame fullscreen.
@@ -225,6 +232,18 @@ export function StudioViewer({ jobId, role, onClosed }: {
         rtcSeqRef.current += 1;
         setRtcSignal({ seq: rtcSeqRef.current, from, kind, payload });
       },
+      onRtcHands: (hands) => setRaisedHands(hands),
+      onRtcMuteAll: (by) => {
+        muteAllSeqRef.current += 1;
+        setMuteAllEvent({ seq: muteAllSeqRef.current, by });
+      },
+      onCameraSync: (camera, by) => {
+        if (!followCameraRef.current || !isCamera(camera)) return;
+        post(STUDIO_MESSAGES.CAMERA_SET, { camera });
+        setNotice(`👁️ Đang theo góc nhìn 3D của ${by}`);
+        if (noticeTimer.current !== null) clearTimeout(noticeTimer.current);
+        noticeTimer.current = setTimeout(() => setNotice(""), 3500);
+      },
     });
     current.connection = connection;
     connection.connect();
@@ -352,6 +371,16 @@ export function StudioViewer({ jobId, role, onClosed }: {
         if (!saving.current) releaseLock();
         break;
       case STUDIO_MESSAGES.CAMERA:
+        if (syncingCameraRef.current) {
+          syncingCameraRef.current = false;
+          if (isCamera(data.camera)) {
+            current.connection?.sendCameraSync?.(data.camera);
+            setNotice("Đã đồng bộ góc nhìn 3D cho cả phòng.");
+            if (noticeTimer.current !== null) clearTimeout(noticeTimer.current);
+            noticeTimer.current = setTimeout(() => setNotice(""), 3500);
+          }
+          break;
+        }
         if (frameState.current.timer !== null) loadNextFrame(isCamera(data.camera) ? data.camera : null);
         break;
       case STUDIO_MESSAGES.PROJECT:
@@ -521,10 +550,22 @@ export function StudioViewer({ jobId, role, onClosed }: {
         messages={chatMessages}
         rtcPeers={rtcPeers}
         incomingSignal={rtcSignal}
-        onSendChat={(text) => room.current.connection?.sendChat(text)}
-        onRtcState={(active, audio, video) => room.current.connection?.sendRtcState(active, audio, video)}
-        onRtcSignal={(to, kind, payload) => room.current.connection?.sendRtcSignal(to, kind, payload)}
+        onSendChat={(text) => room.current.connection?.sendChat?.(text)}
+        onRtcState={(active, audio, video) => room.current.connection?.sendRtcState?.(active, audio, video)}
+        onRtcSignal={(to, kind, payload) => room.current.connection?.sendRtcSignal?.(to, kind, payload)}
         canLivestream={effectiveRole === "owner"}
+        canModerate={effectiveRole === "owner" || effectiveRole === "editor"}
+        raisedHands={raisedHands}
+        onToggleHand={(raised) => room.current.connection?.sendRtcHand?.(raised)}
+        onMuteAll={() => room.current.connection?.sendMuteAll?.()}
+        muteAllEvent={muteAllEvent}
+        onSyncCamera={() => {
+          if (!frameState.current.ready || !frame.current?.contentWindow) return;
+          syncingCameraRef.current = true;
+          post(STUDIO_MESSAGES.CAMERA_GET);
+        }}
+        followCamera={followCamera}
+        onToggleFollowCamera={() => setFollowCamera((v) => !v)}
       />
     </div>
   );

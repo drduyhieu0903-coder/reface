@@ -1,6 +1,6 @@
 import { uuid4 } from "@/shared/lib/uuid4";
 import { json } from "@/shared/api/client";
-import { applyOp, inverseOf, type ChatMessage, type ClientMessage, type LockKind, type MarkState, type Op, type Peer, type Rejection, type RtcPeerState, type RtcSignalKind, type ServerMessage } from "@/features/collab/collab-protocol";
+import { applyOp, inverseOf, type ChatMessage, type ClientMessage, type LockKind, type MarkState, type Op, type Peer, type Rejection, type RtcPeerState, type RtcSignalKind, type ServerMessage, type StudioCamera } from "@/features/collab/collab-protocol";
 
 export const OFFLINE_QUEUE_MS = 60000;
 export type CollabStatus = "connecting" | "live" | "offline" | "closed";
@@ -21,6 +21,9 @@ export type CollabEvents = {
   onChat?(message: ChatMessage): void;
   onRtcPeers?(peers: Record<string, RtcPeerState>): void;
   onRtcSignal?(from: string, kind: RtcSignalKind, payload: Record<string, unknown> | null): void;
+  onRtcHands?(hands: string[], info?: { by?: string; conn?: string; raised?: boolean }): void;
+  onRtcMuteAll?(by: string, from: string): void;
+  onCameraSync?(camera: StudioCamera, by: string): void;
 };
 export function liveUrl(jobId: string, loc: Pick<Location, "protocol" | "host"> = window.location): string {
   const wsOrigin = (import.meta.env.VITE_WS_ORIGIN as string | undefined)?.replace(/\/+$/, "");
@@ -140,6 +143,7 @@ export class CollabClient {
         this.events.onPeers(message.peers);
         if (message.chat) this.events.onChatHistory?.(message.chat);
         if (message.rtc_peers) this.events.onRtcPeers?.(message.rtc_peers);
+        if (message.rtc_hands) this.events.onRtcHands?.(message.rtc_hands);
         let dropped = false;
         for (const [cid, item] of this.pending) {
           if (this.now() - item.at > this.queueMs) { this.pending.delete(cid); dropped = true; }
@@ -228,6 +232,15 @@ export class CollabClient {
       case "rtc.signal":
         this.events.onRtcSignal?.(message.from, message.kind, message.payload);
         break;
+      case "rtc.hands":
+        this.events.onRtcHands?.(message.hands, { by: message.by, conn: message.conn, raised: message.raised });
+        break;
+      case "rtc.mute_all":
+        this.events.onRtcMuteAll?.(message.by, message.from);
+        break;
+      case "camera.sync":
+        this.events.onCameraSync?.(message.camera, message.by);
+        break;
     }
   }
   private sendControl(message: ClientMessage): boolean {
@@ -292,6 +305,15 @@ export class CollabClient {
   }
   sendRtcSignal(to: string, kind: RtcSignalKind, payload: Record<string, unknown> | null): boolean {
     return this.sendControl({ t: "rtc.signal", to, kind, payload });
+  }
+  sendRtcHand(raised: boolean): boolean {
+    return this.sendControl({ t: "rtc.hand", raised });
+  }
+  sendMuteAll(): boolean {
+    return this.sendControl({ t: "rtc.mute_all" });
+  }
+  sendCameraSync(camera: StudioCamera): boolean {
+    return this.sendControl({ t: "camera.sync", camera });
   }
   undo(): boolean {
     if (Array.from(this.pending.values()).some(item => item.undo)) return false;

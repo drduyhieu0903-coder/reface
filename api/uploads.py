@@ -145,3 +145,171 @@ async def receive_file_upload(
     if result.size == 0:
         raise ApiError(422, "invalid_input", "Video tải lên rỗng.")
     return result
+
+
+@dataclass
+class UploadedItem:
+    filename: str
+    path: Path
+    size: int
+    extension: str
+
+
+@dataclass
+class MultiFileUpload:
+    files: list[UploadedItem] = field(default_factory=list)
+    total_size: int = 0
+    fields: dict[str, str] = field(default_factory=dict)
+
+
+def _safe_basename(raw_name: bytes, index: int) -> str:
+    decoded = raw_name.decode("utf-8", "replace").replace("\\", "/")
+    base = Path(decoded).name.strip() or f"file_{index}"
+    # Keep readable characters and extension; strip path/control chars.
+    cleaned = "".join(ch if (ch.isalnum() or ch in "._- ()") else "_" for ch in base).strip(" .")
+    return cleaned or f"file_{index}"
+
+
+async def receive_multi_file_upload(
+    request: Request,
+    *,
+    file_field: str = "files",
+    dest_dir: Path,
+    allowed_extensions: set[str],
+    required_primary_extensions: set[str],
+    max_files: int = 12,
+    max_bytes: int,
+    max_mb: int,
+) -> MultiFileUpload:
+    """Parse a multipart/form-data body containing multiple files streamed to disk.
+
+    Enforces extension whitelist, file count cap, and combined byte budget on every chunk.
+    Raises ApiError 415 (extension), 413 (size / too many files), 422 (missing/empty/malformed).
+    """
+    ctype, params = parse_options_header(request.headers.get("content-type"))
+    boundary = params.get(b"boundary")
+    if ctype != b"multipart/form-data" or not boundary:
+        raise ApiError(422, "validation_error", "Yêu cầu phải ở dạng multipart/form-data.")
+
+    too_large = ApiError(413, "file_too_large", detail={"max_mb": max_mb})
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > max_bytes + ENVELOPE_SLACK:
+        raise too_large
+
+    state: dict = {
+        "headers": {}, "hname": b"", "hvalue": b"",
+        "kind": None, "name": None, "buf": bytearray(), "item": None,
+    }
+    result = MultiFileUpload()
+    out = {"fh": None}
+
+    def on_part_begin() -> None:
+        state.update(
+            headers={}, hname=b"", hvalue=b"",
+            kind=None, name=None, buf=bytearray(), item=None,
+        )
+
+    def on_header_field(data: bytes, start: int, end: int) -> None:
+        state["hname"] += data[start:end]
+
+    def on_header_value(data: bytes, start: int, end: int) -> None:
+        state["hvalue"] += data[start:end]
+
+    def on_header_end() -> None:
+        state["headers"][state["hname"].lower()] = state["hvalue"]
+        state["hname"], state["hvalue"] = b"", b""
+
+    def on_headers_finished() -> None:
+        _, disp = parse_options_header(state["headers"].get(b"content-disposition"))
+        name = disp.get(b"name", b"").decode("utf-8", "replace")
+        filename = disp.get(b"filename")
+        state["name"] = name
+        if filename is None:
+            state["kind"] = "field"
+        elif name == file_field:
+            if len(result.files) >= max_files:
+                raise ApiError(
+                    413,
+                    "validation_error",
+                    f"Chỉ cho phép tải tối đa {max_files} tệp mỗi lần.",
+                )
+            clean = _safe_basename(filename, len(result.files))
+            extension = Path(clean).suffix.lower()
+            if extension not in allowed_extensions:
+                raise ApiError(415, "unsupported_file_type", detail={"allowed": sorted(allowed_extensions)})
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            idx = len(result.files)
+            stored_path = dest_dir / f"{idx:02d}_{clean}"
+            item = UploadedItem(filename=clean, path=stored_path, size=0, extension=extension)
+            result.files.append(item)
+            state["item"] = item
+            out["fh"] = open(stored_path, "wb")
+            state["kind"] = "file"
+        else:
+            state["kind"] = "ignore"
+
+    def on_part_data(data: bytes, start: int, end: int) -> None:
+        kind = state["kind"]
+        if kind == "file":
+            chunk_len = end - start
+            result.total_size += chunk_len
+            state["item"].size += chunk_len
+            if result.total_size > max_bytes:
+                raise too_large
+            out["fh"].write(data[start:end])
+        elif kind == "field":
+            state["buf"] += data[start:end]
+            if len(state["buf"]) > MAX_FIELD_BYTES:
+                raise ApiError(413, "validation_error", "Trường dữ liệu form quá lớn.")
+
+    def on_part_end() -> None:
+        if state["kind"] == "file":
+            out["fh"].close()
+            out["fh"] = None
+            state["item"] = None
+        elif state["kind"] == "field" and state["name"]:
+            result.fields[state["name"]] = state["buf"].decode("utf-8", "replace")
+
+    parser = MultipartParser(
+        boundary,
+        {
+            "on_part_begin": on_part_begin,
+            "on_header_field": on_header_field,
+            "on_header_value": on_header_value,
+            "on_header_end": on_header_end,
+            "on_headers_finished": on_headers_finished,
+            "on_part_data": on_part_data,
+            "on_part_end": on_part_end,
+        },
+    )
+    try:
+        async for chunk in request.stream():
+            if chunk:
+                parser.write(chunk)
+        parser.finalize()
+    except ApiError:
+        raise
+    except ClientDisconnect:
+        raise ApiError(422, "validation_error", "Kết nối bị ngắt trước khi tải lên xong.")
+    except Exception as exc:
+        raise ApiError(422, "validation_error", "Dữ liệu multipart không hợp lệ.", detail=str(exc)[:200])
+    finally:
+        if out["fh"] is not None:
+            out["fh"].close()
+
+    if not result.files:
+        raise ApiError(
+            422,
+            "validation_error",
+            message="Vui lòng chọn ít nhất một tệp 3D (STL, PLY hoặc OBJ).",
+            detail=[{"loc": ["body", file_field], "msg": "Field required", "type": "missing"}],
+        )
+    if any(item.size == 0 for item in result.files):
+        raise ApiError(422, "invalid_input", "Một trong các tệp tải lên bị rỗng.")
+    if not any(item.extension in required_primary_extensions for item in result.files):
+        raise ApiError(
+            422,
+            "invalid_input",
+            "Cần ít nhất một tệp lưới 3D chính (.stl, .ply hoặc .obj).",
+        )
+    return result

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
@@ -10,12 +11,13 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 
 from ..config import Settings, get_settings
 from ..errors import ApiError
 from ..engines.registry import EngineUnavailableError, require_available
 from ..jobs.admission import QueueGate
-from ..jobs.store import ARCHIVE_NAME, JobStore, new_job_id
+from ..jobs.store import ARCHIVE_NAME, JobStore, new_job_id, utcnow as job_utcnow
 from ..jobs.worker import JobWorker
 from ..schemas import (
     RECONSTRUCTION_NAME_MAX_LENGTH,
@@ -25,7 +27,12 @@ from ..schemas import (
     ReconstructionNames,
     ReconstructionOptions,
 )
-from ..uploads import receive_file_upload
+from ..services.mesh_import import (
+    ALLOWED_IMPORT_EXTENSIONS,
+    PRIMARY_MESH_EXTENSIONS,
+    import_clinical_meshes,
+)
+from ..uploads import receive_file_upload, receive_multi_file_upload
 
 router = APIRouter(prefix="/reconstructions", tags=["reconstructions"])
 
@@ -163,6 +170,82 @@ async def create_reconstruction(request: Request, settings: Settings = Depends(g
         except BaseException:
             store.delete(job_id, strict=False)
             raise
+    return {**to_job(store, data), "can_delete": True}
+
+
+@router.post(
+    "/import-meshes",
+    status_code=201,
+    response_model=JobDetail,
+    summary="Nhập trực tiếp nhiều tệp 3D (STL / PLY / OBJ + MTL / texture) từ CBCT, facial scan hoặc IOS",
+)
+async def import_meshes_job(request: Request, settings: Settings = Depends(get_settings)):
+    store = get_store(request)
+    job_id = new_job_id()
+    try:
+        upload = await receive_multi_file_upload(
+            request,
+            file_field="files",
+            dest_dir=store.input_dir(job_id),
+            allowed_extensions=ALLOWED_IMPORT_EXTENSIONS,
+            required_primary_extensions=PRIMARY_MESH_EXTENSIONS,
+            max_files=12,
+            max_bytes=settings.max_mesh_mb * 1024 * 1024,
+            max_mb=settings.max_mesh_mb,
+        )
+        try:
+            names = ReconstructionNames(
+                project_name=upload.fields.get("project_name", "").strip() or None,
+                patient_name=upload.fields.get("patient_name", "").strip() or None,
+            )
+        except ValidationError as exc:
+            raise ApiError(
+                422, "validation_error",
+                message=f"Tên dự án và tên bệnh nhân phải hợp lệ và không quá {RECONSTRUCTION_NAME_MAX_LENGTH} ký tự.",
+                detail=exc.errors(include_input=False, include_url=False),
+            ) from None
+        unit = (upload.fields.get("unit") or "auto").strip().lower()
+        if unit not in ("auto", "mm", "cm", "m"):
+            raise ApiError(422, "validation_error", message="Đơn vị kích thước không hợp lệ (auto, mm, cm, m).")
+        try:
+            stats = await run_in_threadpool(
+                import_clinical_meshes,
+                [item.path for item in upload.files],
+                store.output_dir(job_id),
+                original_names=[item.filename for item in upload.files],
+                unit=unit,  # type: ignore[arg-type]
+            )
+        except ValueError as exc:
+            code = "mesh_too_complex" if "tam giác" in str(exc) else "invalid_mesh"
+            raise ApiError(422, code, message=str(exc)) from None
+
+        display_name = (
+            upload.files[0].filename
+            if len(upload.files) == 1
+            else f"{upload.files[0].filename} (+{len(upload.files) - 1} tệp)"
+        )
+        store.create(
+            job_id,
+            display_name,
+            ReconstructionOptions(engine="cpu", preset="deep").model_dump(),
+            **names.model_dump(),
+        )
+        shutil.rmtree(store.input_dir(job_id), ignore_errors=True)
+        await run_in_threadpool(store.publish_outputs, job_id)
+        now = job_utcnow()
+        data = store.update(
+            job_id,
+            status="succeeded",
+            stage=None,
+            progress=1.0,
+            started_at=now,
+            finished_at=now,
+            summary={**stats, "imported_files": [item.filename for item in upload.files]},
+        )
+        await run_in_threadpool(request.app.state.canvas_versions.ensure_original, job_id)
+    except BaseException:
+        store.delete(job_id, strict=False)
+        raise
     return {**to_job(store, data), "can_delete": True}
 
 

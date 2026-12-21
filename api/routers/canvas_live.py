@@ -99,7 +99,10 @@ async def canvas_live(websocket: WebSocket, job_id: str, settings: Settings = De
             auth_msg = json.loads(raw_auth)
             ticket = auth_msg.get("ticket", "") if isinstance(auth_msg, dict) and auth_msg.get("t") == "auth" else ""
         except Exception:
-            await websocket.close(4401)
+            try:
+                await websocket.close(4401)
+            except PEER_DISCONNECTED:
+                pass
             return
         if not isinstance(ticket, str) or not ticket:
             await websocket.close(4401)

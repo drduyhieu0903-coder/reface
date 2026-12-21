@@ -16,6 +16,7 @@ import {
   type Peer,
   type RtcPeerState,
   type RtcSignalKind,
+  type StudioCamera,
 } from "@/features/collab";
 
 const publicStudioPath = "/api/v1/public/canvas/studio";
@@ -30,12 +31,16 @@ type GuestEvent =
       peers?: Peer[];
       chat?: ChatMessage[];
       rtc_peers?: Record<string, RtcPeerState>;
+      rtc_hands?: string[];
     }
   | { t: "op"; seq: number; op: Op }
   | { t: "snapshot"; version: number }
   | { t: "presence"; peers: Peer[] }
   | { t: "chat.msg"; msg: ChatMessage }
   | { t: "rtc.peers"; peers: Record<string, RtcPeerState> }
+  | { t: "rtc.hands"; hands: string[]; by?: string; conn?: string; raised?: boolean }
+  | { t: "rtc.mute_all"; by: string; from: string }
+  | { t: "camera.sync"; from: string; by: string; camera: StudioCamera }
   | { t: "rtc.signal"; from: string; kind: RtcSignalKind; payload: Record<string, unknown> | null };
 
 function publicWsUrl(): string {
@@ -71,6 +76,7 @@ function PublicCanvas({ token }: { token: string }) {
   const socketRef = useRef<WebSocket | null>(null);
   const marks = useRef<Map<string, MarkState> | null>(null);
   const rtcSeqRef = useRef(0);
+  const muteAllSeqRef = useRef(0);
 
   const [filesVersion, setFilesVersion] = useState<number>();
   const [revoked, setRevoked] = useState(false);
@@ -79,7 +85,12 @@ function PublicCanvas({ token }: { token: string }) {
   const [peers, setPeers] = useState<Peer[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [rtcPeers, setRtcPeers] = useState<Record<string, RtcPeerState>>({});
+  const [raisedHands, setRaisedHands] = useState<string[]>([]);
+  const [muteAllEvent, setMuteAllEvent] = useState<{ seq: number; by: string } | null>(null);
   const [rtcSignal, setRtcSignal] = useState<IncomingRtcSignal | null>(null);
+  const [followCamera, setFollowCamera] = useState(true);
+  const followCameraRef = useRef(followCamera);
+  followCameraRef.current = followCamera;
   const [guestName, setGuestName] = useState(loadGuestName);
   const guestNameRef = useRef(guestName);
   guestNameRef.current = guestName;
@@ -155,6 +166,7 @@ function PublicCanvas({ token }: { token: string }) {
           if (message.peers) setPeers(message.peers);
           if (message.chat) setChatMessages(message.chat);
           if (message.rtc_peers) setRtcPeers(message.rtc_peers);
+          if (message.rtc_hands) setRaisedHands(message.rtc_hands);
           marks.current = new Map(message.marks.map((mark) => [mark.id, { ...mark, seq, by: null }]));
           setFilesVersion(message.files_version);
           syncMarks();
@@ -170,6 +182,15 @@ function PublicCanvas({ token }: { token: string }) {
           setChatMessages((prev) => (prev.some((m) => m.id === message.msg.id) ? prev : [...prev.slice(-199), message.msg]));
         } else if (message.t === "rtc.peers") {
           setRtcPeers(message.peers);
+        } else if (message.t === "rtc.hands") {
+          setRaisedHands(message.hands);
+        } else if (message.t === "rtc.mute_all") {
+          muteAllSeqRef.current += 1;
+          setMuteAllEvent({ seq: muteAllSeqRef.current, by: message.by });
+        } else if (message.t === "camera.sync") {
+          if (followCameraRef.current) {
+            iframe.current?.contentWindow?.postMessage({ type: STUDIO_MESSAGES.CAMERA_SET, camera: message.camera }, "*");
+          }
         } else if (message.t === "rtc.signal") {
           rtcSeqRef.current += 1;
           setRtcSignal({ seq: rtcSeqRef.current, from: message.from, kind: message.kind, payload: message.payload });
@@ -268,6 +289,11 @@ function PublicCanvas({ token }: { token: string }) {
         onSendChat={(text) => sendJson({ t: "chat.send", text })}
         onRtcState={(active, audio, video) => sendJson({ t: "rtc.state", active, audio, video })}
         onRtcSignal={(to, kind, payload) => sendJson({ t: "rtc.signal", to, kind, payload })}
+        raisedHands={raisedHands}
+        onToggleHand={(raised) => sendJson({ t: "rtc.hand", raised })}
+        muteAllEvent={muteAllEvent}
+        followCamera={followCamera}
+        onToggleFollowCamera={() => setFollowCamera((v) => !v)}
       />
     </main>
   );

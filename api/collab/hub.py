@@ -92,6 +92,31 @@ class _Room:
     chat: list[dict] = field(default_factory=list)
     chat_seq: int = 0
     rtc_peers: dict[str, dict] = field(default_factory=dict)
+    hands: set[str] = field(default_factory=set)
+
+
+def _valid_vec3(value: object) -> list[float] | None:
+    if not isinstance(value, list) or len(value) != 3:
+        return None
+    out: list[float] = []
+    for v in value:
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or abs(v) > 1e6:
+            return None
+        out.append(float(v))
+    return out
+
+
+def _clean_camera(value: object) -> dict | None:
+    if not isinstance(value, dict):
+        return None
+    position = _valid_vec3(value.get("position"))
+    target = _valid_vec3(value.get("target"))
+    zoom = value.get("zoom")
+    if position is None or target is None:
+        return None
+    if isinstance(zoom, bool) or not isinstance(zoom, (int, float)) or not math.isfinite(zoom) or not (0 < zoom <= 1e7):
+        return None
+    return {"position": position, "target": target, "zoom": float(zoom)}
 
 
 class CanvasHub:
@@ -145,7 +170,7 @@ class CanvasHub:
                     await guest.send_json(event)
                 except PEER_DISCONNECTED:
                     room.guests.discard(guest)
-        elif kind in ("presence", "chat.msg", "rtc.peers", "rtc.signal"):
+        elif kind in ("presence", "chat.msg", "rtc.peers", "rtc.signal", "rtc.hands", "rtc.mute_all", "camera.sync"):
             for gpeer in list(room.guest_peers.values()):
                 if gpeer.conn != exclude:
                     try:
@@ -342,7 +367,8 @@ class CanvasHub:
                 "marks": list(doc.marks.values()), "peers": self._all_participants(room),
                 "files_version": latest.files_version if latest else 0,
                 "chat": list(room.chat),
-                "rtc_peers": dict(room.rtc_peers)})
+                "rtc_peers": dict(room.rtc_peers),
+                "rtc_hands": sorted(room.hands)})
             if self._active_lease(room):
                 await peer.websocket.send_json(self._lock_message(room))
             await self._presence(room)
@@ -376,6 +402,7 @@ class CanvasHub:
                 "files_version": latest.files_version if latest else 0,
                 "chat": list(room.chat),
                 "rtc_peers": dict(room.rtc_peers),
+                "rtc_hands": sorted(room.hands),
             })
             await self._presence(room)
             return guest
@@ -424,6 +451,19 @@ class CanvasHub:
                 else:
                     room.rtc_peers.pop(guest.conn, None)
                 await self._broadcast(room, {"t": "rtc.peers", "peers": dict(room.rtc_peers)})
+            elif kind == "rtc.hand":
+                raised = bool(message.get("raised"))
+                if raised:
+                    room.hands.add(guest.conn)
+                else:
+                    room.hands.discard(guest.conn)
+                await self._broadcast(room, {
+                    "t": "rtc.hands",
+                    "hands": sorted(room.hands),
+                    "by": guest.name,
+                    "conn": guest.conn,
+                    "raised": raised,
+                })
             elif kind == "rtc.signal":
                 sig_kind = message.get("kind")
                 to_conn = message.get("to")
@@ -451,13 +491,18 @@ class CanvasHub:
             if conn is None:
                 conn = next((k for k, g in room.guest_peers.items() if g.websocket is websocket), None)
             had_rtc = False
+            had_hand = False
             if conn is not None:
                 room.guest_peers.pop(conn, None)
                 had_rtc = room.rtc_peers.pop(conn, None) is not None
+                had_hand = conn in room.hands
+                room.hands.discard(conn)
             if room.peers or room.guest_peers:
                 if had_rtc and conn is not None:
                     await self._broadcast(room, {"t": "rtc.signal", "from": conn, "kind": "leave", "payload": None})
                     await self._broadcast(room, {"t": "rtc.peers", "peers": dict(room.rtc_peers)})
+                if had_hand:
+                    await self._broadcast(room, {"t": "rtc.hands", "hands": sorted(room.hands)})
                 await self._presence(room)
 
     async def close_guests(self, room: _Room, code: int) -> None:
@@ -470,7 +515,11 @@ class CanvasHub:
         room.guests.clear()
         room.guest_peers.clear()
         had_rtc = False
+        had_hand = False
         for conn in removed_conns:
+            if conn in room.hands:
+                room.hands.discard(conn)
+                had_hand = True
             if room.rtc_peers.pop(conn, None) is not None:
                 had_rtc = True
                 if room.peers:
@@ -478,6 +527,8 @@ class CanvasHub:
         if room.peers:
             if had_rtc:
                 await self._broadcast(room, {"t": "rtc.peers", "peers": dict(room.rtc_peers)})
+            if had_hand:
+                await self._broadcast(room, {"t": "rtc.hands", "hands": sorted(room.hands)})
             await self._presence(room)
 
     def _cancel_idle(self, room):
@@ -506,11 +557,15 @@ class CanvasHub:
         async with self._locked(job_id) as room:
             room.peers.pop(conn, None)
             had_rtc = room.rtc_peers.pop(conn, None) is not None
+            had_hand = conn in room.hands
+            room.hands.discard(conn)
             await self._expire_lease(room)
-            if room.peers:
+            if room.peers or room.guest_peers:
                 if had_rtc:
                     await self._broadcast(room, {"t": "rtc.signal", "from": conn, "kind": "leave", "payload": None})
                     await self._broadcast(room, {"t": "rtc.peers", "peers": dict(room.rtc_peers)})
+                if had_hand:
+                    await self._broadcast(room, {"t": "rtc.hands", "hands": sorted(room.hands)})
                 await self._presence(room)
             else:
                 self._cancel_idle(room)
@@ -593,6 +648,39 @@ class CanvasHub:
                 else:
                     room.rtc_peers.pop(peer.conn, None)
                 await self._broadcast(room, {"t": "rtc.peers", "peers": dict(room.rtc_peers)})
+            elif kind == "rtc.hand":
+                raised = bool(message.get("raised"))
+                if raised:
+                    room.hands.add(peer.conn)
+                else:
+                    room.hands.discard(peer.conn)
+                await self._broadcast(room, {
+                    "t": "rtc.hands",
+                    "hands": sorted(room.hands),
+                    "by": peer.name,
+                    "conn": peer.conn,
+                    "raised": raised,
+                })
+            elif kind == "rtc.mute_all":
+                if peer.role not in ("owner", "editor"):
+                    return
+                for other_conn, state in list(room.rtc_peers.items()):
+                    if other_conn != peer.conn:
+                        room.rtc_peers[other_conn] = {**state, "audio": False}
+                await self._broadcast(room, {"t": "rtc.mute_all", "by": peer.name, "from": peer.conn}, exclude=peer.conn)
+                await self._broadcast(room, {"t": "rtc.peers", "peers": dict(room.rtc_peers)})
+            elif kind == "camera.sync":
+                if peer.role not in ("owner", "editor"):
+                    return
+                clean_cam = _clean_camera(message.get("camera"))
+                if clean_cam is None:
+                    return
+                await self._broadcast(room, {
+                    "t": "camera.sync",
+                    "from": peer.conn,
+                    "by": peer.name,
+                    "camera": clean_cam,
+                }, exclude=peer.conn)
             elif kind == "rtc.signal":
                 sig_kind = message.get("kind")
                 to_conn = message.get("to")
@@ -620,6 +708,7 @@ class CanvasHub:
             if peer.email == email:
                 room.peers.pop(conn)
                 room.rtc_peers.pop(conn, None)
+                room.hands.discard(conn)
                 try:
                     await peer.websocket.close(code)
                 except PEER_DISCONNECTED:
@@ -630,6 +719,7 @@ class CanvasHub:
             self._cancel_periodic(room)
         else:
             await self._broadcast(room, {"t": "rtc.peers", "peers": dict(room.rtc_peers)})
+            await self._broadcast(room, {"t": "rtc.hands", "hands": sorted(room.hands)})
         await self._presence(room)
         return count
 

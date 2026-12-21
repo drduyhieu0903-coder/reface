@@ -20,7 +20,7 @@ export type StudioCamera = {
 };
 export type Rejection = "stale" | "forbidden" | "invalid" | "limit";
 export type ServerMessage =
-  | { t: "welcome"; you: Peer; seq: number; marks: MarkState[]; peers: Peer[]; files_version?: number; chat?: ChatMessage[]; rtc_peers?: Record<string, RtcPeerState> }
+  | { t: "welcome"; you: Peer; seq: number; marks: MarkState[]; peers: Peer[]; files_version?: number; chat?: ChatMessage[]; rtc_peers?: Record<string, RtcPeerState>; rtc_hands?: string[] }
   | { t: "op"; seq: number; actor: string | null; cid: string; op: Op }
   | { t: "nack"; cid: string; reason: Rejection }
   | { t: "presence"; peers: Peer[] }
@@ -32,7 +32,10 @@ export type ServerMessage =
   | { t: "snapshot"; version: number; saved_at: string; by: string | null }
   | { t: "chat.msg"; msg: ChatMessage }
   | { t: "rtc.peers"; peers: Record<string, RtcPeerState> }
-  | { t: "rtc.signal"; from: string; kind: RtcSignalKind; payload: Record<string, unknown> | null };
+  | { t: "rtc.signal"; from: string; kind: RtcSignalKind; payload: Record<string, unknown> | null }
+  | { t: "rtc.hands"; hands: string[]; by?: string; conn?: string; raised?: boolean }
+  | { t: "rtc.mute_all"; by: string; from: string }
+  | { t: "camera.sync"; from: string; by: string; camera: StudioCamera };
 export type ClientMessage =
   | { t: "op"; cid: string; op: Op; expect?: number }
   | { t: "cursor"; p: [number, number, number] | null }
@@ -40,7 +43,10 @@ export type ClientMessage =
   | { t: "lock.release" | "lock.renew"; token: string }
   | { t: "chat.send"; text: string }
   | { t: "rtc.state"; active: boolean; audio: boolean; video: boolean }
-  | { t: "rtc.signal"; to: string; kind: RtcSignalKind; payload: Record<string, unknown> | null };
+  | { t: "rtc.signal"; to: string; kind: RtcSignalKind; payload: Record<string, unknown> | null }
+  | { t: "rtc.hand"; raised: boolean }
+  | { t: "rtc.mute_all" }
+  | { t: "camera.sync"; camera: StudioCamera };
 export const STUDIO_MESSAGES = {
   MODE: "ARUCO_COLLAB_MODE", RESET: "ARUCO_COLLAB_RESET", APPLY: "ARUCO_COLLAB_APPLY", CURSORS: "ARUCO_COLLAB_CURSORS",
   OP: "ARUCO_COLLAB_OP", CURSOR: "ARUCO_COLLAB_CURSOR", UNDO: "ARUCO_COLLAB_UNDO",
