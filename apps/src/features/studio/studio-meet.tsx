@@ -3,11 +3,14 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  Maximize2,
   MessageSquare,
   Mic,
   MicOff,
+  Minimize2,
   PhoneOff,
   Send,
+  Users,
   Video,
   VideoOff,
   X,
@@ -138,6 +141,8 @@ export function StudioMeet({
   onRtcSignal,
 }: StudioMeetProps) {
   const [chatOpen, setChatOpen] = useState(false);
+  const [jitsiOpen, setJitsiOpen] = useState(false);
+  const [jitsiExpanded, setJitsiExpanded] = useState(false);
   const [seenCount, setSeenCount] = useState(0);
   const [draft, setDraft] = useState("");
   const [inCall, setInCall] = useState(false);
@@ -165,7 +170,15 @@ export function StudioMeet({
   rtcPeersRef.current = rtcPeers;
 
   const peerMap = useMemo(() => new Map(peers.map((p) => [p.conn, p])), [peers]);
-  const jitsiUrl = useMemo(() => `https://meet.jit.si/ArUcoVSP-${jobId.replace(/[^A-Za-z0-9]/g, "").slice(0, 16)}`, [jobId]);
+  const myName = (you ? peerMap.get(you)?.name : undefined) || "Bác sĩ";
+  const jitsiUrl = useMemo(() => {
+    const room = `ArUcoVSP-${jobId.replace(/[^A-Za-z0-9]/g, "").slice(0, 16)}`;
+    return `https://meet.jit.si/${room}`;
+  }, [jobId]);
+  const jitsiEmbedUrl = useMemo(() => {
+    const name = encodeURIComponent(JSON.stringify(myName));
+    return `${jitsiUrl}#userInfo.displayName=${name}&config.prejoinConfig.enabled=true&config.disableDeepLinking=true&interfaceConfig.SHOW_JITSI_WATERMARK=false`;
+  }, [jitsiUrl, myName]);
   const unread = chatOpen ? 0 : Math.max(0, messages.length - seenCount);
   const rtcCount = Object.keys(rtcPeers).length;
 
@@ -486,6 +499,58 @@ export function StudioMeet({
         </div>
       )}
 
+      {/* Embedded Jitsi Meet Panel (in-app, no new tab required) */}
+      {jitsiOpen && (
+        <div
+          className={`fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-sky-400/50 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur transition-all ${
+            jitsiExpanded
+              ? "bottom-16 left-4 right-4 top-20 mx-auto max-w-4xl"
+              : "bottom-16 left-4 h-[320px] w-[420px] max-w-[calc(100vw-2rem)]"
+          }`}
+        >
+          <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/95 px-3 py-1.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-sky-200">
+              <Users size={13} />
+              <span>Phòng họp video (Jitsi nhúng)</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setJitsiExpanded((v) => !v)}
+                className="rounded-md p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
+                title={jitsiExpanded ? "Thu nhỏ góc màn hình" : "Phóng to khung họp"}
+              >
+                {jitsiExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+              </button>
+              <a
+                href={jitsiUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-md p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
+                title="Mở Jitsi sang tab mới"
+              >
+                <ExternalLink size={13} />
+              </a>
+              <button
+                type="button"
+                onClick={() => setJitsiOpen(false)}
+                className="rounded-md p-1 text-slate-300 hover:bg-rose-600/80 hover:text-white"
+                title="Đóng khung họp"
+              >
+                <X size={13} />
+              </button>
+            </div>
+          </div>
+          <iframe
+            src={jitsiEmbedUrl}
+            title="Phòng hội chẩn Jitsi Meet"
+            allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write"
+            allowFullScreen
+            className="h-full w-full flex-1 border-0 bg-slate-950"
+          />
+        </div>
+      )}
+
       {/* Slide-over Consultation Chat Drawer */}
       {chatOpen && (
         <div className="fixed bottom-16 right-4 z-50 flex h-[410px] max-h-[65vh] w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-sky-400/40 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur">
@@ -496,15 +561,18 @@ export function StudioMeet({
               {rtcCount > 0 && <span className="text-[10px] text-emerald-400">• {rtcCount} gọi</span>}
             </div>
             <div className="flex items-center gap-1.5">
-              <a
-                href={jitsiUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-200 hover:bg-slate-700"
-                title="Mở Jitsi Meet (6+ bác sĩ / mạng chặn P2P)"
+              <button
+                type="button"
+                onClick={() => setJitsiOpen((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${
+                  jitsiOpen
+                    ? "border-sky-400 bg-sky-500/20 text-sky-200"
+                    : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                }`}
+                title="Nhúng Jitsi Meet ngay trong màn hình 3D"
               >
-                <ExternalLink size={11} /> Meet
-              </a>
+                <Users size={11} /> Meet
+              </button>
               <button
                 type="button"
                 onClick={() => setChatOpen(false)}
@@ -632,6 +700,20 @@ export function StudioMeet({
               {unread > 99 ? "99+" : unread}
             </span>
           )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setJitsiOpen((v) => !v)}
+          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 transition ${
+            jitsiOpen
+              ? "border-sky-400 bg-sky-500/20 text-sky-200"
+              : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+          }`}
+          title="Nhúng Jitsi Meet trực tiếp trong màn hình 3D"
+        >
+          <Users size={13} />
+          <span>Meet</span>
         </button>
 
         {inCall && (
