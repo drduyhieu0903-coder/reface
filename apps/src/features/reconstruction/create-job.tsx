@@ -506,7 +506,7 @@ export function CreateJob({
               </Field>
             </div>
             <p className="hint">
-              Có thể chọn lần lượt từ nhiều thư mục (ví dụ: xương CBCT .stl + cung răng IOS .ply + da mặt .obj/.png). Mô hình được xoay cứng theo chuẩn Trên/Dưới/Trái/Phải/Trước (không lật gương) và vẫn giữ đồng trục giữa các lớp.
+              Có thể chọn lần lượt từ nhiều thư mục (ví dụ: xương CBCT .stl + cung răng IOS .ply + da mặt .obj/.png). Mô hình được xoay cứng theo chuẩn Trên/Dưới/Trái/Phải/Trước (không lật gương), giữ đồng trục giữa các lớp; lưới quá nặng (&gt; 65.000 mặt) sẽ tự động tối ưu QEM để vẽ phác họa mượt 60 FPS.
             </p>
           </>
         )}

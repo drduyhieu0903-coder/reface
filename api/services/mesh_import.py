@@ -23,7 +23,10 @@ from trimesh.visual import ColorVisuals, TextureVisuals
 PRIMARY_MESH_EXTENSIONS = {".stl", ".ply", ".obj"}
 COMPANION_EXTENSIONS = {".mtl", ".png", ".jpg", ".jpeg", ".webp"}
 ALLOWED_IMPORT_EXTENSIONS = PRIMARY_MESH_EXTENSIONS | COMPANION_EXTENSIONS
-MAX_COMBINED_FACES = 1_000_000
+MAX_COMBINED_FACES = 2_000_000
+TARGET_SMOOTH_FACES = 65_000
+TARGET_SMOOTH_VERTS = 35_000
+MIN_LAYER_DECIMATE_FACES = 4_000
 MAX_TEXTURE_SIDE = 4096
 PREVIEW_WIDTH = 640
 PREVIEW_HEIGHT = 480
@@ -708,6 +711,101 @@ def _write_mtl(path: Path, texture_filename: str | None) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _decimate_layer_qem(layer: _LayerMesh, target_faces: int) -> _LayerMesh:
+    """Simplify a dense mesh layer with Open3D Garland-Heckbert QEM while transferring colors/UVs."""
+    if len(layer.faces) <= target_faces or target_faces < 4:
+        return layer
+    try:
+        import open3d as o3d
+        from scipy.spatial import cKDTree
+
+        orig_verts = np.asarray(layer.vertices, dtype=np.float64)
+        orig_faces = np.asarray(layer.faces, dtype=np.int32)
+        o3d_mesh = o3d.geometry.TriangleMesh(
+            o3d.utility.Vector3dVector(orig_verts),
+            o3d.utility.Vector3iVector(orig_faces),
+        )
+        o3d_mesh.remove_degenerate_triangles()
+        o3d_mesh.remove_duplicated_triangles()
+        o3d_mesh.remove_non_manifold_edges()
+
+        simp = o3d_mesh.simplify_quadric_decimation(target_number_of_triangles=int(target_faces))
+        simp.remove_degenerate_triangles()
+        simp.remove_unreferenced_vertices()
+        new_verts_f64 = np.asarray(simp.vertices, dtype=np.float64)
+        new_faces = np.asarray(simp.triangles, dtype=np.int64)
+        if len(new_verts_f64) < 3 or len(new_faces) < 1:
+            return layer
+        non_deg = (
+            (new_faces[:, 0] != new_faces[:, 1])
+            & (new_faces[:, 1] != new_faces[:, 2])
+            & (new_faces[:, 0] != new_faces[:, 2])
+        )
+        new_faces = new_faces[non_deg]
+        if len(new_faces) < 1:
+            return layer
+
+        tree = cKDTree(orig_verts)
+        _, nn_idx = tree.query(new_verts_f64, k=1)
+        new_colors = layer.colors[nn_idx].astype(np.float32)
+        new_uv: np.ndarray | None = None
+        new_image: Image.Image | None = None
+
+        if layer.uv is not None and layer.image is not None:
+            cand_uv = layer.uv[nn_idx].astype(np.float32)
+            # Detect multi-island atlas seam stretching across decimated triangles
+            uv0 = cand_uv[new_faces[:, 0]]
+            uv1 = cand_uv[new_faces[:, 1]]
+            uv2 = cand_uv[new_faces[:, 2]]
+            d01 = np.max(np.abs(uv1 - uv0), axis=1)
+            d12 = np.max(np.abs(uv2 - uv1), axis=1)
+            d20 = np.max(np.abs(uv0 - uv2), axis=1)
+            seam_frac = float(np.mean((d01 > 0.30) | (d12 > 0.30) | (d20 > 0.30)))
+            if seam_frac < 0.01:
+                new_uv = cand_uv
+                new_image = layer.image
+
+        new_verts = new_verts_f64.astype(np.float32)
+        new_normals = _compute_vertex_normals(new_verts, new_faces)
+        return _LayerMesh(
+            name=layer.name,
+            ext=layer.ext,
+            vertices=new_verts,
+            normals=new_normals,
+            faces=new_faces.astype(np.int32),
+            uv=new_uv,
+            image=new_image,
+            colors=new_colors,
+        )
+    except Exception:
+        return layer
+
+
+def _auto_decimate_layers(layers: list[_LayerMesh]) -> tuple[list[_LayerMesh], bool]:
+    """Automatically decimate oversized combined meshes to a smooth 60 FPS budget."""
+    total_faces = sum(len(l.faces) for l in layers)
+    total_verts = sum(len(l.vertices) for l in layers)
+    if total_faces <= TARGET_SMOOTH_FACES and total_verts <= TARGET_SMOOTH_VERTS:
+        return layers, False
+    budget_faces = TARGET_SMOOTH_FACES
+    if total_verts > TARGET_SMOOTH_VERTS and total_faces > 0:
+        vert_scaled = int(total_faces * (TARGET_SMOOTH_VERTS / float(total_verts)))
+        budget_faces = min(budget_faces, max(MIN_LAYER_DECIMATE_FACES * len(layers), vert_scaled))
+
+    out: list[_LayerMesh] = []
+    did_decimate = False
+    for l in layers:
+        prop_target = max(MIN_LAYER_DECIMATE_FACES, int(round(budget_faces * (len(l.faces) / float(max(total_faces, 1))))))
+        if len(l.faces) > prop_target:
+            simp = _decimate_layer_qem(l, prop_target)
+            if len(simp.faces) < len(l.faces):
+                did_decimate = True
+            out.append(simp)
+        else:
+            out.append(l)
+    return out, did_decimate
+
+
 def _write_unified_obj(
     out_path: Path,
     mtl_filename: str,
@@ -953,6 +1051,14 @@ def import_clinical_meshes(
                 for l in rotated_layers
             ]
 
+        # Record original vertex/face counts BEFORE smoothness auto-decimation
+        original_vertices = int(sum(len(l.vertices) for l in scaled_layers))
+        original_faces = int(sum(len(l.faces) for l in scaled_layers))
+
+        # Auto-decimate heavy CBCT/IOS meshes in mm-space after orientation normalization
+        # so multi-layer co-registration and QEM error metric stay crisp and smooth (60 FPS).
+        scaled_layers, decimated = _auto_decimate_layers(scaled_layers)
+
         # Combine into one unified mesh
         vert_offsets: list[int] = []
         cursor = 0
@@ -1045,6 +1151,9 @@ def import_clinical_meshes(
             "layer_names": [l.name for l in scaled_layers],
             "vertices": int(len(combined_verts)),
             "faces": int(len(combined_faces)),
+            "original_vertices": original_vertices,
+            "original_faces": original_faces,
+            "decimated": bool(decimated),
             "color_mode": color_mode,
             "unit_requested": unit,
             "orientation_requested": orientation,

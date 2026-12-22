@@ -5,8 +5,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://minerals-exposed-legislature-lexington.trycloudflare.com/api/:path*" },
-    { "source": "/health", "destination": "https://minerals-exposed-legislature-lexington.trycloudflare.com/health" },
+    { "source": "/api/:path*", "destination": "https://accessory-discretion-nasa-catalogs.trycloudflare.com/api/:path*" },
+    { "source": "/health", "destination": "https://accessory-discretion-nasa-catalogs.trycloudflare.com/health" },
     { "source": "/about", "destination": "/about/index.html" },
     { "source": "/about/", "destination": "/about/index.html" },
     { "source": "/((?!api/|health|assets/|about/).*)", "destination": "/index.html" }

@@ -319,3 +319,68 @@ it("bakes 90-degree pitch and 180-degree horizontal rotations directly into mesh
   expect(res.rotY).toBe(0);
   expect(res.objText).toContain("v ");
 });
+
+it("accelerates dense mesh raycasting with BVH matching Three.js Raycaster and disposes brush previews", () => {
+  const { run } = studio();
+  const res = run(`
+    const sphere = new THREE.Mesh(
+      new THREE.SphereGeometry(15, 48, 32),
+      new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+    );
+    sphere.position.set(3, -2, 5);
+    sphere.rotation.y = 0.35;
+    sphere.updateMatrixWorld(true);
+    scene.remove(targetObject);
+    targetObject = sphere;
+    scene.add(targetObject);
+
+    raycaster.set(new THREE.Vector3(4, 1, 60), new THREE.Vector3(0, 0, -1));
+    const exactHits = raycaster.intersectObject(sphere, false);
+    const fastHits = raycastMeshFast(raycaster, sphere);
+    const hasBvh = !!(sphere.geometry.userData && sphere.geometry.userData._bvh && sphere.geometry.userData._bvh.ready);
+    const posDiff = exactHits[0].point.distanceTo(fastHits[0].point);
+    const distDiff = Math.abs(exactHits[0].distance - fastHits[0].distance);
+
+    // Check simplifyStrokePoints keeps endpoints and collapses collinear noise
+    const dense = [];
+    for (let i = 0; i <= 40; i++) dense.push(new THREE.Vector3(i * 0.2, 0, 0));
+    const simplified = simplifyStrokePoints(dense, 0.25);
+
+    // Check preview brush disposes previous geometry & material cleanly
+    let disposedGeo = 0;
+    let disposedMat = 0;
+    drawPoints = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(2, 0, 0), new THREE.Vector3(4, 1, 0)];
+    updateBrushStroke(true);
+    const first = tempMeshes[0];
+    const origGeoDispose = first.geometry.dispose.bind(first.geometry);
+    const origMatDispose = first.material.dispose.bind(first.material);
+    first.geometry.dispose = () => { disposedGeo += 1; origGeoDispose(); };
+    first.material.dispose = () => { disposedMat += 1; origMatDispose(); };
+    drawPoints.push(new THREE.Vector3(6, 2, 0));
+    updateBrushStroke(true);
+    updateBrushStroke(false);
+
+    ({
+      hasBvh,
+      exactCount: exactHits.length,
+      fastCount: fastHits.length,
+      posDiff,
+      distDiff,
+      denseLen: dense.length,
+      simplifiedLen: simplified.length,
+      keptStart: simplified[0].x,
+      keptEnd: simplified[simplified.length - 1].x,
+      disposedGeo,
+      disposedMat,
+    });
+  `);
+  expect(res.hasBvh).toBe(true);
+  expect(res.fastCount).toBe(res.exactCount);
+  expect(res.posDiff).toBeLessThan(1e-3);
+  expect(res.distDiff).toBeLessThan(1e-3);
+  expect(res.simplifiedLen).toBeLessThan(res.denseLen);
+  expect(res.keptStart).toBeCloseTo(0, 5);
+  expect(res.keptEnd).toBeCloseTo(8, 5);
+  expect(res.disposedGeo).toBe(1);
+  expect(res.disposedMat).toBe(1);
+});

@@ -2639,6 +2639,13 @@
                         window.raycastCollisionMesh = new THREE.Mesh(window.preRefineGeometry, new THREE.MeshBasicMaterial({ visible: false }));
                         window.raycastCollisionMesh.visible = false;
                     }
+                    const initPos = initTm.geometry.attributes && initTm.geometry.attributes.position;
+                    const initTriCount = initTm.geometry.index
+                        ? (initTm.geometry.index.count / 3)
+                        : (initPos ? (initPos.count / 3) : 0);
+                    if (initTriCount > 120000 && typeof renderer !== 'undefined' && renderer && typeof renderer.setPixelRatio === 'function') {
+                        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+                    }
                 }
                 if (typeof initCropGizmo === 'function') {
                     initCropGizmo();
@@ -4770,8 +4777,10 @@
                             }
                             proxyPos.needsUpdate = true;
                             window.raycastCollisionMesh.geometry.computeVertexNormals();
+                            if (typeof invalidateMeshBVH === 'function') invalidateMeshBVH(window.raycastCollisionMesh.geometry);
                         }
                     }
+                    if (typeof invalidateMeshBVH === 'function') invalidateMeshBVH(tm.geometry);
                     window.meshGeometryModified = true;
                     if (tm.userData) tm.userData.isCropped = true;
                     return true;
@@ -5279,6 +5288,7 @@
                 tm.material.needsUpdate = true;
                 if (window.raycastCollisionMesh) {
                     window.raycastCollisionMesh.geometry = tm.geometry;
+                    if (typeof invalidateMeshBVH === 'function') invalidateMeshBVH(tm.geometry);
                 }
                 window.updateRefineStats();
                 const msg = document.getElementById('refine-status-msg');
@@ -5483,6 +5493,7 @@
                         } else {
                             window.raycastCollisionMesh.geometry = window.preRefineGeometry;
                         }
+                        if (typeof invalidateMeshBVH === 'function') invalidateMeshBVH(window.raycastCollisionMesh.geometry);
                         window.raycastCollisionMesh.visible = false;
                         
                         // HD Texture Clarity and Sharpness Boost on Refine:
@@ -5948,6 +5959,278 @@
                 }
                 return best || hits[0];
             }
+            // --- ZERO-DEPENDENCY FLAT AABB BVH RAYCASTER (O(log F) FOR DENSE CBCT/IOS MESHES) ---
+            const _BVH_LEAF_SIZE = 12;
+            const _bvhStack = new Int32Array(64);
+            function invalidateMeshBVH(geom) {
+                if (geom && geom.userData) {
+                    geom.userData._bvh = null;
+                }
+            }
+            function buildMeshBVH(geom) {
+                if (!geom || !geom.attributes || !geom.attributes.position) return null;
+                if (geom.userData && geom.userData._bvh && geom.userData._bvh.ready) return geom.userData._bvh;
+                const pos = geom.attributes.position;
+                const idx = geom.index;
+                const triCount = Math.floor(idx ? (idx.count / 3) : (pos.count / 3));
+                if (triCount < 400) return null;
+
+                const posArr = pos.array;
+                const triIndices = new Int32Array(triCount);
+                const triBounds = new Float32Array(triCount * 6);
+                const triCentroids = new Float32Array(triCount * 3);
+                for (let t = 0; t < triCount; t++) {
+                    triIndices[t] = t;
+                    const iA = idx ? idx.getX(t * 3) : (t * 3);
+                    const iB = idx ? idx.getX(t * 3 + 1) : (t * 3 + 1);
+                    const iC = idx ? idx.getX(t * 3 + 2) : (t * 3 + 2);
+                    const ax = posArr[iA * 3], ay = posArr[iA * 3 + 1], az = posArr[iA * 3 + 2];
+                    const bx = posArr[iB * 3], by = posArr[iB * 3 + 1], bz = posArr[iB * 3 + 2];
+                    const cx = posArr[iC * 3], cy = posArr[iC * 3 + 1], cz = posArr[iC * 3 + 2];
+                    const bo = t * 6;
+                    triBounds[bo]     = ax < bx ? (ax < cx ? ax : cx) : (bx < cx ? bx : cx);
+                    triBounds[bo + 1] = ay < by ? (ay < cy ? ay : cy) : (by < cy ? by : cy);
+                    triBounds[bo + 2] = az < bz ? (az < cz ? az : cz) : (bz < cz ? bz : cz);
+                    triBounds[bo + 3] = ax > bx ? (ax > cx ? ax : cx) : (bx > cx ? bx : cx);
+                    triBounds[bo + 4] = ay > by ? (ay > cy ? ay : cy) : (by > cy ? by : cy);
+                    triBounds[bo + 5] = az > bz ? (az > cz ? az : cz) : (bz > cz ? bz : cz);
+                    const co = t * 3;
+                    triCentroids[co]     = (ax + bx + cx) / 3.0;
+                    triCentroids[co + 1] = (ay + by + cy) / 3.0;
+                    triCentroids[co + 2] = (az + bz + cz) / 3.0;
+                }
+
+                const maxNodes = Math.max(16, triCount * 2 + 1);
+                const nodeBounds = new Float32Array(maxNodes * 6);
+                const nodeLeft = new Int32Array(maxNodes);
+                const nodeRight = new Int32Array(maxNodes);
+                const nodeStart = new Int32Array(maxNodes);
+                const nodeCount = new Int32Array(maxNodes);
+                let nodeCursor = 0;
+
+                function makeNode(start, count, depth) {
+                    const nIdx = nodeCursor++;
+                    let minX = Infinity, minY = Infinity, minZ = Infinity;
+                    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+                    let cMinX = Infinity, cMinY = Infinity, cMinZ = Infinity;
+                    let cMaxX = -Infinity, cMaxY = -Infinity, cMaxZ = -Infinity;
+                    const end = start + count;
+                    for (let i = start; i < end; i++) {
+                        const t = triIndices[i];
+                        const bo = t * 6;
+                        if (triBounds[bo] < minX) minX = triBounds[bo];
+                        if (triBounds[bo + 1] < minY) minY = triBounds[bo + 1];
+                        if (triBounds[bo + 2] < minZ) minZ = triBounds[bo + 2];
+                        if (triBounds[bo + 3] > maxX) maxX = triBounds[bo + 3];
+                        if (triBounds[bo + 4] > maxY) maxY = triBounds[bo + 4];
+                        if (triBounds[bo + 5] > maxZ) maxZ = triBounds[bo + 5];
+                        const co = t * 3;
+                        const mx = triCentroids[co], my = triCentroids[co + 1], mz = triCentroids[co + 2];
+                        if (mx < cMinX) cMinX = mx; if (mx > cMaxX) cMaxX = mx;
+                        if (my < cMinY) cMinY = my; if (my > cMaxY) cMaxY = my;
+                        if (mz < cMinZ) cMinZ = mz; if (mz > cMaxZ) cMaxZ = mz;
+                    }
+                    const nb = nIdx * 6;
+                    nodeBounds[nb] = minX; nodeBounds[nb + 1] = minY; nodeBounds[nb + 2] = minZ;
+                    nodeBounds[nb + 3] = maxX; nodeBounds[nb + 4] = maxY; nodeBounds[nb + 5] = maxZ;
+
+                    if (count <= _BVH_LEAF_SIZE || depth >= 28 || nodeCursor + 2 >= maxNodes) {
+                        nodeLeft[nIdx] = -1;
+                        nodeRight[nIdx] = -1;
+                        nodeStart[nIdx] = start;
+                        nodeCount[nIdx] = count;
+                        return nIdx;
+                    }
+                    const sx = cMaxX - cMinX, sy = cMaxY - cMinY, sz = cMaxZ - cMinZ;
+                    const axis = (sx >= sy && sx >= sz) ? 0 : (sy >= sz ? 1 : 2);
+                    const splitVal = axis === 0 ? 0.5 * (cMinX + cMaxX) : (axis === 1 ? 0.5 * (cMinY + cMaxY) : 0.5 * (cMinZ + cMaxZ));
+                    if ((axis === 0 ? sx : (axis === 1 ? sy : sz)) < 1e-6) {
+                        nodeLeft[nIdx] = -1;
+                        nodeRight[nIdx] = -1;
+                        nodeStart[nIdx] = start;
+                        nodeCount[nIdx] = count;
+                        return nIdx;
+                    }
+
+                    let lo = start, hi = end - 1;
+                    while (lo <= hi) {
+                        const cVal = triCentroids[triIndices[lo] * 3 + axis];
+                        if (cVal < splitVal) {
+                            lo++;
+                        } else {
+                            const tmp = triIndices[lo];
+                            triIndices[lo] = triIndices[hi];
+                            triIndices[hi] = tmp;
+                            hi--;
+                        }
+                    }
+                    let leftCount = lo - start;
+                    if (leftCount === 0 || leftCount === count) {
+                        leftCount = count >> 1;
+                    }
+                    nodeStart[nIdx] = -1;
+                    nodeCount[nIdx] = 0;
+                    nodeLeft[nIdx] = makeNode(start, leftCount, depth + 1);
+                    nodeRight[nIdx] = makeNode(start + leftCount, count - leftCount, depth + 1);
+                    return nIdx;
+                }
+
+                makeNode(0, triCount, 0);
+                const bvh = {
+                    ready: true,
+                    nodeBounds: nodeBounds.subarray(0, nodeCursor * 6),
+                    nodeLeft: nodeLeft.subarray(0, nodeCursor),
+                    nodeRight: nodeRight.subarray(0, nodeCursor),
+                    nodeStart: nodeStart.subarray(0, nodeCursor),
+                    nodeCount: nodeCount.subarray(0, nodeCursor),
+                    triIndices: triIndices
+                };
+                if (!geom.userData) geom.userData = {};
+                geom.userData._bvh = bvh;
+                return bvh;
+            }
+            function rayBoxHit(ox, oy, oz, dx, dy, dz, b, off, maxT) {
+                let tmin = 0.0, tmax = maxT;
+                const bminX = b[off], bmaxX = b[off + 3];
+                if (dx === 0.0) {
+                    if (ox < bminX || ox > bmaxX) return false;
+                } else {
+                    const inv = 1.0 / dx;
+                    let t1 = (bminX - ox) * inv, t2 = (bmaxX - ox) * inv;
+                    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+                    if (t1 > tmin) tmin = t1;
+                    if (t2 < tmax) tmax = t2;
+                    if (tmin > tmax) return false;
+                }
+                const bminY = b[off + 1], bmaxY = b[off + 4];
+                if (dy === 0.0) {
+                    if (oy < bminY || oy > bmaxY) return false;
+                } else {
+                    const inv = 1.0 / dy;
+                    let t1 = (bminY - oy) * inv, t2 = (bmaxY - oy) * inv;
+                    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+                    if (t1 > tmin) tmin = t1;
+                    if (t2 < tmax) tmax = t2;
+                    if (tmin > tmax) return false;
+                }
+                const bminZ = b[off + 2], bmaxZ = b[off + 5];
+                if (dz === 0.0) {
+                    if (oz < bminZ || oz > bmaxZ) return false;
+                } else {
+                    const inv = 1.0 / dz;
+                    let t1 = (bminZ - oz) * inv, t2 = (bmaxZ - oz) * inv;
+                    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+                    if (t1 > tmin) tmin = t1;
+                    if (t2 < tmax) tmax = t2;
+                    if (tmin > tmax) return false;
+                }
+                return true;
+            }
+            function raycastMeshFast(rc, mesh) {
+                if (!mesh || !mesh.geometry) return [];
+                const geom = mesh.geometry;
+                const bvh = buildMeshBVH(geom);
+                if (!bvh) {
+                    return rc.intersectObject(mesh, false);
+                }
+                if (mesh.matrixWorldNeedsUpdate && typeof mesh.updateMatrixWorld === 'function') {
+                    mesh.updateMatrixWorld(true);
+                }
+                const mw = mesh.matrixWorld;
+                const invMw = mw.clone().invert();
+                const localRay = rc.ray.clone().applyMatrix4(invMw);
+                const ox = localRay.origin.x, oy = localRay.origin.y, oz = localRay.origin.z;
+                const dx = localRay.direction.x, dy = localRay.direction.y, dz = localRay.direction.z;
+                const nearLimit = (typeof rc.near === 'number') ? rc.near : 0;
+                const farLimit = (typeof rc.far === 'number' && isFinite(rc.far)) ? rc.far : Infinity;
+                const maxLocalT = 1e12;
+
+                const nb = bvh.nodeBounds, nl = bvh.nodeLeft, nr = bvh.nodeRight;
+                const ns = bvh.nodeStart, nc = bvh.nodeCount, ti = bvh.triIndices;
+                const posArr = geom.attributes.position.array;
+                const idx = geom.index;
+
+                const hits = [];
+                const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+                const e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+                const hitLocal = new THREE.Vector3();
+                let sp = 0;
+                _bvhStack[sp++] = 0;
+
+                while (sp > 0) {
+                    const nIdx = _bvhStack[--sp];
+                    if (!rayBoxHit(ox, oy, oz, dx, dy, dz, nb, nIdx * 6, maxLocalT)) continue;
+                    const left = nl[nIdx];
+                    if (left !== -1) {
+                        if (sp + 2 <= _bvhStack.length) {
+                            _bvhStack[sp++] = left;
+                            _bvhStack[sp++] = nr[nIdx];
+                        }
+                    } else {
+                        const start = ns[nIdx];
+                        const end = start + nc[nIdx];
+                        for (let i = start; i < end; i++) {
+                            const t = ti[i];
+                            const iA = idx ? idx.getX(t * 3) : (t * 3);
+                            const iB = idx ? idx.getX(t * 3 + 1) : (t * 3 + 1);
+                            const iC = idx ? idx.getX(t * 3 + 2) : (t * 3 + 2);
+                            vA.set(posArr[iA * 3], posArr[iA * 3 + 1], posArr[iA * 3 + 2]);
+                            vB.set(posArr[iB * 3], posArr[iB * 3 + 1], posArr[iB * 3 + 2]);
+                            vC.set(posArr[iC * 3], posArr[iC * 3 + 1], posArr[iC * 3 + 2]);
+                            const res = localRay.intersectTriangle(vA, vB, vC, false, hitLocal);
+                            if (res) {
+                                const hitWorld = hitLocal.clone().applyMatrix4(mw);
+                                const dist = rc.ray.origin.distanceTo(hitWorld);
+                                if (dist >= nearLimit && dist <= farLimit) {
+                                    e1.subVectors(vB, vA);
+                                    e2.subVectors(vC, vA);
+                                    const normal = new THREE.Vector3().crossVectors(e1, e2);
+                                    if (normal.lengthSq() > 1e-12) normal.normalize();
+                                    else normal.set(0, 0, 1);
+                                    hits.push({
+                                        distance: dist,
+                                        point: hitWorld,
+                                        face: { a: iA, b: iB, c: iC, normal: normal, materialIndex: 0 },
+                                        faceIndex: t,
+                                        object: mesh
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+                if (hits.length > 1) hits.sort((a, b) => a.distance - b.distance);
+                return hits;
+            }
+            function simplifyStrokePoints(pts, tol) {
+                if (!pts || pts.length <= 3) return pts ? pts.slice() : [];
+                const tolSq = tol * tol;
+                const kept = [pts[0]];
+                let prev = pts[0];
+                const ab = new THREE.Vector3();
+                const ap = new THREE.Vector3();
+                for (let i = 1; i < pts.length - 1; i++) {
+                    const curr = pts[i];
+                    const next = pts[i + 1];
+                    ab.subVectors(next, prev);
+                    const abLenSq = ab.lengthSq();
+                    let distSq;
+                    if (abLenSq < 1e-10) {
+                        distSq = curr.distanceToSquared(prev);
+                    } else {
+                        ap.subVectors(curr, prev);
+                        const proj = Math.min(1.0, Math.max(0.0, ap.dot(ab) / abLenSq));
+                        ap.addScaledVector(ab, -proj);
+                        distSq = ap.lengthSq();
+                    }
+                    if (distSq >= tolSq || curr.distanceToSquared(prev) > tolSq * 16.0) {
+                        kept.push(curr);
+                        prev = curr;
+                    }
+                }
+                kept.push(pts[pts.length - 1]);
+                return kept;
+            }
             // --- RAYCASTING COLLISION ACCELERATION PROXY (LOCKED 60 FPS) ---
             function getRaycastMesh() {
                 const tm = getTargetMesh();
@@ -5968,7 +6251,7 @@
                 mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
                 mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
                 raycaster.setFromCamera(mouse, camera);
-                return raycaster.intersectObject(tm, false);
+                return raycastMeshFast(raycaster, tm);
             }
             function getOffsetPoint(hit, towardDir) {
                 const worldNormal = getHitSurfaceNormal(hit, towardDir);
@@ -6003,7 +6286,7 @@
                     origin.copy(pt).addScaledVector(axis, probeDist);
                     dir.copy(axis).negate();
                     raycaster.set(origin, dir);
-                    const hits = raycaster.intersectObject(tm, false);
+                    const hits = raycastMeshFast(raycaster, tm);
                     for (let h = 0; h < hits.length; h++) {
                         const d = hits[h].point.distanceTo(pt);
                         if (d <= probeDist * 1.5 && d < bestDist) {
@@ -6066,7 +6349,7 @@
 
                     const rayOrigin = chordPt.clone().addScaledVector(guideNorm, searchSpan);
                     raycaster.set(rayOrigin, guideNorm.clone().negate());
-                    let hits = raycaster.intersectObject(tm, false);
+                    let hits = raycastMeshFast(raycaster, tm);
 
                     const hasNearHit = hits.some(h => h.distance <= searchSpan * 1.9);
                     if (!hasNearHit && typeof camera !== 'undefined' && camera && camera.position) {
@@ -6074,7 +6357,7 @@
                         if (toCam.lengthSq() > 1e-8 && toCam.dot(guideNorm) > 0) {
                             const camRayDir = chordPt.clone().sub(camera.position).normalize();
                             raycaster.set(camera.position, camRayDir);
-                            const camHits = raycaster.intersectObject(tm, false);
+                            const camHits = raycastMeshFast(raycaster, tm);
                             if (camHits.length > 0) hits = hits.concat(camHits);
                         }
                     }
@@ -6363,19 +6646,43 @@
                         const point = getOffsetPoint(curHit);
                         const lastPoint = drawPoints[drawPoints.length - 1];
                         const dist = point.distanceTo(lastPoint);
-                        const minStep = Math.max(0.10, effZoom * 0.0010);
+                        const minStep = Math.max(0.22, effZoom * 0.0020);
 
                         if (dist >= minStep) {
-                            if (dist > minStep * 2.2) {
-                                const subSteps = Math.min(Math.ceil(dist / minStep), 24);
-                                const segPts = traceSurfacePath(lastPoint, point, subSteps).renderPoints;
-                                for (let s = 1; s < segPts.length - 1; s++) {
-                                    drawPoints.push(segPts[s]);
+                            if (dist > minStep * 2.5) {
+                                const tm = getRaycastMesh();
+                                const subSteps = Math.min(Math.ceil(dist / minStep), 8);
+                                const prevNorm = (lastPoint && lastPoint._surfaceNormal) ? lastPoint._surfaceNormal : null;
+                                const curNorm = curHit && curHit.face ? getHitSurfaceNormal(curHit) : null;
+                                const searchSpan = Math.max(2.0, Math.min(dist * 0.75, 24.0));
+                                for (let s = 1; s < subSteps; s++) {
+                                    const t = s / subSteps;
+                                    const interp = new THREE.Vector3().lerpVectors(lastPoint, point, t);
+                                    let subHit = null;
+                                    if (tm && prevNorm && curNorm) {
+                                        const gn = prevNorm.clone().lerp(curNorm, t);
+                                        if (gn.lengthSq() > 1e-8) {
+                                            gn.normalize();
+                                            raycaster.set(interp.clone().addScaledVector(gn, searchSpan), gn.clone().negate());
+                                            const subHits = raycastMeshFast(raycaster, tm);
+                                            subHit = pickContinuousHit(subHits, { point: interp });
+                                        }
+                                    } else if (tm && typeof camera !== 'undefined' && camera && camera.position) {
+                                        const dir = interp.clone().sub(camera.position).normalize();
+                                        raycaster.set(camera.position, dir);
+                                        const subHits = raycastMeshFast(raycaster, tm);
+                                        subHit = pickContinuousHit(subHits, { point: interp });
+                                    }
+                                    if (subHit && subHit.point.distanceTo(interp) <= Math.max(6.0, dist * 0.8)) {
+                                        drawPoints.push(getOffsetPoint(subHit));
+                                    } else {
+                                        drawPoints.push(interp);
+                                    }
                                 }
                             }
                             lastBrushHit = curHit;
                             drawPoints.push(point);
-                            updateBrushStroke();
+                            updateBrushStroke(true);
                         }
                     }
                     else if (currentTool === 'eraser' && isErasing) {
@@ -6442,6 +6749,11 @@
                         }
                     }
                     if (tempMeshes.length > 0) {
+                        if (drawPoints.length > 3) {
+                            const tol = Math.max(0.06, getEffectiveZoom() * 0.0005);
+                            drawPoints = simplifyStrokePoints(drawPoints, tol);
+                        }
+                        updateBrushStroke(false);
                         const arucoStrokeRecord = { points: drawPoints.map(p => p.clone()), style: arucoStyle(), arucoId: arucoUuid() };
                         tempMeshes.forEach(m => { m.userData.arucoStroke = arucoStrokeRecord; });
                         tempMeshes.forEach(m => drawnObjects.push(m));
@@ -6455,15 +6767,23 @@
                 }
             }
             // --- DRAWING TOOLS ---
-            function updateBrushStroke() {
-                tempMeshes.forEach(m => scene.remove(m));
+            function updateBrushStroke(isPreview = false) {
+                tempMeshes.forEach(m => {
+                    scene.remove(m);
+                    if (m.geometry && typeof m.geometry.dispose === 'function') m.geometry.dispose();
+                    if (m.material && typeof m.material.dispose === 'function') m.material.dispose();
+                });
                 tempMeshes = [];
                 
                 if(drawPoints.length < 2) return;
                 
                 const path = new THREE.CatmullRomCurve3(drawPoints);
                 const tubeRadius = Math.max(settings.lineWidth * getEffectiveZoom(), 0.06);
-                const tubeGeo = new THREE.TubeGeometry(path, Math.max(drawPoints.length * 2, 20), tubeRadius, 10, false);
+                const radialSegs = isPreview ? 6 : 10;
+                const tubularSegs = isPreview
+                    ? Math.min(Math.max(drawPoints.length, 12), 180)
+                    : Math.min(Math.max(drawPoints.length * 2, 20), 320);
+                const tubeGeo = new THREE.TubeGeometry(path, tubularSegs, tubeRadius, radialSegs, false);
                 const tubeMat = new THREE.MeshBasicMaterial({
                     color: settings.color,
                     transparent: true,
@@ -8235,6 +8555,7 @@
                 targetObject.updateWorldMatrix(true, true);
 
                 window.preRefineGeometry = geom.clone();
+                if (typeof invalidateMeshBVH === 'function') invalidateMeshBVH(geom);
                 if (window.raycastCollisionMesh) {
                     window.raycastCollisionMesh.geometry = window.preRefineGeometry;
                 }
