@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import json
 import math
 import re
+import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -48,7 +50,13 @@ _MAX_NOTE_CHARS = 2000
 _MAX_COORD = 1e6
 _MEASURE_POINTS = {"distance": 2, "direct-distance": 2, "angle": 3}
 _LIGHT_PRESETS = {"daylight", "warm", "cool", "surgical"}
-_RENDER_MODES = {"texture", "vertexColor", "skin", "clay", "wireframe"}
+_RENDER_MODES = {
+    "texture", "vertexColor", "skin", "clay", "wireframe",
+    "boneIvory", "boneCortical", "boneRadiology", "boneSurgical",
+    "toothA2", "toothA1", "toothStone", "toothIvoryMatte",
+}
+_VIEWER_DECIMATE_BYTES = 8_000_000
+_VIEWER_TARGET_FACES = 65_000
 _ICON_CSS = (
     "@font-face{font-family:'Material Icons';font-style:normal;font-weight:400;"
     "src:url(data:font/woff2;base64,%s) format('woff2');}"
@@ -79,6 +87,75 @@ def _vendor_block(name: str) -> str:
 
 
 GUEST_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:"
+GUEST_STATIC_CSS = (
+    "<style id=\"aruco-guest-static\">"
+    "body[data-guest-view] :is(.tool-btn:not(#t-view):not(#t-lighting):not(#t-fullscreen), "
+    ".heal-panel, .refine-panel, .crop-panel, .export-panel, #t-fullscreen, .divider, .model-align-btn) "
+    "{ display:none !important; }"
+    "@media (min-width: 561px) and (min-height: 501px) {"
+    "body[data-guest-view] .toolbar { top: 68px; max-height: calc(100vh - 156px); }"
+    "body[data-guest-view] .nav-panel { top: 68px; }"
+    "body[data-guest-view] .info-hud { bottom: 76px; }"
+    "}"
+    "@media (max-width: 560px), (max-height: 500px) {"
+    "body[data-guest-view] .toolbar { top: auto; bottom: 76px; left: 10px; right: auto; width: auto; max-height: none; flex-direction: row; gap: 2px; }"
+    "body[data-guest-view] .toolbar .tool-btn { flex: 0 0 auto; min-width: 56px; max-width: 72px; }"
+    "body[data-guest-view] .nav-panel { top: 60px; right: 10px; }"
+    "body[data-guest-view] .info-hud, body[data-guest-view] :is(.lighting-panel, .settings-panel) { bottom: 142px; }"
+    "}"
+    "</style>"
+)
+
+
+def _viewer_cache_dir() -> Path:
+    d = Path(tempfile.gettempdir()) / "reface_studio_viewer_cache"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def optimize_obj_for_viewer(obj_text: str, *, max_bytes: int = _VIEWER_DECIMATE_BYTES,
+                            target_faces: int = _VIEWER_TARGET_FACES) -> str:
+    """Keep oversized legacy untextured meshes (~50MB / 600k+ faces) smooth in Firefox/Safari.
+
+    Embedded inline Base64 >10MB stalls or OOMs sandboxed srcdoc iframes. For dense
+    untextured CBCT/IOS meshes, QEM-decimate once via Open3D and cache by SHA-256
+    without modifying the original stored file.
+    """
+    raw = obj_text.encode("utf-8")
+    if len(raw) <= max_bytes:
+        return obj_text
+    digest = hashlib.sha256(raw).hexdigest()[:24]
+    cache_path = _viewer_cache_dir() / f"{digest}_{target_faces}.obj"
+    if cache_path.is_file() and cache_path.stat().st_size > 100:
+        return cache_path.read_text(encoding="utf-8", errors="ignore")
+    try:
+        import open3d as o3d
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "in.obj"
+            dst = Path(tmp) / "out.obj"
+            src.write_bytes(raw)
+            mesh = o3d.io.read_triangle_mesh(str(src))
+            if len(mesh.triangles) <= target_faces or mesh.has_triangle_uvs():
+                return obj_text
+            simp = mesh.simplify_quadric_decimation(target_number_of_triangles=int(target_faces))
+            if len(simp.triangles) < 100:
+                return obj_text
+            simp.compute_vertex_normals()
+            o3d.io.write_triangle_mesh(
+                str(dst), simp,
+                write_vertex_normals=True,
+                write_vertex_colors=mesh.has_vertex_colors(),
+            )
+            optimized = dst.read_text(encoding="utf-8", errors="ignore")
+            if len(optimized) < len(obj_text):
+                tmp_cache = cache_path.with_suffix(".tmp")
+                tmp_cache.write_text(optimized, encoding="utf-8")
+                tmp_cache.replace(cache_path)
+                return optimized
+    except Exception:
+        return obj_text
+    return obj_text
 
 
 @lru_cache(maxsize=2)
@@ -86,7 +163,9 @@ def page_template(guest: bool = False) -> str:
     """Studio HTML with vendored libraries inlined; data placeholders remain."""
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
     if guest:
-        template = template.replace(FONT_LINKS, "").replace("<body>", "<body data-guest-view>", 1).replace(
+        template = template.replace(FONT_LINKS, "").replace("</head>", f"{GUEST_STATIC_CSS}</head>", 1).replace(
+            "<body>", "<body data-guest-view>", 1,
+        ).replace(
             "<head>", f'<head><meta http-equiv="Content-Security-Policy" content="{GUEST_CSP}">', 1,
         )
     return re.sub(r"<!--aruco-vendor:([A-Za-z0-9_.-]+)-->", lambda m: _vendor_block(m.group(1)), template)
@@ -138,6 +217,7 @@ def render_studio_html(obj_text: str, mtl_text: str = "", texture: bytes | None 
                        height: int = DEFAULT_HEIGHT, scale_factor: float = 1.0,
                        state: dict | None = None, guest: bool = False) -> str:
     """The Studio page for one mesh; ``state`` (from :func:`studio_state`) is replayed on load."""
+    viewer_obj = optimize_obj_for_viewer(obj_text)
     state_json = json.dumps(state, ensure_ascii=True, separators=(",", ":")) if state else ""
     values = {
         "__ARUCO_STATE_B64__": base64.b64encode(state_json.encode("ascii")).decode("ascii"),
@@ -146,7 +226,7 @@ def render_studio_html(obj_text: str, mtl_text: str = "", texture: bytes | None 
         "__ARUCO_HEIGHT__": str(int(height)),
         "__ARUCO_TEXTURE_B64__": web_safe_texture_b64(texture) if texture else "",
         "__ARUCO_MTL_B64__": base64.b64encode(strip_texture_maps(mtl_text).encode("utf-8")).decode("ascii"),
-        "__ARUCO_OBJ_B64__": base64.b64encode(obj_text.encode("utf-8")).decode("ascii"),
+        "__ARUCO_OBJ_B64__": base64.b64encode(viewer_obj.encode("utf-8")).decode("ascii"),
     }
     pattern = re.compile("|".join(re.escape(key) for key in sorted(values, key=len, reverse=True)))
     # One pass: inserted base64 is never rescanned for placeholders.
