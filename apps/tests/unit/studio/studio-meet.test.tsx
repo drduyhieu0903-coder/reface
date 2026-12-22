@@ -119,9 +119,79 @@ describe("StudioMeet viewer & calling optimizations", () => {
     );
     const swapBtn = screen.getByRole("button", { name: "Đổi vị trí khung video" });
     const strip = swapBtn.closest(".fixed");
-    expect(strip?.className).toContain("left-16");
+    expect(strip?.className).toContain("sm:left-20");
     await userEvent.click(swapBtn);
-    expect(strip?.className).toContain("right-3");
+    expect(strip?.className).toContain("sm:right-48");
+  });
+
+  it("switches between floating video strip and expanded Google Meet/Zalo grid", async () => {
+    render(
+      <StudioMeet
+        jobId="job-123"
+        live
+        you="c1"
+        peers={peers}
+        messages={[]}
+        rtcPeers={{ c2: { audio: true, video: true } }}
+        incomingSignal={null}
+        onSendChat={vi.fn()}
+        onRtcState={vi.fn()}
+        onRtcSignal={vi.fn()}
+        overlayMode="stage"
+      />,
+    );
+
+    const expandBtn = screen.getByRole("button", { name: "Phóng to lưới video" });
+    expect(expandBtn.closest(".absolute")).not.toBeNull();
+    await userEvent.click(expandBtn);
+    expect(screen.getByText(/Hội chẩn video trực tiếp/i)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Quay lại 3D" }));
+    expect(screen.queryByText(/Hội chẩn video trực tiếp/i)).toBeNull();
+  });
+
+  it("binds a fresh MediaStream when enabling camera after joining mic-only", async () => {
+    const audioTrack = { id: "a1", kind: "audio", readyState: "live", enabled: true, stop: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    const videoTrack = { id: "v1", kind: "video", readyState: "live", enabled: true, stop: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    class FakeMediaStream {
+      tracks: typeof audioTrack[];
+      constructor(tracks: typeof audioTrack[] = []) { this.tracks = [...tracks]; }
+      getTracks() { return this.tracks; }
+      getAudioTracks() { return this.tracks.filter((t) => t.kind === "audio"); }
+      getVideoTracks() { return this.tracks.filter((t) => t.kind === "video"); }
+    }
+    vi.stubGlobal("MediaStream", FakeMediaStream);
+    const getUserMedia = vi.fn()
+      .mockResolvedValueOnce(new FakeMediaStream([audioTrack]))
+      .mockResolvedValueOnce(new FakeMediaStream([videoTrack]));
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
+    const onRtcState = vi.fn();
+
+    render(
+      <StudioMeet
+        jobId="job-123"
+        live
+        you="c1"
+        peers={peers}
+        messages={[]}
+        rtcPeers={{}}
+        incomingSignal={null}
+        onSendChat={vi.fn()}
+        onRtcState={onRtcState}
+        onRtcSignal={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(screen.getByTitle("Voice (Micro)"));
+    expect(onRtcState).toHaveBeenLastCalledWith(true, true, false);
+    const videoEl = document.querySelector("video") as HTMLVideoElement & { srcObject: FakeMediaStream | null };
+    const firstStream = videoEl.srcObject;
+    expect(firstStream?.getVideoTracks()).toHaveLength(0);
+
+    await userEvent.click(screen.getByTitle("Webcam"));
+    expect(onRtcState).toHaveBeenLastCalledWith(true, true, true);
+    expect(videoEl.srcObject).not.toBe(firstStream);
+    expect(videoEl.srcObject?.getVideoTracks()).toHaveLength(1);
+    expect(videoEl.className).toContain("opacity-100");
   });
 
   it("centers the bottom dock with inset-x-0 flex wrapper instead of transform translate", () => {

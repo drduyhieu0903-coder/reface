@@ -365,6 +365,7 @@ function PublicCanvas({ token }: { token: string }) {
             return next;
           });
         }}
+        overlayMode="stage"
       />
     </main>
   );

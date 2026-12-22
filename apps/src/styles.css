@@ -2476,13 +2476,22 @@ main > * {
 /* The frame must stay same-origin (sandbox allow-same-origin): an out-of-process
    frame under a rounded clip gets no pointer input in Chromium, so every Studio
    tool would look dead. */
+:where([data-ui]) .studio-stage {
+  position: relative;
+  width: 100%;
+  height: var(--studio-height, 780px);
+  min-width: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: hsl(var(--viewport));
+}
 :where([data-ui]) .studio-frame,
 :where([data-ui]) .studio-placeholder {
   display: block;
   width: 100%;
-  height: var(--studio-height, 780px);
+  height: 100%;
   border: 0;
-  border-radius: 12px;
+  border-radius: 0;
   background: hsl(var(--viewport)); /* Studio scene background, ink-950 */
 }
 :where([data-ui]) .studio-placeholder {
@@ -2527,8 +2536,7 @@ main > * {
   }
   /* About one screen tall, leaving the sidebar button's row above it so the
      Studio's own controls are never under it. */
-  :where([data-ui]) .studio-project .studio-frame,
-  :where([data-ui]) .studio-project .studio-placeholder {
+  :where([data-ui]) .studio-project .studio-stage {
     height: clamp(440px, calc(100svh - 72px), var(--studio-height, 780px));
   }
 }
@@ -2564,8 +2572,7 @@ main > * {
     height: 40px;
   }
   /* Edge to edge: the main padding is 16px here. */
-  :where([data-ui]) .studio-project .studio-frame,
-  :where([data-ui]) .studio-project .studio-placeholder {
+  :where([data-ui]) .studio-project .studio-stage {
     width: calc(100% + 32px);
     margin-inline: -16px;
     border-radius: 0;
@@ -2701,6 +2708,15 @@ main > .studio-project:has(.studio-shell.is-focused) {
 :where([data-ui]) .studio-project .studio-shell:fullscreen .studio-bar {
   display: none;
 }
+:where([data-ui]) .studio-project .studio-shell.is-focused .studio-stage,
+:where([data-ui]) .studio-project .studio-shell:fullscreen .studio-stage {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 0;
+}
 :where([data-ui]) .studio-project .studio-shell.is-focused .studio-frame,
 :where([data-ui]) .studio-project .studio-shell:fullscreen .studio-frame {
   position: relative;
@@ -2714,8 +2730,7 @@ main > .studio-project:has(.studio-shell.is-focused) {
 /* Phones in landscape: the frame is about one screen tall, below the sidebar
    button's row so that button never sits on the Studio's tool dock. */
 @media (max-height: 500px) and (orientation: landscape) {
-  :where([data-ui]) .studio-project .studio-frame,
-  :where([data-ui]) .studio-project .studio-placeholder {
+  :where([data-ui]) .studio-project .studio-stage {
     height: max(280px, calc(100svh - 64px));
   }
 }

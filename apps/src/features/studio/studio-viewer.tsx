@@ -528,48 +528,51 @@ export function StudioViewer({ jobId, role, onClosed }: {
           </DialogContent>
         </Dialog>
       </div>
-      {page.isPending ? (
-        <div className="studio-placeholder scan-sweep" style={frameHeight}>
-          <Loading text={frameLoad ? "Đang tải phiên bản mới…" : "Đang tải Studio 3D…"} />
-        </div>
-      ) : page.isError ? <ErrorMessage error={page.error} retry={() => page.refetch()} /> : (
-        <iframe
-          ref={frame}
-          onLoad={frameLoaded}
-          key={`${jobId}-${frameLoad}`}
-          title="Studio 3D"
-          className="studio-frame"
-          srcDoc={page.data.html}
-          sandbox={SANDBOX}
-          allow="fullscreen; clipboard-write"
-          style={frameHeight}
+      <div className="studio-stage" style={frameHeight}>
+        {page.isPending ? (
+          <div className="studio-placeholder scan-sweep">
+            <Loading text={frameLoad ? "Đang tải phiên bản mới…" : "Đang tải Studio 3D…"} />
+          </div>
+        ) : page.isError ? <ErrorMessage error={page.error} retry={() => page.refetch()} /> : (
+          <iframe
+            ref={frame}
+            onLoad={frameLoaded}
+            key={`${jobId}-${frameLoad}`}
+            title="Studio 3D"
+            className="studio-frame"
+            srcDoc={page.data.html}
+            sandbox={SANDBOX}
+            allow="fullscreen; clipboard-write"
+            style={frameHeight}
+          />
+        )}
+        <StudioMeet
+          jobId={jobId}
+          live={status === "live"}
+          you={you}
+          peers={peers}
+          messages={chatMessages}
+          rtcPeers={rtcPeers}
+          incomingSignal={rtcSignal}
+          onSendChat={(text) => room.current.connection?.sendChat?.(text)}
+          onRtcState={(active, audio, video) => room.current.connection?.sendRtcState?.(active, audio, video)}
+          onRtcSignal={(to, kind, payload) => room.current.connection?.sendRtcSignal?.(to, kind, payload)}
+          canLivestream={effectiveRole === "owner"}
+          canModerate={effectiveRole === "owner" || effectiveRole === "editor"}
+          raisedHands={raisedHands}
+          onToggleHand={(raised) => room.current.connection?.sendRtcHand?.(raised)}
+          onMuteAll={() => room.current.connection?.sendMuteAll?.()}
+          muteAllEvent={muteAllEvent}
+          onSyncCamera={() => {
+            if (!frameState.current.ready || !frame.current?.contentWindow) return;
+            syncingCameraRef.current = true;
+            post(STUDIO_MESSAGES.CAMERA_GET);
+          }}
+          followCamera={followCamera}
+          onToggleFollowCamera={() => setFollowCamera((v) => !v)}
+          overlayMode="stage"
         />
-      )}
-      <StudioMeet
-        jobId={jobId}
-        live={status === "live"}
-        you={you}
-        peers={peers}
-        messages={chatMessages}
-        rtcPeers={rtcPeers}
-        incomingSignal={rtcSignal}
-        onSendChat={(text) => room.current.connection?.sendChat?.(text)}
-        onRtcState={(active, audio, video) => room.current.connection?.sendRtcState?.(active, audio, video)}
-        onRtcSignal={(to, kind, payload) => room.current.connection?.sendRtcSignal?.(to, kind, payload)}
-        canLivestream={effectiveRole === "owner"}
-        canModerate={effectiveRole === "owner" || effectiveRole === "editor"}
-        raisedHands={raisedHands}
-        onToggleHand={(raised) => room.current.connection?.sendRtcHand?.(raised)}
-        onMuteAll={() => room.current.connection?.sendMuteAll?.()}
-        muteAllEvent={muteAllEvent}
-        onSyncCamera={() => {
-          if (!frameState.current.ready || !frame.current?.contentWindow) return;
-          syncingCameraRef.current = true;
-          post(STUDIO_MESSAGES.CAMERA_GET);
-        }}
-        followCamera={followCamera}
-        onToggleFollowCamera={() => setFollowCamera((v) => !v)}
-      />
+      </div>
     </div>
   );
 }

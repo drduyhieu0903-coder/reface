@@ -7,7 +7,9 @@ import {
   Copy,
   ExternalLink,
   Eye,
+  GripHorizontal,
   Hand,
+  LayoutGrid,
   Maximize2,
   MessageSquare,
   Mic,
@@ -15,7 +17,9 @@ import {
   Minimize2,
   PhoneOff,
   Radio,
+  RefreshCw,
   Send,
+  SwitchCamera,
   Users,
   Video,
   VideoOff,
@@ -30,14 +34,33 @@ import { canvasesPath } from "@/features/studio/api";
 import { json } from "@/shared/api/client";
 import { roleText } from "@/shared/i18n/vi";
 
-const RTC_CONFIG: RTCConfiguration = {
-  iceServers: [
+function buildRtcConfig(): RTCConfiguration {
+  const servers: RTCIceServer[] = [
     { urls: "stun:stun.l.google.com:19302" },
     { urls: "stun:stun1.l.google.com:19302" },
     { urls: "stun:stun2.l.google.com:19302" },
-  ],
-  iceCandidatePoolSize: 4,
-};
+  ];
+  const rawJson = import.meta.env.VITE_ICE_SERVERS_JSON as string | undefined;
+  if (rawJson) {
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (Array.isArray(parsed)) servers.push(...(parsed as RTCIceServer[]));
+    } catch { /* ignore invalid optional JSON */ }
+  }
+  const turnUrl = import.meta.env.VITE_TURN_URL as string | undefined;
+  if (turnUrl) {
+    const turnUser = import.meta.env.VITE_TURN_USERNAME as string | undefined;
+    const turnCred = import.meta.env.VITE_TURN_CREDENTIAL as string | undefined;
+    servers.push({
+      urls: turnUrl.split(",").map((u) => u.trim()).filter(Boolean),
+      ...(turnUser ? { username: turnUser } : {}),
+      ...(turnCred ? { credential: turnCred } : {}),
+    });
+  }
+  return { iceServers: servers, iceCandidatePoolSize: 4 };
+}
+
+const RTC_CONFIG: RTCConfiguration = buildRtcConfig();
 
 const QUICK_CHIPS = ["👍 Đồng ý", "🔍 Zoom mũi", "📏 Kiểm tra đo", "✏️ Xem đánh dấu", "🔊 Nghe rõ"];
 
@@ -48,7 +71,7 @@ export type IncomingRtcSignal = {
   payload: Record<string, unknown> | null;
 };
 
-type PeerConnStatus = "connecting" | "connected" | "reconnecting";
+type PeerConnStatus = "connecting" | "connected" | "reconnecting" | "failed";
 type DrawerTab = "chat" | "people";
 
 type StudioMeetProps = {
@@ -71,6 +94,8 @@ type StudioMeetProps = {
   onSyncCamera?: () => void;
   followCamera?: boolean;
   onToggleFollowCamera?: () => void;
+  /** "stage" anchors overlays inside the 3D container (never covering the app sidebar). */
+  overlayMode?: "fixed" | "stage";
 };
 
 function initials(name: string): string {
@@ -124,7 +149,7 @@ function RemoteAudioSink({
     }
     el.muted = muted;
     if (stream && !muted) {
-      void el.play().catch(() => onAudioBlocked());
+      void el.play?.()?.catch(() => onAudioBlocked());
     }
   }, [stream, muted, unlockSeq, onAudioBlocked]);
 
@@ -137,26 +162,57 @@ function VideoTile({
   color,
   roleLabel,
   isLocal,
+  mirror,
   audioOn,
   videoOn,
   speaking,
   level,
   handRaised,
   connStatus,
+  large,
+  onRetry,
+  onOpenJitsi,
 }: {
   stream: MediaStream | null;
   name: string;
   color: string;
   roleLabel: string;
   isLocal: boolean;
+  mirror: boolean;
   audioOn: boolean;
   videoOn: boolean;
   speaking: boolean;
   level: number;
   handRaised: boolean;
   connStatus?: PeerConnStatus;
+  large?: boolean;
+  onRetry?: () => void;
+  onOpenJitsi?: () => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const [, setTrackRev] = useState(0);
+
+  useEffect(() => {
+    if (!stream) return;
+    const bump = () => setTrackRev((v) => v + 1);
+    const tracks = stream.getTracks();
+    tracks.forEach((t) => {
+      t.addEventListener("unmute", bump);
+      t.addEventListener("mute", bump);
+      t.addEventListener("ended", bump);
+    });
+    return () => {
+      tracks.forEach((t) => {
+        t.removeEventListener("unmute", bump);
+        t.removeEventListener("mute", bump);
+        t.removeEventListener("ended", bump);
+      });
+    };
+  }, [stream]);
+
+  const showVideo = Boolean(
+    videoOn && stream && stream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled),
+  );
 
   useEffect(() => {
     const el = ref.current;
@@ -164,28 +220,30 @@ function VideoTile({
     if (el.srcObject !== stream) {
       el.srcObject = stream;
     }
-    if (stream) {
-      void el.play().catch(() => {});
+    if (stream && (showVideo || videoOn)) {
+      void el.play?.()?.catch(() => {});
     }
-  }, [stream]);
+  }, [stream, showVideo, videoOn]);
 
-  const showVideo = Boolean(
-    videoOn && stream && stream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled),
-  );
+  const failed = !isLocal && connStatus === "failed";
   const reconnecting = !isLocal && connStatus === "reconnecting";
-  const connecting = !isLocal && !stream && connStatus !== "connected";
+  const connecting = !isLocal && !stream && connStatus !== "connected" && !failed;
   const barPct = Math.min(100, Math.round((level / 70) * 100));
 
   return (
     <div
-      className={`relative aspect-[4/3] w-full overflow-hidden rounded-xl border-2 bg-slate-950 transition ${
+      className={`relative overflow-hidden rounded-xl border-2 bg-slate-950 transition ${
+        large ? "h-full min-h-[180px] w-full aspect-video" : "aspect-[4/3] w-full"
+      } ${
         speaking
-          ? "border-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.6)]"
+          ? "border-emerald-400 shadow-[0_0_16px_rgba(52,211,153,0.65)]"
           : handRaised
             ? "border-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.45)]"
-            : reconnecting
-              ? "border-amber-500/70"
-              : "border-slate-700/80"
+            : failed
+              ? "border-rose-500/80"
+              : reconnecting
+                ? "border-amber-500/70"
+                : "border-slate-700/80"
       }`}
     >
       {/* Video tile is ALWAYS muted — remote audio plays exclusively through RemoteAudioSink */}
@@ -194,21 +252,49 @@ function VideoTile({
         autoPlay
         playsInline
         muted
-        className={`h-full w-full object-cover ${isLocal ? "scale-x-[-1]" : ""} ${showVideo ? "opacity-100" : "opacity-0"}`}
+        className={`h-full w-full object-cover ${mirror ? "scale-x-[-1]" : ""} ${showVideo ? "opacity-100" : "opacity-0"}`}
       />
       {!showVideo && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-slate-900 text-slate-200">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-slate-900 px-2 text-center text-slate-200">
           <span
-            className={`inline-flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold text-white transition-transform ${
-              speaking ? "scale-105 ring-2 ring-emerald-400/80" : ""
-            }`}
+            className={`inline-flex items-center justify-center rounded-full font-bold text-white transition-transform ${
+              large ? "h-16 w-16 text-xl" : "h-10 w-10 text-sm"
+            } ${speaking ? "scale-105 ring-2 ring-emerald-400/80" : ""}`}
             style={{ backgroundColor: color || "#2563eb" }}
           >
             {initials(name)}
           </span>
-          <span className="text-[10px] text-slate-400">
-            {reconnecting ? "Đang kết nối lại…" : connecting ? "Đang kết nối…" : "Đã tắt camera"}
+          <span className={large ? "text-xs text-slate-300" : "text-[10px] text-slate-400"}>
+            {failed
+              ? "Mạng chặn video trực tiếp"
+              : reconnecting
+                ? "Đang kết nối lại…"
+                : connecting
+                  ? "Đang kết nối…"
+                  : "Đã tắt camera"}
           </span>
+          {failed && (
+            <div className="mt-0.5 flex flex-wrap items-center justify-center gap-1">
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="inline-flex items-center gap-1 rounded-md bg-sky-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-sky-500"
+                >
+                  <RefreshCw size={10} /> Thử lại
+                </button>
+              )}
+              {onOpenJitsi && (
+                <button
+                  type="button"
+                  onClick={onOpenJitsi}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-600 bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-sky-200 hover:bg-slate-700"
+                >
+                  Mở Meet
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
       {handRaised && (
@@ -228,14 +314,14 @@ function VideoTile({
         </span>
       )}
       <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex items-center justify-between gap-1">
-        <span className="truncate rounded-md bg-slate-950/80 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+        <span className={`truncate rounded-md bg-slate-950/80 px-1.5 py-0.5 font-semibold text-white backdrop-blur-sm ${large ? "text-xs" : "text-[10px]"}`}>
           {name} {isLocal ? "(Bạn)" : ""} · {roleLabel}
         </span>
         <span className="rounded-md bg-slate-950/80 p-0.5 text-white backdrop-blur-sm">
           {audioOn ? (
-            <Mic size={11} className={speaking ? "text-emerald-300" : "text-emerald-400"} />
+            <Mic size={large ? 13 : 11} className={speaking ? "text-emerald-300" : "text-emerald-400"} />
           ) : (
-            <MicOff size={11} className="text-rose-400" />
+            <MicOff size={large ? 13 : 11} className="text-rose-400" />
           )}
         </span>
       </div>
@@ -272,7 +358,9 @@ export function StudioMeet({
   onSyncCamera,
   followCamera = false,
   onToggleFollowCamera,
+  overlayMode = "fixed",
 }: StudioMeetProps) {
+  const pos = overlayMode === "stage" ? "absolute" : "fixed";
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("chat");
   const [jitsiOpen, setJitsiOpen] = useState(false);
@@ -287,9 +375,13 @@ export function StudioMeet({
   const [inCall, setInCall] = useState(false);
   const [micOn, setMicOn] = useState(false);
   const [camOn, setCamOn] = useState(false);
+  const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
   const [speakerMuted, setSpeakerMuted] = useState(false);
   const [gridCollapsed, setGridCollapsed] = useState(false);
+  const [gridExpanded, setGridExpanded] = useState(false);
   const [gridSide, setGridSide] = useState<"left" | "right">("left");
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragRef = useRef<{ id: number; startX: number; startY: number; origX: number; origY: number } | null>(null);
   const [notice, setNotice] = useState("");
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
@@ -514,10 +606,11 @@ export function StudioMeet({
               .then((offer) => onRtcSignalRef.current(remoteConn, "offer", offer as unknown as Record<string, unknown>))
               .catch(() => closePeer(remoteConn));
           } catch {
-            closePeer(remoteConn);
+            setConnStatuses((prev) => ({ ...prev, [remoteConn]: "failed" }));
           }
         } else {
-          closePeer(remoteConn);
+          // Keep the tile visible with a clear Retry / Jitsi fallback instead of silently disappearing.
+          setConnStatuses((prev) => ({ ...prev, [remoteConn]: "failed" }));
         }
       } else if (state === "closed") {
         closePeer(remoteConn);
@@ -537,13 +630,19 @@ export function StudioMeet({
       .catch(() => {});
   }
 
+  function retryPeer(conn: string) {
+    closePeer(conn);
+    if (!live || !you) return;
+    sendOffer(conn, !inCallRef.current);
+  }
+
   function flushPendingRenegotiation(conn: string, pc: RTCPeerConnection) {
     if (!pendingRenegotiateRef.current[conn] || pc.signalingState !== "stable") return;
     delete pendingRenegotiateRef.current[conn];
     sendOffer(conn);
   }
 
-  async function upgradePeerWithLocalStream(conn: string, pc: RTCPeerConnection, ls: MediaStream) {
+  async function ensureLocalTracksOnPc(pc: RTCPeerConnection, ls: MediaStream) {
     const transceivers = typeof pc.getTransceivers === "function" ? pc.getTransceivers() : [];
     const replacements: Promise<unknown>[] = [];
     ls.getTracks().forEach((track) => {
@@ -552,7 +651,7 @@ export function StudioMeet({
       );
       if (existing) {
         try { existing.direction = "sendrecv"; } catch { /* noop */ }
-        if (typeof existing.sender?.replaceTrack === "function") {
+        if (typeof existing.sender?.replaceTrack === "function" && existing.sender.track !== track) {
           replacements.push(existing.sender.replaceTrack(track).catch(() => {}));
         }
       } else {
@@ -560,6 +659,10 @@ export function StudioMeet({
       }
     });
     if (replacements.length > 0) await Promise.all(replacements);
+  }
+
+  async function upgradePeerWithLocalStream(conn: string, pc: RTCPeerConnection, ls: MediaStream) {
+    await ensureLocalTracksOnPc(pc, ls);
     if (pcsRef.current[conn] !== pc) return;
     if (pc.signalingState !== "stable") {
       pendingRenegotiateRef.current[conn] = true;
@@ -603,6 +706,9 @@ export function StudioMeet({
         }
         await pc.setRemoteDescription(new RTCSessionDescription(payload as unknown as RTCSessionDescriptionInit));
         flushIceQueue(from, pc);
+        if (localStreamRef.current) {
+          await ensureLocalTracksOnPc(pc, localStreamRef.current);
+        }
         const ans = await pc.createAnswer();
         await pc.setLocalDescription(ans);
         onRtcSignalRef.current(from, "answer", ans as unknown as Record<string, unknown>);
@@ -698,7 +804,7 @@ export function StudioMeet({
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          video: wantVideo ? { width: { ideal: 480 }, height: { ideal: 360 }, facingMode: "user" } : false,
+          video: wantVideo ? { width: { ideal: 640 }, height: { ideal: 480 }, facingMode } : false,
         });
         nextVideo = wantVideo && stream.getVideoTracks().length > 0;
       } catch (err) {
@@ -721,6 +827,7 @@ export function StudioMeet({
       setMicOn(nextAudio);
       setCamOn(nextVideo);
       setInCall(true);
+      setGridCollapsed(false);
       setAudioBlocked(false);
       setUnlockSeq((s) => s + 1);
       if (you) attachAnalyser(you, stream);
@@ -753,13 +860,17 @@ export function StudioMeet({
     if (!camOn && ls && ls.getVideoTracks().length === 0) {
       try {
         const vs = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 480 }, height: { ideal: 360 }, facingMode: "user" },
+          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode },
         });
         const vt = vs.getVideoTracks()[0];
         if (vt) {
-          ls.addTrack(vt);
+          // Build a fresh MediaStream reference so VideoTile re-binds srcObject and paints immediately.
+          const refreshed = new MediaStream([...ls.getTracks(), vt]);
+          localStreamRef.current = refreshed;
+          setLocalStream(refreshed);
+          setGridCollapsed(false);
           Object.entries(pcsRef.current).forEach(([conn, pc]) => {
-            void upgradePeerWithLocalStream(conn, pc, ls);
+            void upgradePeerWithLocalStream(conn, pc, refreshed);
           });
           setCamOn(true);
           onRtcStateRef.current(true, micOn, true);
@@ -772,14 +883,43 @@ export function StudioMeet({
     }
     const next = !camOn;
     ls?.getVideoTracks().forEach((t) => { t.enabled = next; });
+    if (next) setGridCollapsed(false);
     setCamOn(next);
     onRtcStateRef.current(true, micOn, next);
+  }
+
+  async function flipCamera() {
+    if (!inCall || !navigator.mediaDevices?.getUserMedia) return;
+    const nextFacing = facingMode === "user" ? "environment" : "user";
+    try {
+      const vs = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: nextFacing },
+      });
+      const newTrack = vs.getVideoTracks()[0];
+      if (!newTrack) return;
+      const old = localStreamRef.current;
+      const audioTracks = old ? old.getAudioTracks() : [];
+      old?.getVideoTracks().forEach((t) => { try { t.stop(); } catch { /* noop */ } });
+      const refreshed = new MediaStream([...audioTracks, newTrack]);
+      localStreamRef.current = refreshed;
+      setLocalStream(refreshed);
+      setFacingMode(nextFacing);
+      setCamOn(true);
+      Object.entries(pcsRef.current).forEach(([conn, pc]) => {
+        void upgradePeerWithLocalStream(conn, pc, refreshed);
+      });
+      onRtcStateRef.current(true, micOn, true);
+    } catch (err) {
+      setNotice(mediaErrorMessage(err));
+    }
   }
 
   function leaveCall() {
     setInCall(false);
     setMicOn(false);
     setCamOn(false);
+    setGridExpanded(false);
+    setDragOffset({ x: 0, y: 0 });
     onRtcSignalRef.current("", "leave", null);
     onRtcStateRef.current(false, false, false);
     Object.keys(pcsRef.current).forEach(closePeer);
@@ -907,7 +1047,7 @@ export function StudioMeet({
 
       {/* Browser Autoplay Audio Unlock Pill */}
       {audioBlocked && hasRemoteCallers && !speakerMuted && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-3">
+        <div className={`pointer-events-none ${pos} inset-x-0 bottom-20 z-50 flex justify-center px-3`}>
           <button
             type="button"
             onClick={unlockAudio}
@@ -920,7 +1060,7 @@ export function StudioMeet({
 
       {/* Notice toast */}
       {notice && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-3">
+        <div className={`pointer-events-none ${pos} inset-x-0 bottom-20 z-50 flex justify-center px-3`}>
           <div className="pointer-events-auto w-fit max-w-full rounded-xl border border-amber-400/60 bg-slate-950/95 px-3.5 py-2 text-xs text-amber-100 shadow-2xl backdrop-blur">
             <div className="flex items-start justify-between gap-2.5">
               <span>{notice}</span>
@@ -932,14 +1072,108 @@ export function StudioMeet({
         </div>
       )}
 
-      {/* Floating Video Strip — defaults to top-left (clear of 3D Studio's nav-panel!) */}
-      {activeTileConns.length > 0 && (
+      {/* Google Meet / Zalo Video Gallery: Floating Draggable Strip OR Expanded Full-Stage Grid */}
+      {activeTileConns.length > 0 && gridExpanded ? (
         <div
-          className={`fixed top-16 z-40 flex flex-col gap-2 rounded-2xl border border-slate-700/80 bg-slate-950/90 p-2 text-white shadow-2xl backdrop-blur transition-all ${
-            gridCollapsed ? "w-auto" : "w-36 sm:w-48"
-          } ${gridSide === "left" ? "left-3 sm:left-16" : "right-3 sm:right-44"}`}
+          className={`${pos} inset-x-2 bottom-20 top-14 z-40 flex flex-col overflow-hidden rounded-2xl border border-sky-400/40 bg-slate-950/92 text-white shadow-2xl backdrop-blur-md sm:inset-x-6 sm:bottom-20 sm:top-16`}
         >
-          <div className="flex items-center justify-between gap-1.5 text-[11px] font-semibold text-slate-200">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-3 py-2 text-xs font-semibold text-slate-100">
+            <span className="truncate">📹 Hội chẩn video trực tiếp · {activeTileConns.length} người</span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {inCall && camOn && (
+                <button
+                  type="button"
+                  onClick={() => void flipCamera()}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-700 hover:text-white"
+                  title="Đổi camera trước / sau"
+                  aria-label="Đổi camera"
+                >
+                  <SwitchCamera size={12} /> <span className="hidden sm:inline">Đổi cam</span>
+                </button>
+              )}
+              {canModerate && onMuteAll && rtcCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onMuteAll}
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-500/50 bg-rose-900/50 px-2 py-1 text-[11px] text-rose-200 hover:bg-rose-700 hover:text-white"
+                  title="Tắt mic toàn phòng"
+                  aria-label="Tắt mic toàn phòng"
+                >
+                  <MicOff size={12} /> <span className="hidden sm:inline">Tắt mic cả phòng</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setGridExpanded(false)}
+                className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-500"
+                title="Thu nhỏ video về góc để tương tác mô hình 3D"
+                aria-label="Quay lại 3D"
+              >
+                <Minimize2 size={12} /> Quay lại 3D
+              </button>
+            </div>
+          </div>
+          <div
+            className={`grid flex-1 place-items-center gap-2.5 overflow-y-auto p-3 ${
+              activeTileConns.length <= 1
+                ? "mx-auto w-full max-w-2xl grid-cols-1"
+                : activeTileConns.length === 2
+                  ? "grid-cols-1 md:grid-cols-2"
+                  : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+            }`}
+          >
+            {activeTileConns.map((conn) => {
+              const info = peerMap.get(conn);
+              const isLocal = conn === you;
+              const st = isLocal ? { audio: micOn, video: camOn } : (rtcPeers[conn] ?? { audio: true, video: false });
+              return (
+                <VideoTile
+                  key={conn}
+                  stream={isLocal ? localStream : (remoteStreams[conn] ?? null)}
+                  name={info?.name ?? "Bác sĩ"}
+                  color={info?.color ?? "#2563eb"}
+                  roleLabel={info ? roleText[info.role] : "Khách"}
+                  isLocal={isLocal}
+                  mirror={isLocal && facingMode === "user"}
+                  audioOn={st.audio}
+                  videoOn={st.video}
+                  speaking={Boolean(speakingMap[conn])}
+                  level={levelMap[conn] ?? 0}
+                  handRaised={handSet.has(conn)}
+                  connStatus={connStatuses[conn]}
+                  large
+                  onRetry={!isLocal ? () => retryPeer(conn) : undefined}
+                  onOpenJitsi={!isLocal ? () => toggleJitsi() : undefined}
+                />
+              );
+            })}
+          </div>
+        </div>
+      ) : activeTileConns.length > 0 ? (
+        <div
+          className={`${pos} top-16 z-40 flex flex-col gap-2 rounded-2xl border border-slate-700/80 bg-slate-950/92 p-2 text-white shadow-2xl backdrop-blur ${
+            gridCollapsed ? "w-auto" : "w-44 sm:w-56"
+          } ${gridSide === "left" ? "left-3 sm:left-20" : "right-3 sm:right-48"}`}
+          style={{ transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)` }}
+        >
+          <div
+            className="flex cursor-grab items-center justify-between gap-1.5 text-[11px] font-semibold text-slate-200 active:cursor-grabbing"
+            style={{ touchAction: "none" }}
+            onPointerDown={(e) => {
+              if ((e.target as HTMLElement).closest("button")) return;
+              dragRef.current = { id: e.pointerId, startX: e.clientX, startY: e.clientY, origX: dragOffset.x, origY: dragOffset.y };
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              if (!dragRef.current || dragRef.current.id !== e.pointerId) return;
+              const dx = e.clientX - dragRef.current.startX;
+              const dy = e.clientY - dragRef.current.startY;
+              setDragOffset({ x: dragRef.current.origX + dx, y: dragRef.current.origY + dy });
+            }}
+            onPointerUp={(e) => {
+              if (dragRef.current?.id === e.pointerId) dragRef.current = null;
+            }}
+          >
             {gridCollapsed && activeSpeakerConn ? (
               <div className="flex items-center gap-1.5 pr-1">
                 <span
@@ -955,13 +1189,42 @@ export function StudioMeet({
                 </span>
               </div>
             ) : (
-              <span>📹 {activeTileConns.length} đang gọi</span>
+              <span className="inline-flex items-center gap-1 truncate">
+                <GripHorizontal size={12} className="shrink-0 text-slate-400" />
+                <span>{activeTileConns.length} đang gọi</span>
+              </span>
             )}
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setGridCollapsed(false);
+                  setGridExpanded(true);
+                }}
+                className="rounded bg-sky-600/80 p-0.5 text-white hover:bg-sky-500"
+                title="Mở chế độ lưới Google Meet / Zalo"
+                aria-label="Phóng to lưới video"
+              >
+                <LayoutGrid size={11} />
+              </button>
+              {!gridCollapsed && inCall && camOn && (
+                <button
+                  type="button"
+                  onClick={() => void flipCamera()}
+                  className="rounded bg-slate-800 p-0.5 text-slate-300 hover:bg-slate-700 hover:text-white"
+                  title="Đổi camera trước / sau"
+                  aria-label="Đổi camera"
+                >
+                  <SwitchCamera size={11} />
+                </button>
+              )}
               {!gridCollapsed && (
                 <button
                   type="button"
-                  onClick={() => setGridSide((s) => (s === "left" ? "right" : "left"))}
+                  onClick={() => {
+                    setDragOffset({ x: 0, y: 0 });
+                    setGridSide((s) => (s === "left" ? "right" : "left"));
+                  }}
                   className="rounded bg-slate-800 p-0.5 text-slate-300 hover:bg-slate-700 hover:text-white"
                   title={gridSide === "left" ? "Chuyển sang phải" : "Chuyển sang trái"}
                   aria-label="Đổi vị trí khung video"
@@ -1005,27 +1268,30 @@ export function StudioMeet({
                     color={info?.color ?? "#2563eb"}
                     roleLabel={info ? roleText[info.role] : "Khách"}
                     isLocal={isLocal}
+                    mirror={isLocal && facingMode === "user"}
                     audioOn={st.audio}
                     videoOn={st.video}
                     speaking={Boolean(speakingMap[conn])}
                     level={levelMap[conn] ?? 0}
                     handRaised={handSet.has(conn)}
                     connStatus={connStatuses[conn]}
+                    onRetry={!isLocal ? () => retryPeer(conn) : undefined}
+                    onOpenJitsi={!isLocal ? () => toggleJitsi() : undefined}
                   />
                 );
               })}
             </div>
           )}
         </div>
-      )}
+      ) : null}
 
       {/* Embedded Jitsi Meet Panel */}
       {jitsiOpen && (
         <div
-          className={`fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-sky-400/50 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur transition-all ${
+          className={`${pos} z-50 flex flex-col overflow-hidden rounded-2xl border border-sky-400/50 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur transition-all ${
             jitsiExpanded
               ? "bottom-20 left-3 right-3 top-16 mx-auto max-w-4xl"
-              : "bottom-20 left-3 h-[330px] w-[420px] max-w-[calc(100vw-1.5rem)]"
+              : "bottom-20 left-3 h-[330px] w-[420px] max-w-[calc(100%-1.5rem)]"
           }`}
         >
           <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/95 px-3 py-1.5">
@@ -1073,7 +1339,7 @@ export function StudioMeet({
 
       {/* Unified Tabbed Consultation Drawer (Chat | Người tham dự) */}
       {drawerOpen && (
-        <div className="fixed bottom-20 right-3 z-50 flex h-[430px] max-h-[68vh] w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-sky-400/40 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur">
+        <div className={`${pos} bottom-20 right-3 z-50 flex h-[430px] max-h-[68vh] w-80 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-sky-400/40 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur`}>
           <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-2.5 py-2">
             <div role="tablist" aria-label="Bảng hội chẩn" className="flex items-center gap-1 rounded-lg bg-slate-950/80 p-0.5 text-[11px] font-semibold">
               <button
@@ -1375,7 +1641,7 @@ export function StudioMeet({
 
       {/* Centered Google Meet–style Floating Dock (flex-centered, safe-area aware for iPhone Safari) */}
       <div
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-2"
+        className={`pointer-events-none ${pos} inset-x-0 bottom-0 z-50 flex justify-center px-2`}
         style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))" }}
       >
       <div className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-sky-400/40 bg-slate-950/92 px-2 py-1.5 text-xs font-semibold text-white shadow-2xl backdrop-blur sm:gap-1.5 sm:px-2.5">
