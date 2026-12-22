@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import {
   ArrowLeftRight,
   Check,
@@ -74,6 +74,10 @@ export type IncomingRtcSignal = {
 type PeerConnStatus = "connecting" | "connected" | "reconnecting" | "failed";
 type DrawerTab = "chat" | "people";
 
+function serializeDesc(desc: RTCSessionDescriptionInit): Record<string, unknown> {
+  return { type: desc.type, sdp: desc.sdp ?? "" };
+}
+
 type StudioMeetProps = {
   jobId: string;
   live: boolean;
@@ -81,7 +85,9 @@ type StudioMeetProps = {
   peers: Peer[];
   messages: ChatMessage[];
   rtcPeers: Record<string, RtcPeerState>;
-  incomingSignal: IncomingRtcSignal | null;
+  incomingSignal?: IncomingRtcSignal | null;
+  /** Imperative FIFO delivery ref so rapid WebRTC offer/answer/ICE bursts are never dropped by React batching. */
+  signalBusRef?: MutableRefObject<((sig: IncomingRtcSignal) => void) | null>;
   onSendChat: (text: string) => void;
   onRtcState: (active: boolean, audio: boolean, video: boolean) => void;
   onRtcSignal: (to: string, kind: RtcSignalKind, payload: Record<string, unknown> | null) => void;
@@ -345,7 +351,8 @@ export function StudioMeet({
   peers,
   messages,
   rtcPeers,
-  incomingSignal,
+  incomingSignal = null,
+  signalBusRef,
   onSendChat,
   onRtcState,
   onRtcSignal,
@@ -397,6 +404,12 @@ export function StudioMeet({
   const iceQueuesRef = useRef<Record<string, RTCIceCandidateInit[]>>({});
   const restartAttemptsRef = useRef<Record<string, number>>({});
   const pendingRenegotiateRef = useRef<Record<string, boolean>>({});
+  const signalChainsRef = useRef<Record<string, Promise<void>>>({});
+  const handleSignalRef = useRef<(sig: IncomingRtcSignal) => void>(() => {});
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const youRef = useRef(you);
+  youRef.current = you;
   const analysersRef = useRef<Record<string, { ctx: AudioContext; analyser: AnalyserNode; data: Uint8Array<ArrayBuffer>; trackId: string }>>({});
   const feedRef = useRef<HTMLDivElement>(null);
   const onRtcSignalRef = useRef(onRtcSignal);
@@ -524,6 +537,7 @@ export function StudioMeet({
     delete iceQueuesRef.current[conn];
     delete restartAttemptsRef.current[conn];
     delete pendingRenegotiateRef.current[conn];
+    delete signalChainsRef.current[conn];
     const a = analysersRef.current[conn];
     if (a) {
       try { void a.ctx.close(); } catch { /* noop */ }
@@ -603,8 +617,11 @@ export function StudioMeet({
             void pc
               .createOffer({ iceRestart: true })
               .then((offer) => pc.setLocalDescription(offer).then(() => offer))
-              .then((offer) => onRtcSignalRef.current(remoteConn, "offer", offer as unknown as Record<string, unknown>))
-              .catch(() => closePeer(remoteConn));
+              .then((offer) => onRtcSignalRef.current(remoteConn, "offer", serializeDesc(offer)))
+              .catch((err) => {
+                console.warn("[Reface RTC] ICE restart failed:", err);
+                setConnStatuses((prev) => ({ ...prev, [remoteConn]: "failed" }));
+              });
           } catch {
             setConnStatuses((prev) => ({ ...prev, [remoteConn]: "failed" }));
           }
@@ -618,6 +635,9 @@ export function StudioMeet({
     };
     pc.onconnectionstatechange = handleState;
     pc.oniceconnectionstatechange = handleState;
+    pc.onsignalingstatechange = () => {
+      if (pc.signalingState === "stable") flushPendingRenegotiation(remoteConn, pc);
+    };
     return pc;
   }
 
@@ -626,8 +646,8 @@ export function StudioMeet({
     void pc
       .createOffer()
       .then((offer) => pc.setLocalDescription(offer).then(() => offer))
-      .then((offer) => onRtcSignalRef.current(remoteConn, "offer", offer as unknown as Record<string, unknown>))
-      .catch(() => {});
+      .then((offer) => onRtcSignalRef.current(remoteConn, "offer", serializeDesc(offer)))
+      .catch((err) => console.warn("[Reface RTC] createOffer failed:", err));
   }
 
   function retryPeer(conn: string) {
@@ -687,56 +707,80 @@ export function StudioMeet({
     });
   }, [live, inCall, you, rtcPeers]);
 
-  // Handle incoming WebRTC signaling with ICE candidate queue
+  // Re-announce active mic/cam state after any WebSocket reconnect so remote peers never go stale.
   useEffect(() => {
-    if (!incomingSignal || !you || incomingSignal.from === you) return;
-    const { from, kind, payload } = incomingSignal;
+    if (live && you && inCallRef.current) {
+      onRtcStateRef.current(true, micRef.current, camRef.current);
+    }
+  }, [live, you]);
+
+  // Process every incoming WebRTC signal strictly FIFO per peer (never dropped by React batching).
+  handleSignalRef.current = (sig: IncomingRtcSignal) => {
+    const myConn = youRef.current;
+    if (!myConn || sig.from === myConn) return;
+    const { from, kind, payload } = sig;
     if (kind === "leave") {
       closePeer(from);
       return;
     }
-    if (!live) return;
-    if (kind === "offer" && payload) {
-      const pc = ensurePc(from, !inCallRef.current);
-      const polite = you < from;
-      const run = async () => {
-        if (pc.signalingState !== "stable") {
-          if (!polite) return;
-          try { await pc.setLocalDescription({ type: "rollback" } as RTCSessionDescriptionInit); } catch { /* noop */ }
-        }
-        await pc.setRemoteDescription(new RTCSessionDescription(payload as unknown as RTCSessionDescriptionInit));
-        flushIceQueue(from, pc);
-        if (localStreamRef.current) {
-          await ensureLocalTracksOnPc(pc, localStreamRef.current);
-        }
-        const ans = await pc.createAnswer();
-        await pc.setLocalDescription(ans);
-        onRtcSignalRef.current(from, "answer", ans as unknown as Record<string, unknown>);
-        flushPendingRenegotiation(from, pc);
-      };
-      void run().catch(() => {});
-    } else if (kind === "answer" && payload && pcsRef.current[from]) {
-      const pc = pcsRef.current[from];
-      void pc
-        .setRemoteDescription(new RTCSessionDescription(payload as unknown as RTCSessionDescriptionInit))
-        .then(() => {
+    if (!liveRef.current || !payload) return;
+    const prev = signalChainsRef.current[from] ?? Promise.resolve();
+    signalChainsRef.current[from] = prev
+      .then(async () => {
+        if (kind === "offer") {
+          const pc = ensurePc(from, !inCallRef.current);
+          const polite = myConn < from;
+          if (pc.signalingState !== "stable") {
+            if (!polite) return;
+            try { await pc.setLocalDescription({ type: "rollback" } as RTCSessionDescriptionInit); } catch { /* noop */ }
+          }
+          await pc.setRemoteDescription(new RTCSessionDescription(payload as unknown as RTCSessionDescriptionInit));
+          flushIceQueue(from, pc);
+          if (localStreamRef.current) {
+            await ensureLocalTracksOnPc(pc, localStreamRef.current);
+          }
+          const ans = await pc.createAnswer();
+          await pc.setLocalDescription(ans);
+          onRtcSignalRef.current(from, "answer", serializeDesc(ans));
+          flushPendingRenegotiation(from, pc);
+        } else if (kind === "answer") {
+          const pc = pcsRef.current[from];
+          if (!pc) return;
+          await pc.setRemoteDescription(new RTCSessionDescription(payload as unknown as RTCSessionDescriptionInit));
           flushIceQueue(from, pc);
           flushPendingRenegotiation(from, pc);
-        })
-        .catch(() => {});
-    } else if (kind === "candidate" && payload) {
-      const pc = pcsRef.current[from];
-      const candInit = payload as unknown as RTCIceCandidateInit;
-      if (pc && pc.remoteDescription && pc.remoteDescription.type) {
-        void pc.addIceCandidate(new RTCIceCandidate(candInit)).catch(() => {});
-      } else {
-        if (!iceQueuesRef.current[from]) iceQueuesRef.current[from] = [];
-        if (iceQueuesRef.current[from].length < 64) {
-          iceQueuesRef.current[from].push(candInit);
+        } else if (kind === "candidate") {
+          const pc = pcsRef.current[from];
+          const candInit = payload as unknown as RTCIceCandidateInit;
+          if (pc && pc.remoteDescription && pc.remoteDescription.type) {
+            await pc.addIceCandidate(new RTCIceCandidate(candInit)).catch((err) => {
+              console.warn("[Reface RTC] addIceCandidate failed:", err);
+            });
+          } else {
+            if (!iceQueuesRef.current[from]) iceQueuesRef.current[from] = [];
+            if (iceQueuesRef.current[from].length < 128) {
+              iceQueuesRef.current[from].push(candInit);
+            }
+          }
         }
-      }
-    }
-  }, [incomingSignal, live, you]);
+      })
+      .catch((err) => {
+        console.warn("[Reface RTC] signal failed:", kind, err);
+      });
+  };
+
+  useEffect(() => {
+    if (!signalBusRef) return;
+    signalBusRef.current = (sig) => handleSignalRef.current(sig);
+    return () => {
+      signalBusRef.current = null;
+    };
+  }, [signalBusRef]);
+
+  useEffect(() => {
+    if (!incomingSignal) return;
+    handleSignalRef.current(incomingSignal);
+  }, [incomingSignal]);
 
   // Active-speaker & level detector
   useEffect(() => {
@@ -845,10 +889,11 @@ export function StudioMeet({
       await joinCall(true, false);
       return;
     }
-    const next = !micOn;
+    const next = !micRef.current;
+    micRef.current = next;
     localStreamRef.current?.getAudioTracks().forEach((t) => { t.enabled = next; });
     setMicOn(next);
-    onRtcStateRef.current(true, next, camOn);
+    onRtcStateRef.current(true, next, camRef.current);
   }
 
   async function toggleCam() {
@@ -857,7 +902,7 @@ export function StudioMeet({
       return;
     }
     const ls = localStreamRef.current;
-    if (!camOn && ls && ls.getVideoTracks().length === 0) {
+    if (!camRef.current && ls && ls.getVideoTracks().length === 0) {
       try {
         const vs = await navigator.mediaDevices.getUserMedia({
           video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode },
@@ -869,11 +914,12 @@ export function StudioMeet({
           localStreamRef.current = refreshed;
           setLocalStream(refreshed);
           setGridCollapsed(false);
+          camRef.current = true;
           Object.entries(pcsRef.current).forEach(([conn, pc]) => {
             void upgradePeerWithLocalStream(conn, pc, refreshed);
           });
           setCamOn(true);
-          onRtcStateRef.current(true, micOn, true);
+          onRtcStateRef.current(true, micRef.current, true);
           return;
         }
       } catch (err) {
@@ -881,11 +927,12 @@ export function StudioMeet({
         return;
       }
     }
-    const next = !camOn;
+    const next = !camRef.current;
+    camRef.current = next;
     ls?.getVideoTracks().forEach((t) => { t.enabled = next; });
     if (next) setGridCollapsed(false);
     setCamOn(next);
-    onRtcStateRef.current(true, micOn, next);
+    onRtcStateRef.current(true, micRef.current, next);
   }
 
   async function flipCamera() {
@@ -904,11 +951,12 @@ export function StudioMeet({
       localStreamRef.current = refreshed;
       setLocalStream(refreshed);
       setFacingMode(nextFacing);
+      camRef.current = true;
       setCamOn(true);
       Object.entries(pcsRef.current).forEach(([conn, pc]) => {
         void upgradePeerWithLocalStream(conn, pc, refreshed);
       });
-      onRtcStateRef.current(true, micOn, true);
+      onRtcStateRef.current(true, micRef.current, true);
     } catch (err) {
       setNotice(mediaErrorMessage(err));
     }

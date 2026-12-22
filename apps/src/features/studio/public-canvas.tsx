@@ -91,7 +91,7 @@ function PublicCanvas({ token }: { token: string }) {
   const [rtcPeers, setRtcPeers] = useState<Record<string, RtcPeerState>>({});
   const [raisedHands, setRaisedHands] = useState<string[]>([]);
   const [muteAllEvent, setMuteAllEvent] = useState<{ seq: number; by: string } | null>(null);
-  const [rtcSignal, setRtcSignal] = useState<IncomingRtcSignal | null>(null);
+  const rtcSignalBusRef = useRef<((sig: IncomingRtcSignal) => void) | null>(null);
   const [followCamera, setFollowCamera] = useState(true);
   const followCameraRef = useRef(followCamera);
   followCameraRef.current = followCamera;
@@ -231,7 +231,7 @@ function PublicCanvas({ token }: { token: string }) {
           }
         } else if (message.t === "rtc.signal") {
           rtcSeqRef.current += 1;
-          setRtcSignal({ seq: rtcSeqRef.current, from: message.from, kind: message.kind, payload: message.payload });
+          rtcSignalBusRef.current?.({ seq: rtcSeqRef.current, from: message.from, kind: message.kind, payload: message.payload });
         }
       };
       socket.onclose = ({ code }) => {
@@ -350,7 +350,7 @@ function PublicCanvas({ token }: { token: string }) {
         peers={peers}
         messages={chatMessages}
         rtcPeers={rtcPeers}
-        incomingSignal={rtcSignal}
+        signalBusRef={rtcSignalBusRef}
         onSendChat={(text) => sendJson({ t: "chat.send", text })}
         onRtcState={(active, audio, video) => sendJson({ t: "rtc.state", active, audio, video })}
         onRtcSignal={(to, kind, payload) => sendJson({ t: "rtc.signal", to, kind, payload })}

@@ -5,6 +5,7 @@ import { StudioMeet } from "@/features/studio/studio-meet";
 import type { Peer } from "@/features/collab";
 
 class FakePeerConnection {
+  static instances: FakePeerConnection[] = [];
   connectionState = "new";
   iceConnectionState = "new";
   signalingState = "stable";
@@ -13,6 +14,9 @@ class FakePeerConnection {
   ontrack: ((e: RTCTrackEvent) => void) | null = null;
   onconnectionstatechange: (() => void) | null = null;
   oniceconnectionstatechange: (() => void) | null = null;
+  onsignalingstatechange: (() => void) | null = null;
+  receivedCandidates: RTCIceCandidateInit[] = [];
+  constructor() { FakePeerConnection.instances.push(this); }
   addTransceiver() {
     return { direction: "recvonly", receiver: { track: { kind: "audio" } }, sender: { track: null, replaceTrack: async () => {} } };
   }
@@ -22,12 +26,13 @@ class FakePeerConnection {
   async createAnswer() { return { type: "answer", sdp: "v=0" }; }
   async setLocalDescription() {}
   async setRemoteDescription(desc: RTCSessionDescription) { this.remoteDescription = desc; }
-  async addIceCandidate() {}
+  async addIceCandidate(cand: RTCIceCandidate) { this.receivedCandidates.push(cand as unknown as RTCIceCandidateInit); }
   restartIce() {}
   close() { this.connectionState = "closed"; }
 }
 
 beforeEach(() => {
+  FakePeerConnection.instances = [];
   vi.stubGlobal("RTCPeerConnection", FakePeerConnection);
   vi.stubGlobal("RTCSessionDescription", class { constructor(init: RTCSessionDescriptionInit) { Object.assign(this, init); } });
   vi.stubGlobal("RTCIceCandidate", class { constructor(init: RTCIceCandidateInit) { Object.assign(this, init); } });
@@ -216,5 +221,39 @@ describe("StudioMeet viewer & calling optimizations", () => {
     expect(wrapper?.className).toContain("justify-center");
     expect(dock?.className).not.toContain("-translate-x-1/2");
     expect(dock?.className).not.toContain("left-1/2");
+  });
+
+  it("delivers burst answer + ICE candidates strictly FIFO via signalBusRef without dropping any", async () => {
+    const busRef = { current: null as ((sig: { seq: number; from: string; kind: "offer" | "answer" | "candidate" | "leave"; payload: Record<string, unknown> | null }) => void) | null };
+    const onRtcSignal = vi.fn();
+    render(
+      <StudioMeet
+        jobId="job-123"
+        live
+        you="c1"
+        peers={peers}
+        messages={[]}
+        rtcPeers={{ c2: { audio: true, video: true } }}
+        signalBusRef={busRef}
+        onSendChat={vi.fn()}
+        onRtcState={vi.fn()}
+        onRtcSignal={onRtcSignal}
+      />,
+    );
+
+    expect(FakePeerConnection.instances).toHaveLength(1);
+    const pc = FakePeerConnection.instances[0];
+    expect(busRef.current).not.toBeNull();
+
+    // Fire answer + 5 candidates synchronously in the same JS turn (previously React batching dropped answer + 4 candidates!)
+    busRef.current!({ seq: 1, from: "c2", kind: "answer", payload: { type: "answer", sdp: "v=0\r\n" } });
+    for (let i = 1; i <= 5; i++) {
+      busRef.current!({ seq: 1 + i, from: "c2", kind: "candidate", payload: { candidate: `cand-${i}`, sdpMid: "0", sdpMLineIndex: 0 } });
+    }
+
+    await vi.waitFor(() => {
+      expect(pc.remoteDescription).toMatchObject({ type: "answer", sdp: "v=0\r\n" });
+      expect(pc.receivedCandidates).toHaveLength(5);
+    });
   });
 });

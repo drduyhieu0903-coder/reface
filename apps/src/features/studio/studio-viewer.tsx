@@ -65,7 +65,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
   const [undoError, setUndoError] = useState("");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [rtcPeers, setRtcPeers] = useState<Record<string, RtcPeerState>>({});
-  const [rtcSignal, setRtcSignal] = useState<IncomingRtcSignal | null>(null);
+  const rtcSignalBusRef = useRef<((sig: IncomingRtcSignal) => void) | null>(null);
   const [raisedHands, setRaisedHands] = useState<string[]>([]);
   const [muteAllEvent, setMuteAllEvent] = useState<{ seq: number; by: string } | null>(null);
   const [followCamera, setFollowCamera] = useState(role === "viewer");
@@ -231,7 +231,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
       onRtcPeers: (items) => setRtcPeers(items),
       onRtcSignal: (from, kind, payload) => {
         rtcSeqRef.current += 1;
-        setRtcSignal({ seq: rtcSeqRef.current, from, kind, payload });
+        rtcSignalBusRef.current?.({ seq: rtcSeqRef.current, from, kind, payload });
       },
       onRtcHands: (hands) => setRaisedHands(hands),
       onRtcMuteAll: (by) => {
@@ -553,7 +553,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
           peers={peers}
           messages={chatMessages}
           rtcPeers={rtcPeers}
-          incomingSignal={rtcSignal}
+          signalBusRef={rtcSignalBusRef}
           onSendChat={(text) => room.current.connection?.sendChat?.(text)}
           onRtcState={(active, audio, video) => room.current.connection?.sendRtcState?.(active, audio, video)}
           onRtcSignal={(to, kind, payload) => room.current.connection?.sendRtcSignal?.(to, kind, payload)}
