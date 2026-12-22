@@ -189,6 +189,24 @@
                 font-weight: 700;
                 box-shadow: 0 2px 8px rgba(200, 255, 62, 0.5);
             }
+            .mat-swatch {
+                display: inline-block;
+                width: 9px;
+                height: 9px;
+                border-radius: 999px;
+                border: 1px solid rgba(255, 255, 255, 0.45);
+                margin-right: 5px;
+                vertical-align: -1px;
+                flex-shrink: 0;
+            }
+            .mat-mode-btn.with-swatch {
+                display: flex;
+                align-items: center;
+                justify-content: flex-start;
+                text-align: left;
+                padding: 5px 7px;
+                font-size: 10.5px;
+            }
             /* 3D CROP & RIM REMOVAL STUDIO PANEL */
             .crop-panel {
                 position: absolute; top: 14px; left: 76px;
@@ -1414,9 +1432,29 @@
                 <div class="setting-label" style="margin-bottom: 6px; font-size: 11.5px; color: #C8FF3E;">Hiển thị mô hình</div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
                     <button class="mat-mode-btn active" id="btn-mode-texture" onclick="setRenderMode('texture')">Ảnh Thật (UV)</button>
-                    <button class="mat-mode-btn" id="btn-mode-vertexColor" onclick="setRenderMode('vertexColor')">Màu Quang Học</button>
+                    <button class="mat-mode-btn" id="btn-mode-vertexColor" onclick="setRenderMode('vertexColor')" title="Hiển thị màu quét quang học thật từ file PLY/OBJ (Facial Scan / IOS)">Màu Quét (RGB)</button>
                     <button class="mat-mode-btn" id="btn-mode-clay" onclick="setRenderMode('clay')">Đơn Sắc CAD</button>
                     <button class="mat-mode-btn" id="btn-mode-wire" onclick="setRenderMode('wireframe')">Khung Dây</button>
+                </div>
+            </div>
+            <!-- CBCT Bone Color Presets -->
+            <div style="margin-top: 6px;">
+                <div class="setting-label" style="margin-bottom: 5px; font-size: 11px; color: #E8D5A8;">Màu xương CBCT</div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneIvory" onclick="setRenderMode('boneIvory')" title="Màu ngà xương CT chuẩn Mimics/VSP, nổi rõ đường gãy và hốc mắt"><span class="mat-swatch" style="background:#E4DAC2;"></span>Ngà Xương CT</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneCortical" onclick="setRenderMode('boneCortical')" title="Màu xương vỏ ấm giải phẫu, dễ quan sát đường cắt xương"><span class="mat-swatch" style="background:#D9BFA0;"></span>Xương Vỏ Ấm</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneRadiology" onclick="setRenderMode('boneRadiology')" title="Tông xám X-Quang tương phản cao, đọc cấu trúc xoang & bờ hàm"><span class="mat-swatch" style="background:#C9CED4;"></span>X-Quang CT</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneSurgical" onclick="setRenderMode('boneSurgical')" title="Vàng xương 3D tương phản mạnh với nét vẽ phác hoạ tím/xanh"><span class="mat-swatch" style="background:#D4B475;"></span>Vàng Xương 3D</button>
+                </div>
+            </div>
+            <!-- IOS Intraoral Tooth Color Presets -->
+            <div style="margin-top: 6px;">
+                <div class="setting-label" style="margin-bottom: 5px; font-size: 11px; color: #B8E1FF;">Màu răng IOS</div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothA2" onclick="setRenderMode('toothA2')" title="Màu men răng tự nhiên chuẩn Vita A2 kèm độ bóng men"><span class="mat-swatch" style="background:#EAE1C9;"></span>Men Răng A2</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothA1" onclick="setRenderMode('toothA1')" title="Màu men răng sáng Vita A1, cân bằng ánh sáng chống cháy trắng"><span class="mat-swatch" style="background:#F1EEE3;"></span>Men Sáng A1</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothStone" onclick="setRenderMode('toothStone')" title="Màu mẫu thạch cao xanh chỉnh nha/Exocad, dễ đọc khớp cắn"><span class="mat-swatch" style="background:#9DBAD1;"></span>Thạch Cao Xanh</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothIvoryMatte" onclick="setRenderMode('toothIvoryMatte')" title="Bề mặt lì chống chói khi kiểm tra đường hoàn tất và vẽ phác hoạ"><span class="mat-swatch" style="background:#DFD3B8;"></span>Răng Nền Mờ</button>
                 </div>
             </div>
                         <!-- Photographic Skin Tone & Color Tuning -->
@@ -5552,6 +5590,16 @@
                     else btn.classList.remove('active');
                 }
             };
+            const MATERIAL_PRESETS = {
+                boneIvory: { color: 0xe4dac2, shininess: 18, specular: 0x3b352a, ambient: 0.56, head: 0.62, dir1: 0.28, dir2: 0.20 },
+                boneCortical: { color: 0xd9bfa0, shininess: 24, specular: 0x453425, ambient: 0.55, head: 0.64, dir1: 0.28, dir2: 0.20 },
+                boneRadiology: { color: 0xc9ced4, shininess: 30, specular: 0x555c66, ambient: 0.48, head: 0.72, dir1: 0.34, dir2: 0.20 },
+                boneSurgical: { color: 0xd4b475, shininess: 28, specular: 0x544424, ambient: 0.54, head: 0.64, dir1: 0.30, dir2: 0.22 },
+                toothA2: { color: 0xeae1c9, shininess: 72, specular: 0x7c7a72, ambient: 0.54, head: 0.60, dir1: 0.30, dir2: 0.22 },
+                toothA1: { color: 0xf1eee3, shininess: 85, specular: 0x8a8c90, ambient: 0.48, head: 0.58, dir1: 0.28, dir2: 0.22 },
+                toothStone: { color: 0x9dbad1, shininess: 8, specular: 0x1c252d, ambient: 0.54, head: 0.64, dir1: 0.32, dir2: 0.22 },
+                toothIvoryMatte: { color: 0xdfd3b8, shininess: 6, specular: 0x181510, ambient: 0.56, head: 0.60, dir1: 0.28, dir2: 0.20 },
+            };
             window.updateLightingSettings = function() {
                 const b = parseFloat(document.getElementById('light-brightness').value) || 1.0;
                 const c = parseFloat(document.getElementById('light-contrast').value) || 1.0;
@@ -5562,22 +5610,26 @@
                 if (valB) valB.innerText = b.toFixed(2);
                 if (valC) valC.innerText = c.toFixed(2);
                 if (valS) valS.innerText = s.toFixed(0);
+                const preset = MATERIAL_PRESETS[currentRenderMode] || null;
                 if (typeof ambientLight !== 'undefined' && ambientLight) {
-                    ambientLight.intensity = 0.85 * b;
+                    ambientLight.intensity = (preset ? preset.ambient : 0.85) * b;
                 }
                 if (typeof headLight !== 'undefined' && headLight) {
-                    headLight.intensity = 0.55 * b * c;
+                    headLight.intensity = (preset ? preset.head : 0.55) * b * c;
                 }
                 if (typeof dirLight1 !== 'undefined' && dirLight1) {
-                    dirLight1.intensity = 0.15 * b * c;
+                    dirLight1.intensity = (preset ? preset.dir1 : 0.15) * b * c;
                 }
                 if (typeof dirLight2 !== 'undefined' && dirLight2) {
-                    dirLight2.intensity = 0.15 * b * c;
+                    dirLight2.intensity = (preset ? preset.dir2 : 0.15) * b * c;
                 }
                 if (typeof targetObject !== 'undefined' && targetObject) {
                     targetObject.traverse((child) => {
                         if (child.isMesh && child.material) {
-                            if (s === 0) {
+                            if (preset && s === 0) {
+                                child.material.shininess = preset.shininess;
+                                if (child.material.specular) child.material.specular.setHex(preset.specular);
+                            } else if (s === 0) {
                                 child.material.shininess = 0;
                                 if (child.material.specular) child.material.specular.setHex(0x000000);
                             } else {
@@ -5621,10 +5673,18 @@
                 document.querySelectorAll('.mat-mode-btn').forEach(btn => btn.classList.remove('active'));
                 const activeBtn = document.getElementById('btn-mode-' + (mode === 'wireframe' ? 'wire' : mode));
                 if (activeBtn) activeBtn.classList.add('active');
+                const preset = MATERIAL_PRESETS[mode] || null;
                 if (typeof targetObject !== 'undefined' && targetObject) {
                     targetObject.traverse((child) => {
                         if (child.isMesh && child.material) {
-                            if (mode === 'texture') {
+                            if (preset) {
+                                child.material.map = null;
+                                child.material.wireframe = false;
+                                child.material.vertexColors = false;
+                                child.material.color.setHex(preset.color);
+                                if (child.material.shininess !== undefined) child.material.shininess = preset.shininess;
+                                if (child.material.specular) child.material.specular.setHex(preset.specular);
+                            } else if (mode === 'texture') {
                                 const activeTex = loadedFaceTexture || window.loadedFaceTexture || (child.material && child.material.userData && child.material.userData.originalMap) || null;
                                 if (activeTex) {
                                     child.material.map = activeTex;
@@ -5663,7 +5723,11 @@
                             child.material.needsUpdate = true;
                         }
                     });
-                    if (renderer && scene && camera) renderer.render(scene, camera);
+                }
+                if (typeof window.updateLightingSettings === 'function' && mode !== 'clay' && mode !== 'wireframe') {
+                    window.updateLightingSettings();
+                } else if (renderer && scene && camera) {
+                    renderer.render(scene, camera);
                 }
             };
             window.toggleSurfaceSmoothing = function() {

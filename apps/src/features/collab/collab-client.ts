@@ -1,6 +1,6 @@
 import { uuid4 } from "@/shared/lib/uuid4";
 import { json } from "@/shared/api/client";
-import { applyOp, inverseOf, type ChatMessage, type ClientMessage, type LockKind, type MarkState, type Op, type Peer, type Rejection, type RtcPeerState, type RtcSignalKind, type ServerMessage, type StudioCamera } from "@/features/collab/collab-protocol";
+import { applyOp, inverseOf, type ActiveModel, type ChatMessage, type ClientMessage, type LockKind, type MarkState, type Op, type Peer, type PlanItem, type PlanPhase, type PlanStatus, type Rejection, type RtcPeerState, type RtcSignalKind, type ServerMessage, type StudioCamera } from "@/features/collab/collab-protocol";
 
 export const OFFLINE_QUEUE_MS = 60000;
 export type CollabStatus = "connecting" | "live" | "offline" | "closed";
@@ -19,6 +19,12 @@ export type CollabEvents = {
   onSnapshot(version: number, savedAt: string, by: string | null): void;
   onChatHistory?(messages: ChatMessage[]): void;
   onChat?(message: ChatMessage): void;
+  onPlanHistory?(items: PlanItem[]): void;
+  onPlanAdd?(item: PlanItem): void;
+  onPlanUpdate?(item: PlanItem): void;
+  onPlanDelete?(id: number): void;
+  onModelSwitch?(model: ActiveModel, by: string): void;
+  onActiveModel?(model: ActiveModel | null): void;
   onRtcPeers?(peers: Record<string, RtcPeerState>): void;
   onRtcSignal?(from: string, kind: RtcSignalKind, payload: Record<string, unknown> | null): void;
   onRtcHands?(hands: string[], info?: { by?: string; conn?: string; raised?: boolean }): void;
@@ -142,6 +148,8 @@ export class CollabClient {
         this.events.onWelcome(message.you, this.marks(), message.seq, message.files_version);
         this.events.onPeers(message.peers);
         if (message.chat) this.events.onChatHistory?.(message.chat);
+        if (message.plan) this.events.onPlanHistory?.(message.plan);
+        if (message.active_model !== undefined) this.events.onActiveModel?.(message.active_model);
         if (message.rtc_peers) this.events.onRtcPeers?.(message.rtc_peers);
         if (message.rtc_hands) this.events.onRtcHands?.(message.rtc_hands);
         let dropped = false;
@@ -225,6 +233,18 @@ export class CollabClient {
         break;
       case "chat.msg":
         this.events.onChat?.(message.msg);
+        break;
+      case "plan.add":
+        this.events.onPlanAdd?.(message.item);
+        break;
+      case "plan.update":
+        this.events.onPlanUpdate?.(message.item);
+        break;
+      case "plan.delete":
+        this.events.onPlanDelete?.(message.id);
+        break;
+      case "model.switch":
+        this.events.onModelSwitch?.({ job_id: message.job_id, title: message.title }, message.by);
         break;
       case "rtc.peers":
         this.events.onRtcPeers?.(message.peers);
@@ -314,6 +334,20 @@ export class CollabClient {
   }
   sendCameraSync(camera: StudioCamera): boolean {
     return this.sendControl({ t: "camera.sync", camera });
+  }
+  sendPlanAdd(phase: PlanPhase, text: string, modelLabel?: string | null, status?: PlanStatus): boolean {
+    const clean = text.trim().slice(0, 500);
+    if (!clean) return false;
+    return this.sendControl({ t: "plan.add", phase, text: clean, model_label: modelLabel ?? null, status });
+  }
+  sendPlanUpdate(id: number, patch: { phase?: PlanPhase; text?: string; status?: PlanStatus }): boolean {
+    return this.sendControl({ t: "plan.update", id, ...patch });
+  }
+  sendPlanDelete(id: number): boolean {
+    return this.sendControl({ t: "plan.delete", id });
+  }
+  sendModelSwitch(jobId: string, title?: string): boolean {
+    return this.sendControl({ t: "model.switch", job_id: jobId, title });
   }
   undo(): boolean {
     if (Array.from(this.pending.values()).some(item => item.undo)) return false;

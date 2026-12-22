@@ -5,8 +5,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://accessory-discretion-nasa-catalogs.trycloudflare.com/api/:path*" },
-    { "source": "/health", "destination": "https://accessory-discretion-nasa-catalogs.trycloudflare.com/health" },
+    { "source": "/api/:path*", "destination": "https://lightweight-food-provides-concept.trycloudflare.com/api/:path*" },
+    { "source": "/health", "destination": "https://lightweight-food-provides-concept.trycloudflare.com/health" },
     { "source": "/about", "destination": "/about/index.html" },
     { "source": "/about/", "destination": "/about/index.html" },
     { "source": "/((?!api/|health|assets/|about/).*)", "destination": "/index.html" }
@@ -17,7 +17,7 @@
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "Permissions-Policy", "value": "camera=(self \"https://meet.jit.si\"), microphone=(self \"https://meet.jit.si\"), display-capture=(self \"https://meet.jit.si\"), fullscreen=(self \"https://meet.jit.si\")" }
+        { "key": "Permissions-Policy", "value": "camera=(self), microphone=(self), display-capture=(self), fullscreen=(self)" }
       ]
     }
   ]

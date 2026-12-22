@@ -9,6 +9,13 @@ export type LockKind = "mesh" | "texture";
 export type ChatMessage = {
   id: number; conn: string; name: string; color: string; role: CanvasRole; text: string; at: string;
 };
+export type PlanPhase = "preop" | "osteotomy" | "fixation" | "postop" | "note";
+export type PlanStatus = "proposed" | "approved" | "done";
+export type PlanItem = {
+  id: number; conn: string; name: string; color: string; role: CanvasRole; guest?: boolean;
+  phase: PlanPhase; text: string; status: PlanStatus; model_label?: string | null; at: string;
+};
+export type ActiveModel = { job_id: string; title: string };
 export type RtcPeerState = { audio: boolean; video: boolean };
 export type RtcSignalKind = "offer" | "answer" | "candidate" | "leave";
 export type StudioCamera = {
@@ -20,7 +27,7 @@ export type StudioCamera = {
 };
 export type Rejection = "stale" | "forbidden" | "invalid" | "limit";
 export type ServerMessage =
-  | { t: "welcome"; you: Peer; seq: number; marks: MarkState[]; peers: Peer[]; files_version?: number; chat?: ChatMessage[]; rtc_peers?: Record<string, RtcPeerState>; rtc_hands?: string[] }
+  | { t: "welcome"; you: Peer; seq: number; marks: MarkState[]; peers: Peer[]; files_version?: number; chat?: ChatMessage[]; plan?: PlanItem[]; active_model?: ActiveModel | null; rtc_peers?: Record<string, RtcPeerState>; rtc_hands?: string[] }
   | { t: "op"; seq: number; actor: string | null; cid: string; op: Op }
   | { t: "nack"; cid: string; reason: Rejection }
   | { t: "presence"; peers: Peer[] }
@@ -31,6 +38,10 @@ export type ServerMessage =
   | { t: "lock"; by: Peer | null; kind: LockKind | null }
   | { t: "snapshot"; version: number; saved_at: string; by: string | null }
   | { t: "chat.msg"; msg: ChatMessage }
+  | { t: "plan.add"; item: PlanItem }
+  | { t: "plan.update"; item: PlanItem }
+  | { t: "plan.delete"; id: number }
+  | { t: "model.switch"; job_id: string; title: string; by: string }
   | { t: "rtc.peers"; peers: Record<string, RtcPeerState> }
   | { t: "rtc.signal"; from: string; kind: RtcSignalKind; payload: Record<string, unknown> | null }
   | { t: "rtc.hands"; hands: string[]; by?: string; conn?: string; raised?: boolean }
@@ -42,6 +53,10 @@ export type ClientMessage =
   | { t: "lock.request"; kind: LockKind }
   | { t: "lock.release" | "lock.renew"; token: string }
   | { t: "chat.send"; text: string }
+  | { t: "plan.add"; phase: PlanPhase; text: string; model_label?: string | null; status?: PlanStatus }
+  | { t: "plan.update"; id: number; phase?: PlanPhase; text?: string; status?: PlanStatus }
+  | { t: "plan.delete"; id: number }
+  | { t: "model.switch"; job_id: string; title?: string }
   | { t: "rtc.state"; active: boolean; audio: boolean; video: boolean }
   | { t: "rtc.signal"; to: string; kind: RtcSignalKind; payload: Record<string, unknown> | null }
   | { t: "rtc.hand"; raised: boolean }

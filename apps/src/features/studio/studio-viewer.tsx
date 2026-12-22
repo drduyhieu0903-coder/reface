@@ -1,16 +1,16 @@
 import { reconstructionKeys } from "@/features/reconstruction";
 import { studioKeys } from "@/features/studio/keys";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { History, Loader2, MoreHorizontal, Undo2 } from "lucide-react";
-import { ApiError, request } from "@/shared/api/client";
-import { isCanvasEditReason, listCanvasVersions, restoreCanvasVersion, type CanvasEditReason } from "@/features/studio/api";
+import { History, Layers, Loader2, MoreHorizontal, Undo2 } from "lucide-react";
+import { ApiError, json, request } from "@/shared/api/client";
+import { canvasesPath, isCanvasEditReason, listCanvasVersions, restoreCanvasVersion, type CanvasEditReason, type SharedCanvas } from "@/features/studio/api";
 import { jobsPath } from "@/shared/api/jobs";
-import { type CanvasRole } from "@/shared/api/types";
-import { CollabClient, liveUrl, type ChatMessage, type CloseReason, type CollabStatus, type RtcPeerState } from "@/features/collab";
+import { type CanvasRole, type Job } from "@/shared/api/types";
+import { CollabClient, liveUrl, type ActiveModel, type ChatMessage, type CloseReason, type CollabStatus, type PlanItem, type RtcPeerState } from "@/features/collab";
 import { STUDIO_MESSAGES, type LockKind, type Op, type Peer, type StudioCamera } from "@/features/collab";
 import { CanvasPresence } from "@/features/studio/canvas-presence";
-import { StudioMeet, type IncomingRtcSignal } from "@/features/studio/studio-meet";
+import { StudioMeet, type IncomingRtcSignal, type SwitchableModel } from "@/features/studio/studio-meet";
 import { VersionHistory } from "@/features/studio/version-history";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
@@ -64,6 +64,8 @@ export function StudioViewer({ jobId, role, onClosed }: {
   const [saveError, setSaveError] = useState("");
   const [undoError, setUndoError] = useState("");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [planItems, setPlanItems] = useState<PlanItem[]>([]);
+  const [activeModel, setActiveModel] = useState<ActiveModel | null>(null);
   const [rtcPeers, setRtcPeers] = useState<Record<string, RtcPeerState>>({});
   const rtcSignalBusRef = useRef<((sig: IncomingRtcSignal) => void) | null>(null);
   const [raisedHands, setRaisedHands] = useState<string[]>([]);
@@ -99,13 +101,57 @@ export function StudioViewer({ jobId, role, onClosed }: {
   const closedRef = useRef(onClosed);
   closedRef.current = onClosed;
 
+  const displayJobId = activeModel?.job_id || jobId;
+  const isAlternateModel = displayJobId !== jobId;
+
   const page = useQuery({
-    queryKey: studioKeys.page(jobId, frameLoad),
-    queryFn: ({ signal }) => loadStudio(jobId, signal),
+    queryKey: studioKeys.page(displayJobId, frameLoad),
+    queryFn: ({ signal }) => loadStudio(displayJobId, signal),
     staleTime: Infinity,
     gcTime: 0,
     refetchOnWindowFocus: false,
+    placeholderData: (prev) => prev,
   });
+  const ownJobs = useQuery({
+    queryKey: reconstructionKeys.jobs,
+    queryFn: ({ signal }) => json<{ items: Job[] }>(jobsPath, { signal }),
+    enabled: status === "live" && effectiveRole !== "viewer",
+    staleTime: 30_000,
+  });
+  const sharedJobs = useQuery({
+    queryKey: studioKeys.shared,
+    queryFn: ({ signal }) => json<{ items: SharedCanvas[] }>(`${canvasesPath}/shared-with-me`, { signal }),
+    enabled: status === "live" && effectiveRole !== "viewer",
+    staleTime: 30_000,
+  });
+  const availableModels = useMemo<SwitchableModel[]>(() => {
+    const byId = new Map<string, SwitchableModel>();
+    const ownItems = Array.isArray(ownJobs.data?.items) ? ownJobs.data.items : [];
+    ownItems
+      .filter((j) => j.status === "succeeded")
+      .forEach((j) => {
+        byId.set(j.id, {
+          id: j.id,
+          title: (j.project_name || j.input_filename || j.id).trim(),
+          subtitle: /\.(stl|ply|obj)$/i.test(j.input_filename || "") ? "Mô hình 3D (CBCT / IOS / Scan)" : "Tái tạo 3D khuôn mặt",
+        });
+      });
+    const sharedItems = Array.isArray(sharedJobs.data?.items) ? sharedJobs.data.items : [];
+    sharedItems.forEach((s) => {
+      if (!byId.has(s.id)) {
+        byId.set(s.id, {
+          id: s.id,
+          title: (s.project_name || s.id).trim(),
+          subtitle: s.owner_name ? `Chia sẻ bởi ${s.owner_name}` : "Mô hình được chia sẻ",
+        });
+      }
+    });
+    return Array.from(byId.values());
+  }, [ownJobs.data, sharedJobs.data]);
+  const primaryModelTitle = useMemo(
+    () => availableModels.find((m) => m.id === jobId)?.title || "Ca chính",
+    [availableModels, jobId],
+  );
   const versions = useQuery({
     queryKey: studioKeys.versions(jobId),
     queryFn: ({ signal }) => listCanvasVersions(jobId, signal),
@@ -228,6 +274,17 @@ export function StudioViewer({ jobId, role, onClosed }: {
       onSnapshot: (version, _savedAt, by) => applySnapshot(version, by),
       onChatHistory: (items) => setChatMessages(items),
       onChat: (msg) => setChatMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev.slice(-199), msg])),
+      onPlanHistory: (items) => setPlanItems(items),
+      onPlanAdd: (item) => setPlanItems((prev) => (prev.some((p) => p.id === item.id) ? prev : [...prev.slice(-199), item])),
+      onPlanUpdate: (item) => setPlanItems((prev) => prev.map((p) => (p.id === item.id ? item : p))),
+      onPlanDelete: (id) => setPlanItems((prev) => prev.filter((p) => p.id !== id)),
+      onActiveModel: (model) => setActiveModel(model && model.job_id !== jobId ? model : null),
+      onModelSwitch: (model, by) => {
+        setActiveModel(model.job_id === jobId ? null : model);
+        setNotice(`🧊 ${by} đã chuyển sang mô hình: ${model.title}`);
+        if (noticeTimer.current !== null) clearTimeout(noticeTimer.current);
+        noticeTimer.current = setTimeout(() => setNotice(""), 4500);
+      },
       onRtcPeers: (items) => setRtcPeers(items),
       onRtcSignal: (from, kind, payload) => {
         rtcSeqRef.current += 1;
@@ -255,7 +312,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
     current.ready = true;
     current.refreshing = false;
     current.filesVersion = page.data?.filesVersion ?? null;
-    post(STUDIO_MESSAGES.MODE, { role: room.current.role, live: true });
+    post(STUDIO_MESSAGES.MODE, { role: isAlternateModel ? "viewer" : room.current.role, live: true });
     post(STUDIO_MESSAGES.FOCUS_STATE, { on: focusedRef.current });
     postLock();
     if (!room.current.connection) connectLive();
@@ -264,7 +321,9 @@ export function StudioViewer({ jobId, role, onClosed }: {
       current.camera = null;
     }
     const connection = room.current.connection;
-    if (connection && room.current.status === "live") post(STUDIO_MESSAGES.RESET, { marks: connection.marks() });
+    if (connection && room.current.status === "live" && !isAlternateModel) {
+      post(STUDIO_MESSAGES.RESET, { marks: connection.marks() });
+    }
     renderCursors();
   }
 
@@ -529,6 +588,23 @@ export function StudioViewer({ jobId, role, onClosed }: {
         </Dialog>
       </div>
       <div className="studio-stage" style={frameHeight}>
+        {isAlternateModel && activeModel && (
+          <div className="pointer-events-none absolute inset-x-0 top-3 z-40 flex justify-center px-3">
+            <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-violet-400/60 bg-slate-950/90 px-3 py-1 text-[11px] font-semibold text-violet-100 shadow-lg backdrop-blur">
+              <Layers size={12} className="text-violet-300" />
+              <span className="max-w-52 truncate">Đang xem kèm: {activeModel.title} · Giữ nguyên phòng họp</span>
+              {(effectiveRole === "owner" || effectiveRole === "editor") && (
+                <button
+                  type="button"
+                  onClick={() => room.current.connection?.sendModelSwitch?.(jobId, primaryModelTitle)}
+                  className="rounded-full bg-violet-600 px-2 py-0.5 text-[10px] text-white hover:bg-violet-500"
+                >
+                  Về ca chính
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         {page.isPending ? (
           <div className="studio-placeholder scan-sweep">
             <Loading text={frameLoad ? "Đang tải phiên bản mới…" : "Đang tải Studio 3D…"} />
@@ -537,7 +613,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
           <iframe
             ref={frame}
             onLoad={frameLoaded}
-            key={`${jobId}-${frameLoad}`}
+            key={`${displayJobId}-${frameLoad}`}
             title="Studio 3D"
             className="studio-frame"
             srcDoc={page.data.html}
@@ -552,6 +628,14 @@ export function StudioViewer({ jobId, role, onClosed }: {
           you={you}
           peers={peers}
           messages={chatMessages}
+          planItems={planItems}
+          onAddPlan={(phase, text, modelLabel) => room.current.connection?.sendPlanAdd?.(phase, text, modelLabel)}
+          onUpdatePlan={(id, patch) => room.current.connection?.sendPlanUpdate?.(id, patch)}
+          onDeletePlan={(id) => room.current.connection?.sendPlanDelete?.(id)}
+          activeModel={activeModel}
+          primaryModelTitle={primaryModelTitle}
+          availableModels={availableModels}
+          onSwitchModel={(modelId, title) => room.current.connection?.sendModelSwitch?.(modelId, title)}
           rtcPeers={rtcPeers}
           signalBusRef={rtcSignalBusRef}
           onSendChat={(text) => room.current.connection?.sendChat?.(text)}

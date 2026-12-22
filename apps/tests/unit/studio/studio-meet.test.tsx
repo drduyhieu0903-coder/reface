@@ -256,4 +256,65 @@ describe("StudioMeet viewer & calling optimizations", () => {
       expect(pc.receivedCandidates).toHaveLength(5);
     });
   });
+
+  it("removes third-party Jitsi Meet and provides surgical plan board and persistent model switcher", async () => {
+    const onAddPlan = vi.fn();
+    const onUpdatePlan = vi.fn();
+    const onSwitchModel = vi.fn();
+    render(
+      <StudioMeet
+        jobId="job-face"
+        live
+        you="c1"
+        peers={peers}
+        messages={[]}
+        planItems={[
+          {
+            id: 1,
+            conn: "c2",
+            name: "BS Khách",
+            color: "#10b981",
+            role: "viewer",
+            phase: "osteotomy",
+            text: "Cắt Le Fort I tiến 4mm",
+            status: "proposed",
+            model_label: "CBCT Hàm Mặt",
+            at: "2026-12-22T12:00:00Z",
+          },
+        ]}
+        onAddPlan={onAddPlan}
+        onUpdatePlan={onUpdatePlan}
+        primaryModelTitle="Facial Scan"
+        activeModel={{ job_id: "job-cbct", title: "CBCT Hàm Mặt" }}
+        availableModels={[
+          { id: "job-face", title: "Facial Scan" },
+          { id: "job-cbct", title: "CBCT Hàm Mặt", subtitle: "Mô hình 3D (CBCT / IOS / Scan)" },
+        ]}
+        onSwitchModel={onSwitchModel}
+        rtcPeers={{}}
+        onSendChat={vi.fn()}
+        onRtcState={vi.fn()}
+        onRtcSignal={vi.fn()}
+        canModerate
+      />,
+    );
+
+    // Third-party Jitsi login button is completely removed
+    expect(screen.queryByRole("button", { name: /^Meet$/i })).toBeNull();
+
+    // Surgical plan tab
+    await userEvent.click(screen.getByRole("button", { name: "Kế hoạch phẫu thuật" }));
+    expect(screen.getByText("Cắt Le Fort I tiến 4mm")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: /Đề xuất/i }));
+    expect(onUpdatePlan).toHaveBeenCalledWith(1, { status: "approved" });
+
+    await userEvent.type(screen.getByPlaceholderText(/Nhập bước mổ/i), "Đặt nẹp chữ L hai bên");
+    await userEvent.click(screen.getByRole("button", { name: "Ghi vào kế hoạch" }));
+    expect(onAddPlan).toHaveBeenCalledWith("osteotomy", "Đặt nẹp chữ L hai bên", "CBCT Hàm Mặt");
+
+    // Multi-model switcher without leaving the meeting
+    await userEvent.click(screen.getByRole("button", { name: "Chuyển mô hình 3D" }));
+    await userEvent.click(screen.getByRole("button", { name: /Facial Scan/i }));
+    expect(onSwitchModel).toHaveBeenCalledWith("job-face", "Facial Scan");
+  });
 });

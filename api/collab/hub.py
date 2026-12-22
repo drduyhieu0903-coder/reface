@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import re
 import time
 import uuid
 from collections.abc import Callable
@@ -17,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 
 from api.sharing.access import CanvasRole, resolve_canvas_access
 from api.auth import Principal
+from api.jobs.models import ReconstructionRecord
 from api.models import User, utcnow
 from api.sharing.service import resolve_public_canvas
 from .docs import Applied, DocStore
@@ -27,6 +29,9 @@ ROOM_CAPACITY = 10
 FLUSH_IDLE_SECONDS = 30
 LOCK_TTL_SECONDS = 120
 PERIODIC_VERSION_SECONDS = 600
+PLAN_PHASES = ("preop", "osteotomy", "fixation", "postop", "note")
+PLAN_STATUSES = ("proposed", "approved", "done")
+MODEL_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 PEER_COLORS = ("#2349F0", "#E5484D", "#30A46C", "#F76B15", "#8E4EC6", "#0090FF", "#D6409F", "#12A594", "#FFB224", "#6E56CF")
 log = logging.getLogger(__name__)
 SnapshotResult = TypeVar("SnapshotResult")
@@ -91,6 +96,9 @@ class _Room:
     last_version_at: float = 0.0
     chat: list[dict] = field(default_factory=list)
     chat_seq: int = 0
+    plan: list[dict] = field(default_factory=list)
+    plan_seq: int = 0
+    active_model: dict | None = None
     rtc_peers: dict[str, dict] = field(default_factory=dict)
     hands: set[str] = field(default_factory=set)
 
@@ -170,7 +178,7 @@ class CanvasHub:
                     await guest.send_json(event)
                 except PEER_DISCONNECTED:
                     room.guests.discard(guest)
-        elif kind in ("presence", "chat.msg", "rtc.peers", "rtc.signal", "rtc.hands", "rtc.mute_all", "camera.sync", "cursor"):
+        elif kind in ("presence", "chat.msg", "rtc.peers", "rtc.signal", "rtc.hands", "rtc.mute_all", "camera.sync", "cursor", "model.switch", "plan.add", "plan.update", "plan.delete"):
             for gpeer in list(room.guest_peers.values()):
                 if gpeer.conn != exclude:
                     try:
@@ -207,6 +215,14 @@ class CanvasHub:
         if room and (lease := self._active_lease(room)):
             return room.peers[lease.conn]
         return None
+
+    def is_active_model(self, room_job_id: str, model_id: str) -> bool:
+        if model_id == room_job_id:
+            return True
+        room = self.rooms.get(room_job_id)
+        if not room or not room.active_model:
+            return False
+        return room.active_model.get("job_id") == model_id
 
     def _lock_message(self, room: _Room) -> dict:
         lease = self._active_lease(room)
@@ -367,6 +383,8 @@ class CanvasHub:
                 "marks": list(doc.marks.values()), "peers": self._all_participants(room),
                 "files_version": latest.files_version if latest else 0,
                 "chat": list(room.chat),
+                "plan": list(room.plan),
+                "active_model": room.active_model,
                 "rtc_peers": dict(room.rtc_peers),
                 "rtc_hands": sorted(room.hands)})
             if self._active_lease(room):
@@ -401,6 +419,8 @@ class CanvasHub:
                 "peers": self._all_participants(room),
                 "files_version": latest.files_version if latest else 0,
                 "chat": list(room.chat),
+                "plan": list(room.plan),
+                "active_model": room.active_model,
                 "rtc_peers": dict(room.rtc_peers),
                 "rtc_hands": sorted(room.hands),
             })
@@ -442,6 +462,53 @@ class CanvasHub:
                 if len(room.chat) > 200:
                     del room.chat[:-200]
                 await self._broadcast(room, {"t": "chat.msg", "msg": msg})
+            elif kind == "plan.add":
+                raw_text = message.get("text")
+                if not isinstance(raw_text, str):
+                    await guest.websocket.close(4400)
+                    return
+                text = raw_text.strip()[:500]
+                if not text:
+                    return
+                phase = message.get("phase") if message.get("phase") in PLAN_PHASES else "note"
+                raw_model = message.get("model_label")
+                model_label = raw_model.strip()[:80] if isinstance(raw_model, str) and raw_model.strip() else None
+                room.plan_seq += 1
+                item = {
+                    "id": room.plan_seq,
+                    "conn": guest.conn,
+                    "name": guest.name,
+                    "color": guest.color,
+                    "role": "viewer",
+                    "guest": True,
+                    "phase": phase,
+                    "text": text,
+                    "status": "proposed",
+                    "model_label": model_label,
+                    "at": utcnow().isoformat(),
+                }
+                room.plan.append(item)
+                if len(room.plan) > 200:
+                    del room.plan[:-200]
+                await self._broadcast(room, {"t": "plan.add", "item": item})
+            elif kind == "plan.update":
+                item_id = message.get("id")
+                target = next((it for it in room.plan if it["id"] == item_id), None)
+                if target is None or target.get("conn") != guest.conn:
+                    return
+                raw_text = message.get("text")
+                if isinstance(raw_text, str) and raw_text.strip():
+                    target["text"] = raw_text.strip()[:500]
+                if message.get("phase") in PLAN_PHASES:
+                    target["phase"] = message["phase"]
+                await self._broadcast(room, {"t": "plan.update", "item": dict(target)})
+            elif kind == "plan.delete":
+                item_id = message.get("id")
+                target = next((it for it in room.plan if it["id"] == item_id), None)
+                if target is None or target.get("conn") != guest.conn:
+                    return
+                room.plan.remove(target)
+                await self._broadcast(room, {"t": "plan.delete", "id": item_id})
             elif kind == "rtc.state":
                 if bool(message.get("active")):
                     room.rtc_peers[guest.conn] = {
@@ -638,6 +705,90 @@ class CanvasHub:
                 if len(room.chat) > 200:
                     del room.chat[:-200]
                 await self._broadcast(room, {"t": "chat.msg", "msg": msg})
+            elif kind == "plan.add":
+                raw_text = message.get("text")
+                if not isinstance(raw_text, str):
+                    await peer.websocket.close(4400)
+                    return
+                text = raw_text.strip()[:500]
+                if not text:
+                    return
+                phase = message.get("phase") if message.get("phase") in PLAN_PHASES else "osteotomy"
+                raw_model = message.get("model_label")
+                model_label = raw_model.strip()[:80] if isinstance(raw_model, str) and raw_model.strip() else None
+                initial_status = "approved" if peer.role in ("owner", "editor") and message.get("status") == "approved" else "proposed"
+                room.plan_seq += 1
+                item = {
+                    "id": room.plan_seq,
+                    "conn": peer.conn,
+                    "name": peer.name,
+                    "color": peer.color,
+                    "role": peer.role,
+                    "phase": phase,
+                    "text": text,
+                    "status": initial_status,
+                    "model_label": model_label,
+                    "at": utcnow().isoformat(),
+                }
+                room.plan.append(item)
+                if len(room.plan) > 200:
+                    del room.plan[:-200]
+                await self._broadcast(room, {"t": "plan.add", "item": item})
+            elif kind == "plan.update":
+                item_id = message.get("id")
+                target = next((it for it in room.plan if it["id"] == item_id), None)
+                if target is None:
+                    return
+                is_mod = peer.role in ("owner", "editor")
+                if not is_mod and target.get("conn") != peer.conn:
+                    return
+                raw_text = message.get("text")
+                if isinstance(raw_text, str) and raw_text.strip():
+                    target["text"] = raw_text.strip()[:500]
+                if message.get("phase") in PLAN_PHASES:
+                    target["phase"] = message["phase"]
+                if is_mod and message.get("status") in PLAN_STATUSES:
+                    target["status"] = message["status"]
+                await self._broadcast(room, {"t": "plan.update", "item": dict(target)})
+            elif kind == "plan.delete":
+                item_id = message.get("id")
+                target = next((it for it in room.plan if it["id"] == item_id), None)
+                if target is None:
+                    return
+                if peer.role not in ("owner", "editor") and target.get("conn") != peer.conn:
+                    return
+                room.plan.remove(target)
+                await self._broadcast(room, {"t": "plan.delete", "id": item_id})
+            elif kind == "model.switch":
+                if peer.role not in ("owner", "editor"):
+                    return
+                raw_id = message.get("job_id")
+                target_id = raw_id.strip() if isinstance(raw_id, str) and raw_id.strip() else job_id
+                if target_id == job_id:
+                    room.active_model = None
+                    raw_title = message.get("title")
+                    title = raw_title.strip()[:120] if isinstance(raw_title, str) and raw_title.strip() else "Ca chính"
+                    await self._broadcast(room, {"t": "model.switch", "job_id": job_id, "title": title, "by": peer.name})
+                    return
+                if not MODEL_ID_RE.fullmatch(target_id):
+                    return
+                def verify_target():
+                    with self.docs.database.session() as session:
+                        user = session.get(User, peer.user_id)
+                        if user is None or not user.is_active:
+                            return None
+                        principal = Principal(user.id, user.email, user.role, uuid.UUID(int=0), utcnow(), user.is_active, user.created_at)
+                        if resolve_canvas_access(session, target_id, principal) is None:
+                            return None
+                        rec = session.get(ReconstructionRecord, target_id)
+                        if rec is None or rec.status != "succeeded":
+                            return None
+                        return (rec.payload or {}).get("project_name") or target_id
+                verified_title = await run_in_threadpool(verify_target)
+                if verified_title is None:
+                    return
+                room.active_model = {"job_id": target_id, "title": str(verified_title)[:120]}
+                await self._broadcast(room, {"t": "model.switch", "job_id": target_id, "title": room.active_model["title"], "by": peer.name})
             elif kind == "rtc.state":
                 active = bool(message.get("active"))
                 if active:

@@ -9,11 +9,13 @@ import { StudioMeet, type IncomingRtcSignal } from "@/features/studio/studio-mee
 import {
   applyOp,
   STUDIO_MESSAGES,
+  type ActiveModel,
   type ChatMessage,
   type Mark,
   type MarkState,
   type Op,
   type Peer,
+  type PlanItem,
   type RtcPeerState,
   type RtcSignalKind,
   type StudioCamera,
@@ -30,6 +32,8 @@ type GuestEvent =
       you?: Peer;
       peers?: Peer[];
       chat?: ChatMessage[];
+      plan?: PlanItem[];
+      active_model?: ActiveModel | null;
       rtc_peers?: Record<string, RtcPeerState>;
       rtc_hands?: string[];
     }
@@ -38,6 +42,10 @@ type GuestEvent =
   | { t: "presence"; peers: Peer[] }
   | { t: "cursor"; conn: string; p: [number, number, number] | null }
   | { t: "chat.msg"; msg: ChatMessage }
+  | { t: "plan.add"; item: PlanItem }
+  | { t: "plan.update"; item: PlanItem }
+  | { t: "plan.delete"; id: number }
+  | { t: "model.switch"; job_id: string; title: string; by: string }
   | { t: "rtc.peers"; peers: Record<string, RtcPeerState> }
   | { t: "rtc.hands"; hands: string[]; by?: string; conn?: string; raised?: boolean }
   | { t: "rtc.mute_all"; by: string; from: string }
@@ -51,8 +59,11 @@ function publicWsUrl(): string {
   return `${scheme}//${location.host}/api/v1/public/canvas/live`;
 }
 
-function publicStudio(token: string, signal: AbortSignal, method: "GET" | "HEAD") {
-  return fetch(publicStudioPath, {
+function publicStudio(token: string, signal: AbortSignal, method: "GET" | "HEAD", modelId?: string) {
+  const url = modelId && method === "GET"
+    ? `${publicStudioPath}?model_id=${encodeURIComponent(modelId)}`
+    : publicStudioPath;
+  return fetch(url, {
     method, signal, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -88,6 +99,10 @@ function PublicCanvas({ token }: { token: string }) {
   const [you, setYou] = useState<string | null>(null);
   const [peers, setPeers] = useState<Peer[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [planItems, setPlanItems] = useState<PlanItem[]>([]);
+  const [activeModel, setActiveModel] = useState<ActiveModel | null>(null);
+  const activeModelRef = useRef<ActiveModel | null>(null);
+  activeModelRef.current = activeModel;
   const [rtcPeers, setRtcPeers] = useState<Record<string, RtcPeerState>>({});
   const [raisedHands, setRaisedHands] = useState<string[]>([]);
   const [muteAllEvent, setMuteAllEvent] = useState<{ seq: number; by: string } | null>(null);
@@ -106,17 +121,23 @@ function PublicCanvas({ token }: { token: string }) {
     return () => clearTimeout(t);
   }, [statusToast]);
 
-  const canvas = useQuery({
-    queryKey: studioKeys.publicCanvas(token),
+  const activeModelId = activeModel?.job_id ?? "";
+  const canvas = useQuery<{ html: string; version: number; modelId: string } | null>({
+    queryKey: studioKeys.publicCanvas(`${token}:${activeModelId}`),
     enabled: valid,
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
+    placeholderData: (prev) => prev,
     queryFn: async ({ signal }) => {
-      const response = await publicStudio(token, signal, "GET");
+      const response = await publicStudio(token, signal, "GET", activeModelId || undefined);
       if (response.status === 404) return null;
       if (!response.ok) throw new Error("Không thể tải canvas.");
-      return { html: await response.text(), version: Number(response.headers.get("X-Canvas-Files-Version")) };
+      return {
+        html: await response.text(),
+        version: Number(response.headers.get("X-Canvas-Files-Version")),
+        modelId: activeModelId,
+      };
     },
   });
   const access = useQuery({
@@ -144,7 +165,7 @@ function PublicCanvas({ token }: { token: string }) {
   }, []);
 
   const syncMarks = useCallback(() => {
-    if (marks.current) {
+    if (marks.current && !activeModelRef.current) {
       iframe.current?.contentWindow?.postMessage({
         type: STUDIO_MESSAGES.RESET, marks: [...marks.current.values()],
       }, "*");
@@ -193,6 +214,8 @@ function PublicCanvas({ token }: { token: string }) {
             setPeers(message.peers);
           }
           if (message.chat) setChatMessages(message.chat);
+          if (message.plan) setPlanItems(message.plan);
+          if (message.active_model !== undefined) setActiveModel(message.active_model);
           if (message.rtc_peers) setRtcPeers(message.rtc_peers);
           if (message.rtc_hands) setRaisedHands(message.rtc_hands);
           marks.current = new Map(message.marks.map((mark) => [mark.id, { ...mark, seq, by: null }]));
@@ -217,6 +240,15 @@ function PublicCanvas({ token }: { token: string }) {
           renderCursors();
         } else if (message.t === "chat.msg") {
           setChatMessages((prev) => (prev.some((m) => m.id === message.msg.id) ? prev : [...prev.slice(-199), message.msg]));
+        } else if (message.t === "plan.add") {
+          setPlanItems((prev) => (prev.some((p) => p.id === message.item.id) ? prev : [...prev.slice(-199), message.item]));
+        } else if (message.t === "plan.update") {
+          setPlanItems((prev) => prev.map((p) => (p.id === message.item.id ? message.item : p)));
+        } else if (message.t === "plan.delete") {
+          setPlanItems((prev) => prev.filter((p) => p.id !== message.id));
+        } else if (message.t === "model.switch") {
+          setActiveModel({ job_id: message.job_id, title: message.title });
+          setStatusToast(`🧊 ${message.by} đã chuyển sang mô hình: ${message.title}`);
         } else if (message.t === "rtc.peers") {
           setRtcPeers(message.peers);
         } else if (message.t === "rtc.hands") {
@@ -335,7 +367,7 @@ function PublicCanvas({ token }: { token: string }) {
       )}
 
       <iframe
-        key={canvas.data.version}
+        key={`${canvas.data.modelId}-${canvas.data.version}`}
         ref={iframe}
         title="Canvas 3D hội chẩn"
         srcDoc={canvas.data.html}
@@ -349,6 +381,11 @@ function PublicCanvas({ token }: { token: string }) {
         you={you}
         peers={peers}
         messages={chatMessages}
+        planItems={planItems}
+        onAddPlan={(phase, text, modelLabel) => sendJson({ t: "plan.add", phase, text, model_label: modelLabel ?? null })}
+        onUpdatePlan={(id, patch) => sendJson({ t: "plan.update", id, ...patch })}
+        onDeletePlan={(id) => sendJson({ t: "plan.delete", id })}
+        activeModel={activeModel}
         rtcPeers={rtcPeers}
         signalBusRef={rtcSignalBusRef}
         onSendChat={(text) => sendJson({ t: "chat.send", text })}

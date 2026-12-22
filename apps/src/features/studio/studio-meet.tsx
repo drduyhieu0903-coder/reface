@@ -2,24 +2,30 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "rea
 import {
   ArrowLeftRight,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardList,
   Copy,
   ExternalLink,
   Eye,
+  FileDown,
   GripHorizontal,
   Hand,
+  Layers,
   LayoutGrid,
-  Maximize2,
   MessageSquare,
   Mic,
   MicOff,
   Minimize2,
+  MonitorOff,
+  MonitorUp,
   PhoneOff,
   Radio,
   RefreshCw,
   Send,
   SwitchCamera,
+  Trash2,
   Users,
   Video,
   VideoOff,
@@ -29,7 +35,7 @@ import {
   X,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import type { ChatMessage, Peer, RtcPeerState, RtcSignalKind } from "@/features/collab";
+import type { ActiveModel, ChatMessage, Peer, PlanItem, PlanPhase, PlanStatus, RtcPeerState, RtcSignalKind } from "@/features/collab";
 import { canvasesPath } from "@/features/studio/api";
 import { json } from "@/shared/api/client";
 import { roleText } from "@/shared/i18n/vi";
@@ -64,6 +70,22 @@ const RTC_CONFIG: RTCConfiguration = buildRtcConfig();
 
 const QUICK_CHIPS = ["👍 Đồng ý", "🔍 Zoom mũi", "📏 Kiểm tra đo", "✏️ Xem đánh dấu", "🔊 Nghe rõ"];
 
+const PLAN_PHASE_META: Record<PlanPhase, { label: string; color: string }> = {
+  preop: { label: "Tiền phẫu", color: "bg-sky-500/20 text-sky-200 border-sky-400/40" },
+  osteotomy: { label: "Cắt xương", color: "bg-amber-500/20 text-amber-200 border-amber-400/40" },
+  fixation: { label: "Cố định", color: "bg-violet-500/20 text-violet-200 border-violet-400/40" },
+  postop: { label: "Theo dõi", color: "bg-emerald-500/20 text-emerald-200 border-emerald-400/40" },
+  note: { label: "Ý kiến", color: "bg-slate-700/70 text-slate-200 border-slate-500/40" },
+};
+
+const PLAN_STATUS_META: Record<PlanStatus, { label: string; cls: string }> = {
+  proposed: { label: "Đề xuất", cls: "bg-amber-500/20 text-amber-200 border-amber-400/50" },
+  approved: { label: "Thống nhất", cls: "bg-emerald-500/20 text-emerald-200 border-emerald-400/50" },
+  done: { label: "Hoàn tất", cls: "bg-sky-500/20 text-sky-200 border-sky-400/50" },
+};
+
+export type SwitchableModel = { id: string; title: string; subtitle?: string };
+
 export type IncomingRtcSignal = {
   seq: number;
   from: string;
@@ -72,7 +94,7 @@ export type IncomingRtcSignal = {
 };
 
 type PeerConnStatus = "connecting" | "connected" | "reconnecting" | "failed";
-type DrawerTab = "chat" | "people";
+type DrawerTab = "chat" | "plan" | "people";
 
 function serializeDesc(desc: RTCSessionDescriptionInit): Record<string, unknown> {
   return { type: desc.type, sdp: desc.sdp ?? "" };
@@ -84,6 +106,14 @@ type StudioMeetProps = {
   you: string | null;
   peers: Peer[];
   messages: ChatMessage[];
+  planItems?: PlanItem[];
+  onAddPlan?: (phase: PlanPhase, text: string, modelLabel?: string | null) => void;
+  onUpdatePlan?: (id: number, patch: { phase?: PlanPhase; text?: string; status?: PlanStatus }) => void;
+  onDeletePlan?: (id: number) => void;
+  activeModel?: ActiveModel | null;
+  primaryModelTitle?: string;
+  availableModels?: SwitchableModel[];
+  onSwitchModel?: (modelId: string, title?: string) => void;
   rtcPeers: Record<string, RtcPeerState>;
   incomingSignal?: IncomingRtcSignal | null;
   /** Imperative FIFO delivery ref so rapid WebRTC offer/answer/ICE bursts are never dropped by React batching. */
@@ -127,7 +157,7 @@ function mediaErrorMessage(err: unknown): string {
   if (name === "NotReadableError" || name === "TrackStartError") {
     return "Micro/Camera đang được ứng dụng khác (Zoom/Meet/Zalo) sử dụng.";
   }
-  return "Không thể truy cập Mic/Camera. Bạn có thể chuyển sang phòng Jitsi Meet bên cạnh.";
+  return "Không thể truy cập Mic/Camera. Hãy kiểm tra quyền thiết bị hoặc thử lại.";
 }
 
 /**
@@ -177,7 +207,6 @@ function VideoTile({
   connStatus,
   large,
   onRetry,
-  onOpenJitsi,
 }: {
   stream: MediaStream | null;
   name: string;
@@ -193,7 +222,6 @@ function VideoTile({
   connStatus?: PeerConnStatus;
   large?: boolean;
   onRetry?: () => void;
-  onOpenJitsi?: () => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [, setTrackRev] = useState(0);
@@ -279,26 +307,15 @@ function VideoTile({
                   ? "Đang kết nối…"
                   : "Đã tắt camera"}
           </span>
-          {failed && (
+          {failed && onRetry && (
             <div className="mt-0.5 flex flex-wrap items-center justify-center gap-1">
-              {onRetry && (
-                <button
-                  type="button"
-                  onClick={onRetry}
-                  className="inline-flex items-center gap-1 rounded-md bg-sky-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-sky-500"
-                >
-                  <RefreshCw size={10} /> Thử lại
-                </button>
-              )}
-              {onOpenJitsi && (
-                <button
-                  type="button"
-                  onClick={onOpenJitsi}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-600 bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-sky-200 hover:bg-slate-700"
-                >
-                  Mở Meet
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={onRetry}
+                className="inline-flex items-center gap-1 rounded-md bg-sky-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-sky-500"
+              >
+                <RefreshCw size={10} /> Thử lại
+              </button>
             </div>
           )}
         </div>
@@ -350,6 +367,14 @@ export function StudioMeet({
   you,
   peers,
   messages,
+  planItems = [],
+  onAddPlan,
+  onUpdatePlan,
+  onDeletePlan,
+  activeModel = null,
+  primaryModelTitle = "Ca chính",
+  availableModels = [],
+  onSwitchModel,
   rtcPeers,
   incomingSignal = null,
   signalBusRef,
@@ -370,8 +395,13 @@ export function StudioMeet({
   const pos = overlayMode === "stage" ? "absolute" : "fixed";
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("chat");
-  const [jitsiOpen, setJitsiOpen] = useState(false);
-  const [jitsiExpanded, setJitsiExpanded] = useState(false);
+  const [modelsOpen, setModelsOpen] = useState(false);
+  const [modelSearch, setModelSearch] = useState("");
+  const [planPhase, setPlanPhase] = useState<PlanPhase>(canModerate ? "osteotomy" : "note");
+  const [planDraft, setPlanDraft] = useState("");
+  const [sharingScreen, setSharingScreen] = useState(false);
+  const screenTrackRef = useRef<MediaStreamTrack | null>(null);
+  const savedCamTrackRef = useRef<MediaStreamTrack | null>(null);
   const [liveModalOpen, setLiveModalOpen] = useState(false);
   const [liveToken, setLiveToken] = useState<string | null>(null);
   const [liveBusy, setLiveBusy] = useState(false);
@@ -430,15 +460,16 @@ export function StudioMeet({
   const peerMap = useMemo(() => new Map(peers.map((p) => [p.conn, p])), [peers]);
   const handSet = useMemo(() => new Set(raisedHands), [raisedHands]);
   const myHandRaised = Boolean(you && handSet.has(you));
-  const myName = (you ? peerMap.get(you)?.name : undefined) || "Bác sĩ";
-  const jitsiUrl = useMemo(() => {
-    const room = `ArUcoVSP-${jobId.replace(/[^A-Za-z0-9]/g, "").slice(0, 16)}`;
-    return `https://meet.jit.si/${room}`;
-  }, [jobId]);
-  const jitsiEmbedUrl = useMemo(() => {
-    const name = encodeURIComponent(JSON.stringify(myName));
-    return `${jitsiUrl}#userInfo.displayName=${name}&config.prejoinConfig.enabled=true&config.disableDeepLinking=true&config.disableAudioLevels=false&interfaceConfig.SHOW_JITSI_WATERMARK=false`;
-  }, [jitsiUrl, myName]);
+  const currentModelLabel = activeModel?.title || primaryModelTitle;
+  const currentModelId = activeModel?.job_id || jobId;
+  const filteredModels = useMemo(() => {
+    const q = modelSearch.trim().toLocaleLowerCase("vi");
+    if (!q) return availableModels;
+    return availableModels.filter((m) =>
+      `${m.title} ${m.subtitle ?? ""} ${m.id}`.toLocaleLowerCase("vi").includes(q),
+    );
+  }, [availableModels, modelSearch]);
+  const approvedPlanCount = useMemo(() => planItems.filter((p) => p.status !== "proposed").length, [planItems]);
   const unread = chatOpen ? 0 : Math.max(0, messages.length - seenCount);
   const rtcCount = Object.keys(rtcPeers).length;
   const mySpeaking = Boolean(you && inCall && micOn && speakingMap[you]);
@@ -834,7 +865,7 @@ export function StudioMeet({
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {
-      setNotice("Trình duyệt cần HTTPS hoặc localhost để bật Mic/Webcam. Bạn có thể mở Jitsi Meet bên cạnh.");
+      setNotice("Trình duyệt cần HTTPS hoặc localhost để bật Mic/Webcam.");
       return;
     }
     // Resume any suspended AudioContexts during this user gesture
@@ -962,7 +993,95 @@ export function StudioMeet({
     }
   }
 
+  function stopScreenShare() {
+    const st = screenTrackRef.current;
+    screenTrackRef.current = null;
+    if (st) {
+      st.onended = null;
+      try { st.stop(); } catch { /* noop */ }
+    }
+    setSharingScreen(false);
+    const old = localStreamRef.current;
+    if (!old) return;
+    const audioTracks = old.getAudioTracks();
+    const restoreCam = savedCamTrackRef.current;
+    savedCamTrackRef.current = null;
+    if (restoreCam && restoreCam.readyState === "live") {
+      restoreCam.enabled = true;
+      const refreshed = new MediaStream([...audioTracks, restoreCam]);
+      localStreamRef.current = refreshed;
+      setLocalStream(refreshed);
+      camRef.current = true;
+      setCamOn(true);
+      Object.entries(pcsRef.current).forEach(([conn, pc]) => {
+        void upgradePeerWithLocalStream(conn, pc, refreshed);
+      });
+      onRtcStateRef.current(true, micRef.current, true);
+    } else {
+      const refreshed = new MediaStream([...audioTracks]);
+      localStreamRef.current = refreshed;
+      setLocalStream(refreshed);
+      camRef.current = false;
+      setCamOn(false);
+      onRtcStateRef.current(true, micRef.current, false);
+    }
+  }
+
+  async function toggleScreenShare() {
+    if (sharingScreen) {
+      stopScreenShare();
+      return;
+    }
+    if (!live) {
+      setNotice("Chưa kết nối phòng trực tuyến.");
+      return;
+    }
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setNotice("Trình duyệt này chưa hỗ trợ chia sẻ màn hình.");
+      return;
+    }
+    try {
+      const display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const screenTrack = display.getVideoTracks()[0];
+      if (!screenTrack) return;
+      screenTrackRef.current = screenTrack;
+      const current = localStreamRef.current;
+      const prevCam = current?.getVideoTracks()[0] ?? null;
+      savedCamTrackRef.current = prevCam && prevCam !== screenTrack ? prevCam : null;
+      const audioTracks = current ? current.getAudioTracks() : [];
+      const refreshed = new MediaStream([...audioTracks, screenTrack]);
+      localStreamRef.current = refreshed;
+      setLocalStream(refreshed);
+      setSharingScreen(true);
+      setInCall(true);
+      setGridCollapsed(false);
+      camRef.current = true;
+      setCamOn(true);
+      screenTrack.onended = () => stopScreenShare();
+      Object.entries(pcsRef.current).forEach(([conn, pc]) => {
+        void upgradePeerWithLocalStream(conn, pc, refreshed);
+      });
+      onRtcStateRef.current(true, micRef.current, true);
+      setNotice("Đang chia sẻ màn hình trực tiếp trong phòng hội chẩn.");
+    } catch (err) {
+      const name = err instanceof DOMException || err instanceof Error ? err.name : "";
+      if (name !== "NotAllowedError" && name !== "AbortError") {
+        setNotice("Không thể bắt đầu chia sẻ màn hình.");
+      }
+    }
+  }
+
   function leaveCall() {
+    if (screenTrackRef.current) {
+      screenTrackRef.current.onended = null;
+      try { screenTrackRef.current.stop(); } catch { /* noop */ }
+      screenTrackRef.current = null;
+    }
+    if (savedCamTrackRef.current) {
+      try { savedCamTrackRef.current.stop(); } catch { /* noop */ }
+      savedCamTrackRef.current = null;
+    }
+    setSharingScreen(false);
     setInCall(false);
     setMicOn(false);
     setCamOn(false);
@@ -976,22 +1095,62 @@ export function StudioMeet({
     setLocalStream(null);
   }
 
-  function toggleJitsi() {
-    const next = !jitsiOpen;
-    if (next && inCall) {
-      leaveCall();
-      setNotice("Đã tạm tắt Mic/Cam nội bộ để tránh vang tiếng khi mở Jitsi Meet.");
-    }
-    setJitsiOpen(next);
-  }
-
   function toggleDrawer(tab: DrawerTab) {
+    setModelsOpen(false);
     if (drawerOpen && drawerTab === tab) {
       setDrawerOpen(false);
     } else {
       setDrawerTab(tab);
       setDrawerOpen(true);
     }
+  }
+
+  function submitPlanItem() {
+    const clean = planDraft.trim();
+    if (!clean || !onAddPlan) return;
+    if (!live) {
+      setNotice("Chưa kết nối phòng trực tuyến.");
+      return;
+    }
+    onAddPlan(planPhase, clean, currentModelLabel);
+    setPlanDraft("");
+  }
+
+  function cyclePlanStatus(item: PlanItem) {
+    if (!canModerate || !onUpdatePlan) return;
+    const next: PlanStatus =
+      item.status === "proposed" ? "approved" : item.status === "approved" ? "done" : "proposed";
+    onUpdatePlan(item.id, { status: next });
+  }
+
+  function exportPlanMarkdown() {
+    const lines = [
+      `# Biên bản Hội chẩn & Kế hoạch Phẫu thuật`,
+      `- **Mô hình chính:** ${primaryModelTitle}`,
+      `- **Đang trình chiếu:** ${currentModelLabel}`,
+      `- **Thời gian xuất:** ${new Date().toLocaleString("vi-VN")}`,
+      `- **Thành viên tham dự (${peers.length}):** ${peers.map((p) => `${p.name} (${roleText[p.role]})`).join(", ")}`,
+      ``,
+      `## Kế hoạch & Ý kiến bác sĩ (${planItems.length})`,
+    ];
+    if (planItems.length === 0) {
+      lines.push(`_(Chưa có mục kế hoạch nào được ghi nhận)_`);
+    } else {
+      planItems.forEach((it, idx) => {
+        const phase = PLAN_PHASE_META[it.phase]?.label ?? it.phase;
+        const st = PLAN_STATUS_META[it.status]?.label ?? it.status;
+        const mod = it.model_label ? ` | Mô hình: ${it.model_label}` : "";
+        lines.push(`${idx + 1}. **[${st}] [${phase}]** ${it.text} — _${it.name}${mod}_ (${formatClock(it.at)})`);
+      });
+    }
+    const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `bien-ban-hoi-chan-${jobId.slice(0, 8)}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setNotice("Đã xuất biên bản hội chẩn (.md).");
   }
 
   function submitChat(text: string) {
@@ -1182,7 +1341,7 @@ export function StudioMeet({
                   color={info?.color ?? "#2563eb"}
                   roleLabel={info ? roleText[info.role] : "Khách"}
                   isLocal={isLocal}
-                  mirror={isLocal && facingMode === "user"}
+                  mirror={isLocal && !sharingScreen && facingMode === "user"}
                   audioOn={st.audio}
                   videoOn={st.video}
                   speaking={Boolean(speakingMap[conn])}
@@ -1191,7 +1350,6 @@ export function StudioMeet({
                   connStatus={connStatuses[conn]}
                   large
                   onRetry={!isLocal ? () => retryPeer(conn) : undefined}
-                  onOpenJitsi={!isLocal ? () => toggleJitsi() : undefined}
                 />
               );
             })}
@@ -1316,7 +1474,7 @@ export function StudioMeet({
                     color={info?.color ?? "#2563eb"}
                     roleLabel={info ? roleText[info.role] : "Khách"}
                     isLocal={isLocal}
-                    mirror={isLocal && facingMode === "user"}
+                    mirror={isLocal && !sharingScreen && facingMode === "user"}
                     audioOn={st.audio}
                     videoOn={st.video}
                     speaking={Boolean(speakingMap[conn])}
@@ -1324,7 +1482,6 @@ export function StudioMeet({
                     handRaised={handSet.has(conn)}
                     connStatus={connStatuses[conn]}
                     onRetry={!isLocal ? () => retryPeer(conn) : undefined}
-                    onOpenJitsi={!isLocal ? () => toggleJitsi() : undefined}
                   />
                 );
               })}
@@ -1333,84 +1490,131 @@ export function StudioMeet({
         </div>
       ) : null}
 
-      {/* Embedded Jitsi Meet Panel */}
-      {jitsiOpen && (
-        <div
-          className={`${pos} z-50 flex flex-col overflow-hidden rounded-2xl border border-sky-400/50 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur transition-all ${
-            jitsiExpanded
-              ? "bottom-20 left-3 right-3 top-16 mx-auto max-w-4xl"
-              : "bottom-20 left-3 h-[330px] w-[420px] max-w-[calc(100%-1.5rem)]"
-          }`}
-        >
-          <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/95 px-3 py-1.5">
-            <div className="flex items-center gap-2 text-xs font-bold text-sky-200">
-              <Users size={13} />
-              <span>Phòng họp video (Jitsi Meet)</span>
+      {/* Persistent Room Multi-Model Switcher Popover (switch Facial Scan / CBCT / IOS without leaving meeting!) */}
+      {modelsOpen && canModerate && onSwitchModel && (
+        <div className={`${pos} bottom-20 left-3 z-50 flex max-h-[60vh] w-80 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-sky-400/50 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur`}>
+          <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-3 py-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-sky-200">
+              <Layers size={13} />
+              <span>Chuyển mô hình 3D (giữ nguyên phòng họp)</span>
             </div>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setJitsiExpanded((v) => !v)}
-                className="rounded-md p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
-                title={jitsiExpanded ? "Thu nhỏ góc màn hình" : "Phóng to khung họp"}
-              >
-                {jitsiExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-              </button>
-              <a
-                href={jitsiUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-md p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
-                title="Mở Jitsi sang tab mới"
-              >
-                <ExternalLink size={13} />
-              </a>
-              <button
-                type="button"
-                onClick={() => setJitsiOpen(false)}
-                className="rounded-md p-1 text-slate-300 hover:bg-rose-600/80 hover:text-white"
-                title="Đóng khung họp"
-              >
-                <X size={13} />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setModelsOpen(false)}
+              className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+              aria-label="Đóng danh sách mô hình"
+            >
+              <X size={13} />
+            </button>
           </div>
-          <iframe
-            src={jitsiEmbedUrl}
-            title="Phòng hội chẩn Jitsi Meet"
-            allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write"
-            allowFullScreen
-            className="h-full w-full flex-1 border-0 bg-slate-950"
-          />
+          <div className="border-b border-slate-800/80 p-2">
+            <input
+              value={modelSearch}
+              onChange={(e) => setModelSearch(e.target.value)}
+              placeholder="Tìm ca Facial Scan, CBCT, IOS..."
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-500"
+            />
+          </div>
+          <ul className="flex-1 space-y-1 overflow-y-auto p-2">
+            <li>
+              <button
+                type="button"
+                onClick={() => {
+                  onSwitchModel(jobId, primaryModelTitle);
+                  setModelsOpen(false);
+                }}
+                className={`flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition ${
+                  currentModelId === jobId
+                    ? "border-emerald-400/70 bg-emerald-500/15 text-emerald-100"
+                    : "border-slate-800 bg-slate-900/60 text-slate-200 hover:border-sky-400/60"
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="truncate font-semibold">{primaryModelTitle}</div>
+                  <div className="text-[10px] text-slate-400">Ca chính của phòng họp</div>
+                </div>
+                {currentModelId === jobId && (
+                  <span className="shrink-0 rounded-full bg-emerald-500/25 px-2 py-0.5 text-[10px] font-bold text-emerald-200">
+                    Đang xem
+                  </span>
+                )}
+              </button>
+            </li>
+            {filteredModels
+              .filter((m) => m.id !== jobId)
+              .map((m) => {
+                const isActive = currentModelId === m.id;
+                return (
+                  <li key={m.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSwitchModel(m.id, m.title);
+                        setModelsOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition ${
+                        isActive
+                          ? "border-emerald-400/70 bg-emerald-500/15 text-emerald-100"
+                          : "border-slate-800 bg-slate-900/60 text-slate-200 hover:border-sky-400/60"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold">{m.title}</div>
+                        {m.subtitle && <div className="truncate text-[10px] text-slate-400">{m.subtitle}</div>}
+                      </div>
+                      {isActive && (
+                        <span className="shrink-0 rounded-full bg-emerald-500/25 px-2 py-0.5 text-[10px] font-bold text-emerald-200">
+                          Đang xem
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            {filteredModels.filter((m) => m.id !== jobId).length === 0 && (
+              <li className="py-4 text-center text-[11px] text-slate-500">Không tìm thấy mô hình 3D khác.</li>
+            )}
+          </ul>
         </div>
       )}
 
-      {/* Unified Tabbed Consultation Drawer (Chat | Người tham dự) */}
+      {/* Unified Tabbed Consultation Drawer (Chat | Kế hoạch | Người tham dự) */}
       {drawerOpen && (
-        <div className={`${pos} bottom-20 right-3 z-50 flex h-[430px] max-h-[68vh] w-80 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-sky-400/40 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur`}>
-          <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-2.5 py-2">
-            <div role="tablist" aria-label="Bảng hội chẩn" className="flex items-center gap-1 rounded-lg bg-slate-950/80 p-0.5 text-[11px] font-semibold">
+        <div className={`${pos} bottom-20 right-3 z-50 flex h-[450px] max-h-[70vh] w-[22rem] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-sky-400/40 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur`}>
+          <div className="flex items-center justify-between gap-1 border-b border-slate-800 bg-slate-900/90 px-2 py-2">
+            <div role="tablist" aria-label="Bảng hội chẩn" className="flex items-center gap-0.5 rounded-lg bg-slate-950/80 p-0.5 text-[10.5px] font-semibold">
               <button
                 type="button"
                 role="tab"
                 aria-selected={drawerTab === "chat"}
                 onClick={() => setDrawerTab("chat")}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition ${
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 transition ${
                   drawerTab === "chat" ? "bg-sky-600 text-white" : "text-slate-300 hover:text-white"
                 }`}
               >
-                <MessageSquare size={12} /> Chat
+                <MessageSquare size={11} /> Chat
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === "plan"}
+                onClick={() => setDrawerTab("plan")}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 transition ${
+                  drawerTab === "plan" ? "bg-sky-600 text-white" : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <ClipboardList size={11} /> Kế hoạch{planItems.length > 0 ? ` (${planItems.length})` : ""}
               </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={drawerTab === "people"}
                 onClick={() => setDrawerTab("people")}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition ${
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 transition ${
                   drawerTab === "people" ? "bg-sky-600 text-white" : "text-slate-300 hover:text-white"
                 }`}
               >
-                <Users size={12} /> Người tham dự ({peers.length})
+                <Users size={11} /> ({peers.length})
               </button>
             </div>
             <button
@@ -1423,7 +1627,126 @@ export function StudioMeet({
             </button>
           </div>
 
-          {drawerTab === "chat" ? (
+          {drawerTab === "plan" ? (
+            <div className="flex flex-1 flex-col overflow-hidden">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/60 px-3 py-1.5 text-[10.5px]">
+                <span className="truncate text-slate-300">
+                  {approvedPlanCount}/{planItems.length} đã thống nhất
+                </span>
+                <button
+                  type="button"
+                  onClick={exportPlanMarkdown}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 font-semibold text-sky-200 hover:border-sky-400 hover:text-white"
+                  title="Tải xuống biên bản hội chẩn & kế hoạch phẫu thuật (.md)"
+                >
+                  <FileDown size={11} /> Xuất biên bản
+                </button>
+              </div>
+              <ul className="flex-1 space-y-2 overflow-y-auto p-2.5">
+                {planItems.length === 0 ? (
+                  <li className="mt-8 px-3 text-center text-xs text-slate-500">
+                    Chưa có ý kiến hay bước phẫu thuật nào. Ghi đề xuất bên dưới để cả ê-kíp cùng thống nhất trực tiếp trên mô hình 3D!
+                  </li>
+                ) : (
+                  planItems.map((item) => {
+                    const phase = PLAN_PHASE_META[item.phase] ?? PLAN_PHASE_META.note;
+                    const statusMeta = PLAN_STATUS_META[item.status] ?? PLAN_STATUS_META.proposed;
+                    const canDelete = Boolean(onDeletePlan && (canModerate || item.conn === you));
+                    return (
+                      <li key={item.id} className="rounded-xl border border-slate-800 bg-slate-900/75 p-2.5 text-xs">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className={`rounded-full border px-1.5 py-0.5 text-[9.5px] font-semibold ${phase.color}`}>
+                              {phase.label}
+                            </span>
+                            {canModerate && onUpdatePlan ? (
+                              <button
+                                type="button"
+                                onClick={() => cyclePlanStatus(item)}
+                                className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[9.5px] font-semibold transition hover:brightness-110 ${statusMeta.cls}`}
+                                title="Bấm để chuyển: Đề xuất → Thống nhất → Hoàn tất"
+                              >
+                                <CheckCircle2 size={9} /> {statusMeta.label}
+                              </button>
+                            ) : (
+                              <span className={`rounded-full border px-1.5 py-0.5 text-[9.5px] font-semibold ${statusMeta.cls}`}>
+                                {statusMeta.label}
+                              </span>
+                            )}
+                          </div>
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => onDeletePlan?.(item.id)}
+                              className="rounded p-0.5 text-slate-500 hover:bg-rose-950/60 hover:text-rose-300"
+                              aria-label="Xóa mục kế hoạch"
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          )}
+                        </div>
+                        <p className="mt-1.5 whitespace-pre-wrap break-words text-xs leading-snug text-slate-100">
+                          {item.text}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[10px] text-slate-400">
+                          <span>
+                            {item.name} · {formatClock(item.at)}
+                          </span>
+                          {item.model_label && (
+                            <span className="max-w-36 truncate rounded bg-slate-800 px-1.5 py-0.5 text-[9.5px] text-sky-300">
+                              🧊 {item.model_label}
+                            </span>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })
+                )}
+              </ul>
+              {onAddPlan && (
+                <form
+                  className="space-y-1.5 border-t border-slate-800 bg-slate-900/90 p-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    submitPlanItem();
+                  }}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      value={planPhase}
+                      onChange={(e) => setPlanPhase(e.target.value as PlanPhase)}
+                      aria-label="Giai đoạn kế hoạch"
+                      className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] font-medium text-slate-200 outline-none focus:border-sky-500"
+                    >
+                      <option value="preop">Tiền phẫu</option>
+                      <option value="osteotomy">Cắt xương</option>
+                      <option value="fixation">Cố định</option>
+                      <option value="postop">Theo dõi</option>
+                      <option value="note">Ý kiến</option>
+                    </select>
+                    <span className="truncate text-[10px] text-slate-400">Gắn với: {currentModelLabel}</span>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input
+                      value={planDraft}
+                      onChange={(e) => setPlanDraft(e.target.value)}
+                      placeholder="Nhập bước mổ hoặc ý kiến hội chẩn…"
+                      maxLength={500}
+                      className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-500"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!planDraft.trim() || !live}
+                      className="inline-flex shrink-0 items-center rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                      aria-label="Ghi vào kế hoạch"
+                    >
+                      <Send size={12} />
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          ) : drawerTab === "chat" ? (
             <>
               {raisedHands.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1 border-b border-amber-500/30 bg-amber-950/40 px-3 py-1.5 text-[10px] text-amber-200">
@@ -1811,6 +2134,62 @@ export function StudioMeet({
           </button>
         )}
 
+        {canModerate && onSwitchModel && (
+          <button
+            type="button"
+            onClick={() => {
+              setDrawerOpen(false);
+              setModelsOpen((v) => !v);
+            }}
+            disabled={!live}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 transition disabled:opacity-50 ${
+              modelsOpen || (activeModel && activeModel.job_id !== jobId)
+                ? "border-violet-400 bg-violet-500/25 text-violet-100"
+                : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+            }`}
+            title="Chuyển sang mô hình Facial Scan / CBCT / IOS khác mà không rời phòng họp"
+            aria-label="Chuyển mô hình 3D"
+          >
+            <Layers size={13} />
+            <span className="hidden lg:inline">Mô hình</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => void toggleScreenShare()}
+          className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 transition ${
+            sharingScreen
+              ? "border-sky-400 bg-sky-600 text-white"
+              : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+          }`}
+          title={sharingScreen ? "Dừng chia sẻ màn hình" : "Chia sẻ màn hình (Zoom-style, không cần đăng nhập)"}
+          aria-label={sharingScreen ? "Dừng chia sẻ màn hình" : "Chia sẻ màn hình"}
+        >
+          {sharingScreen ? <MonitorOff size={13} /> : <MonitorUp size={13} />}
+          <span className="hidden xl:inline">{sharingScreen ? "Dừng" : "Share"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleDrawer("plan")}
+          className={`relative inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 transition ${
+            drawerOpen && drawerTab === "plan"
+              ? "border-emerald-400 bg-emerald-500/25 text-emerald-100"
+              : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+          }`}
+          title="Kế hoạch phẫu thuật & Ý kiến bác sĩ"
+          aria-label="Kế hoạch phẫu thuật"
+        >
+          <ClipboardList size={13} />
+          <span className="hidden md:inline">Kế hoạch</span>
+          {planItems.length > 0 && (
+            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[9.5px] font-bold text-slate-950">
+              {planItems.length}
+            </span>
+          )}
+        </button>
+
         <button
           type="button"
           onClick={() => toggleDrawer("people")}
@@ -1843,20 +2222,6 @@ export function StudioMeet({
               {unread > 99 ? "99+" : unread}
             </span>
           )}
-        </button>
-
-        <button
-          type="button"
-          onClick={toggleJitsi}
-          className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 transition ${
-            jitsiOpen
-              ? "border-sky-400 bg-sky-500/20 text-sky-200"
-              : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
-          }`}
-          title="Nhúng Jitsi Meet trực tiếp trong màn hình 3D"
-        >
-          <Radio size={12} className="hidden" />
-          <span>Meet</span>
         </button>
 
         {inCall && (

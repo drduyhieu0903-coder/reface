@@ -99,15 +99,21 @@ def public_studio_access(request: Request, authorization: str | None = Header(No
 
 @public_router.get("/studio")
 def public_studio(request: Request, authorization: str | None = Header(None),
+                  model_id: str | None = Query(None),
                   height: int = Query(viewer.DEFAULT_HEIGHT, ge=480, le=1600)):
-    job_id = _public_job(request, authorization)
-    if job_id is None:
+    room_job_id = _public_job(request, authorization)
+    if room_job_id is None:
         return Response(status_code=404, headers=_PUBLIC_HEADERS)
-    with _save_lock(job_id):
-        obj, mtl, texture, project, use_saved, _ = _studio_assets(request.app.state.store, job_id)
-        latest = request.app.state.canvas_versions.latest(job_id)
+    target_job_id = room_job_id
+    if model_id and model_id != room_job_id:
+        if not request.app.state.canvas_hub.is_active_model(room_job_id, model_id):
+            return Response(status_code=404, headers=_PUBLIC_HEADERS)
+        target_job_id = model_id
+    with _save_lock(target_job_id):
+        obj, mtl, texture, project, use_saved, _ = _studio_assets(request.app.state.store, target_job_id)
+        latest = request.app.state.canvas_versions.latest(target_job_id)
         with request.app.state.database.session() as session:
-            doc = session.get(CanvasDocRecord, job_id)
+            doc = session.get(CanvasDocRecord, target_job_id)
             marks = list(doc.marks.values()) if doc else None
     state = viewer.studio_state(project or b"{}", marks=marks)
     headers = {**_PUBLIC_HEADERS, "Content-Security-Policy": f"sandbox allow-scripts; {viewer.GUEST_CSP}",
