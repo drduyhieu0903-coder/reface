@@ -9379,6 +9379,9 @@
                 body.aruco-readonly :is(.annotation-header,.floating-label) { pointer-events:none !important; }
                 body.aruco-readonly .annotation-delete { display:none; }
                 body.aruco-guest :is(.export-panel, #t-fullscreen) { display:none !important; }
+                body.aruco-guest .toolbar { top: 68px; max-height: calc(100vh - 156px); }
+                body.aruco-guest .nav-panel { top: 68px; }
+                body.aruco-guest .info-hud { bottom: 76px; }
                 body.aruco-live :is(.export-btn.save, [onclick="restorePreRefineMesh()"], [onclick="restoreOriginalFullMesh()"]) { display:none !important; }
                 body.aruco-locked [data-aruco-heavy] { opacity:.5 !important; cursor:not-allowed !important; }
                 .aruco-peer-label { position:fixed; pointer-events:none; z-index:10001; padding:2px 5px; color:white; border-radius:3px; font:11px sans-serif; }
@@ -9387,7 +9390,7 @@
             window.addEventListener('message', event => {
                 if (event.source !== window.parent) return;
                 const msg = event.data || {};
-                if (arucoGuest && !['ARUCO_COLLAB_RESET', 'ARUCO_COLLAB_APPLY'].includes(msg.type)) return;
+                if (arucoGuest && !['ARUCO_COLLAB_RESET', 'ARUCO_COLLAB_APPLY', 'ARUCO_CAMERA_SET', 'ARUCO_COLLAB_CURSORS'].includes(msg.type)) return;
                 if (msg.type === 'ARUCO_COLLAB_MODE') {
                     window.arucoLive = !!msg.live; window.arucoRole = msg.role;
                     document.body.classList.toggle('aruco-live', window.arucoLive);

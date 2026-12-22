@@ -170,7 +170,7 @@ class CanvasHub:
                     await guest.send_json(event)
                 except PEER_DISCONNECTED:
                     room.guests.discard(guest)
-        elif kind in ("presence", "chat.msg", "rtc.peers", "rtc.signal", "rtc.hands", "rtc.mute_all", "camera.sync"):
+        elif kind in ("presence", "chat.msg", "rtc.peers", "rtc.signal", "rtc.hands", "rtc.mute_all", "camera.sync", "cursor"):
             for gpeer in list(room.guest_peers.values()):
                 if gpeer.conn != exclude:
                     try:

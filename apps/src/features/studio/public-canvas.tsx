@@ -1,6 +1,6 @@
 import { studioKeys } from "@/features/studio/keys";
 import { useQuery } from "@tanstack/react-query";
-import { Eye, User } from "lucide-react";
+import { Eye, Pencil, User, X } from "lucide-react";
 import { useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loading } from "@/shared/components/common";
@@ -36,6 +36,7 @@ type GuestEvent =
   | { t: "op"; seq: number; op: Op }
   | { t: "snapshot"; version: number }
   | { t: "presence"; peers: Peer[] }
+  | { t: "cursor"; conn: string; p: [number, number, number] | null }
   | { t: "chat.msg"; msg: ChatMessage }
   | { t: "rtc.peers"; peers: Record<string, RtcPeerState> }
   | { t: "rtc.hands"; hands: string[]; by?: string; conn?: string; raised?: boolean }
@@ -75,6 +76,9 @@ function PublicCanvas({ token }: { token: string }) {
   const iframe = useRef<HTMLIFrameElement>(null);
   const socketRef = useRef<WebSocket | null>(null);
   const marks = useRef<Map<string, MarkState> | null>(null);
+  const cursorsRef = useRef(new Map<string, [number, number, number] | null>());
+  const peersRef = useRef<Peer[]>([]);
+  const youRef = useRef<string | null>(null);
   const rtcSeqRef = useRef(0);
   const muteAllSeqRef = useRef(0);
 
@@ -94,6 +98,13 @@ function PublicCanvas({ token }: { token: string }) {
   const [guestName, setGuestName] = useState(loadGuestName);
   const guestNameRef = useRef(guestName);
   guestNameRef.current = guestName;
+  const [statusToast, setStatusToast] = useState("Bạn đang ở chế độ Chỉ xem 3D · Bấm Mic hoặc Loa bên dưới để đàm thoại.");
+
+  useEffect(() => {
+    if (!statusToast) return;
+    const t = setTimeout(() => setStatusToast(""), 6000);
+    return () => clearTimeout(t);
+  }, [statusToast]);
 
   const canvas = useQuery({
     queryKey: studioKeys.publicCanvas(token),
@@ -123,13 +134,24 @@ function PublicCanvas({ token }: { token: string }) {
     },
   });
 
+  const renderCursors = useCallback(() => {
+    iframe.current?.contentWindow?.postMessage({
+      type: STUDIO_MESSAGES.CURSORS,
+      peers: peersRef.current
+        .filter((peer) => peer.conn !== youRef.current)
+        .map((peer) => ({ ...peer, p: cursorsRef.current.get(peer.conn) ?? null })),
+    }, "*");
+  }, []);
+
   const syncMarks = useCallback(() => {
     if (marks.current) {
       iframe.current?.contentWindow?.postMessage({
         type: STUDIO_MESSAGES.RESET, marks: [...marks.current.values()],
       }, "*");
     }
-  }, []);
+    renderCursors();
+  }, [renderCursors]);
+
   const { data, refetch } = canvas;
   useEffect(() => {
     if (data && filesVersion !== undefined && filesVersion > data.version) void refetch();
@@ -162,8 +184,14 @@ function PublicCanvas({ token }: { token: string }) {
           attempt = 0;
           seq = message.seq;
           setLive(true);
-          if (message.you) setYou(message.you.conn);
-          if (message.peers) setPeers(message.peers);
+          if (message.you) {
+            youRef.current = message.you.conn;
+            setYou(message.you.conn);
+          }
+          if (message.peers) {
+            peersRef.current = message.peers;
+            setPeers(message.peers);
+          }
           if (message.chat) setChatMessages(message.chat);
           if (message.rtc_peers) setRtcPeers(message.rtc_peers);
           if (message.rtc_hands) setRaisedHands(message.rtc_hands);
@@ -177,7 +205,16 @@ function PublicCanvas({ token }: { token: string }) {
         } else if (message.t === "snapshot") {
           setFilesVersion(message.version);
         } else if (message.t === "presence") {
+          peersRef.current = message.peers;
           setPeers(message.peers);
+          const present = new Set(message.peers.map((p) => p.conn));
+          for (const conn of cursorsRef.current.keys()) {
+            if (!present.has(conn)) cursorsRef.current.delete(conn);
+          }
+          renderCursors();
+        } else if (message.t === "cursor") {
+          cursorsRef.current.set(message.conn, message.p);
+          renderCursors();
         } else if (message.t === "chat.msg") {
           setChatMessages((prev) => (prev.some((m) => m.id === message.msg.id) ? prev : [...prev.slice(-199), message.msg]));
         } else if (message.t === "rtc.peers") {
@@ -190,6 +227,7 @@ function PublicCanvas({ token }: { token: string }) {
         } else if (message.t === "camera.sync") {
           if (followCameraRef.current) {
             iframe.current?.contentWindow?.postMessage({ type: STUDIO_MESSAGES.CAMERA_SET, camera: message.camera }, "*");
+            setStatusToast(`👁️ Đang theo góc nhìn 3D của ${message.by}`);
           }
         } else if (message.t === "rtc.signal") {
           rtcSeqRef.current += 1;
@@ -211,7 +249,7 @@ function PublicCanvas({ token }: { token: string }) {
       socketRef.current = null;
       socket?.close();
     };
-  }, [token, unavailable, syncMarks]);
+  }, [token, unavailable, syncMarks, renderCursors]);
 
   function updateGuestName(val: string) {
     setGuestName(val);
@@ -239,36 +277,58 @@ function PublicCanvas({ token }: { token: string }) {
       </section>
     </main>;
   }
-  if (!canvas.data) return <main className="auth-page" id="main-content"><Loading text="Đang tải canvas…" /></main>;
+  if (!canvas.data) return <main className="auth-page" id="main-content"><Loading text="Đang tải phòng hội chẩn 3D…" /></main>;
 
   return (
     <main id="main-content" className="public-canvas">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <h1 className="text-xl">Phòng hội chẩn 3D</h1>
-          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
-            live ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"
-          }`}>
-            <span className={`h-1.5 w-1.5 rounded-full ${live ? "bg-emerald-500" : "bg-amber-500"}`} />
-            {live ? `Trực tuyến · ${peers.length}` : "Đang kết nối…"}
+      {/* Immersive floating top bar (leaves 100% viewport for the 3D model) */}
+      <header className="pointer-events-none fixed inset-x-3 top-3 z-40 flex flex-wrap items-center justify-between gap-2">
+        <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-slate-700/70 bg-slate-950/85 px-3 py-1.5 text-white shadow-xl backdrop-blur">
+          <h1 className="text-sm font-bold tracking-tight text-white">Phòng hội chẩn 3D</h1>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+              live ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-200"
+            }`}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${live ? "animate-pulse bg-emerald-400" : "bg-amber-400"}`} />
+            {live ? `LIVE · ${peers.length}` : "Đang kết nối…"}
           </span>
         </div>
-        <div className="flex items-center gap-3">
-          <label className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs">
-            <User size={13} className="text-muted-foreground" />
+
+        <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-slate-700/70 bg-slate-950/85 px-2.5 py-1 text-slate-200 shadow-xl backdrop-blur">
+          <label className="inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/90 px-2.5 py-1 text-xs">
+            <User size={12} className="text-sky-300" />
             <input
               value={guestName}
               onChange={(e) => updateGuestName(e.target.value)}
               placeholder="Tên của bạn"
               maxLength={40}
-              className="w-28 bg-transparent text-xs outline-none"
+              aria-label="Tên hiển thị của bạn"
+              className="w-28 bg-transparent text-xs font-medium text-white outline-none placeholder:text-slate-500 sm:w-32"
             />
+            <Pencil size={10} className="text-slate-400" aria-hidden="true" />
           </label>
-          <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Eye size={16} aria-hidden="true" /> Chỉ xem 3D
+          <span className="hidden items-center gap-1 pr-1 text-[11px] font-medium text-slate-300 sm:inline-flex">
+            <Eye size={13} className="text-sky-300" aria-hidden="true" /> Chỉ xem 3D
           </span>
         </div>
       </header>
+
+      {/* Subtle auto-dismiss status toast */}
+      {statusToast && (
+        <div className="fixed left-1/2 top-16 z-40 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-sky-400/40 bg-slate-950/90 px-3.5 py-1.5 text-[11px] font-medium text-sky-100 shadow-lg backdrop-blur">
+          <span>{statusToast}</span>
+          <button
+            type="button"
+            onClick={() => setStatusToast("")}
+            className="text-slate-400 hover:text-white"
+            aria-label="Đóng hướng dẫn"
+          >
+            <X size={12} />
+          </button>
+        </div>
+      )}
+
       <iframe
         key={canvas.data.version}
         ref={iframe}
@@ -293,7 +353,13 @@ function PublicCanvas({ token }: { token: string }) {
         onToggleHand={(raised) => sendJson({ t: "rtc.hand", raised })}
         muteAllEvent={muteAllEvent}
         followCamera={followCamera}
-        onToggleFollowCamera={() => setFollowCamera((v) => !v)}
+        onToggleFollowCamera={() => {
+          setFollowCamera((v) => {
+            const next = !v;
+            setStatusToast(next ? "👁️ Đã bật theo góc nhìn 3D của bác sĩ chủ trì." : "🔄 Bạn đang ở chế độ tự xoay mô hình 3D.");
+            return next;
+          });
+        }}
       />
     </main>
   );

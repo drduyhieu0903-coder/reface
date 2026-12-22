@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeftRight,
   Check,
   ChevronDown,
   ChevronUp,
@@ -19,6 +20,8 @@ import {
   Video,
   VideoOff,
   Volume2,
+  VolumeX,
+  WifiOff,
   X,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -33,9 +36,10 @@ const RTC_CONFIG: RTCConfiguration = {
     { urls: "stun:stun1.l.google.com:19302" },
     { urls: "stun:stun2.l.google.com:19302" },
   ],
+  iceCandidatePoolSize: 4,
 };
 
-const QUICK_CHIPS = ["👍 Đồng ý", "🔍 Zoom mũi", "📏 Kiểm tra đo", "✏️ Xem đánh dấu"];
+const QUICK_CHIPS = ["👍 Đồng ý", "🔍 Zoom mũi", "📏 Kiểm tra đo", "✏️ Xem đánh dấu", "🔊 Nghe rõ"];
 
 export type IncomingRtcSignal = {
   seq: number;
@@ -43,6 +47,9 @@ export type IncomingRtcSignal = {
   kind: RtcSignalKind;
   payload: Record<string, unknown> | null;
 };
+
+type PeerConnStatus = "connecting" | "connected" | "reconnecting";
+type DrawerTab = "chat" | "people";
 
 type StudioMeetProps = {
   jobId: string;
@@ -78,6 +85,52 @@ function formatClock(iso: string): string {
   return d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 }
 
+function mediaErrorMessage(err: unknown): string {
+  const name = err instanceof DOMException || err instanceof Error ? err.name : "";
+  if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+    return "Trình duyệt đang chặn quyền Mic/Camera. Hãy bấm biểu tượng ổ khóa trên thanh địa chỉ để cho phép.";
+  }
+  if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+    return "Không tìm thấy thiết bị Micro hoặc Camera trên máy này.";
+  }
+  if (name === "NotReadableError" || name === "TrackStartError") {
+    return "Micro/Camera đang được ứng dụng khác (Zoom/Meet/Zalo) sử dụng.";
+  }
+  return "Không thể truy cập Mic/Camera. Bạn có thể chuyển sang phòng Jitsi Meet bên cạnh.";
+}
+
+/**
+ * Always-mounted hidden <audio> sink per remote peer so collapsing or hiding
+ * the video tiles NEVER interrupts live voice playback.
+ */
+function RemoteAudioSink({
+  stream,
+  muted,
+  unlockSeq,
+  onAudioBlocked,
+}: {
+  stream: MediaStream | null;
+  muted: boolean;
+  unlockSeq: number;
+  onAudioBlocked: () => void;
+}) {
+  const ref = useRef<HTMLAudioElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (el.srcObject !== stream) {
+      el.srcObject = stream;
+    }
+    el.muted = muted;
+    if (stream && !muted) {
+      void el.play().catch(() => onAudioBlocked());
+    }
+  }, [stream, muted, unlockSeq, onAudioBlocked]);
+
+  return <audio ref={ref} autoPlay playsInline className="hidden" />;
+}
+
 function VideoTile({
   stream,
   name,
@@ -87,9 +140,9 @@ function VideoTile({
   audioOn,
   videoOn,
   speaking,
+  level,
   handRaised,
-  unlockSeq,
-  onAudioBlocked,
+  connStatus,
 }: {
   stream: MediaStream | null;
   name: string;
@@ -99,9 +152,9 @@ function VideoTile({
   audioOn: boolean;
   videoOn: boolean;
   speaking: boolean;
+  level: number;
   handRaised: boolean;
-  unlockSeq: number;
-  onAudioBlocked: () => void;
+  connStatus?: PeerConnStatus;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
 
@@ -111,42 +164,50 @@ function VideoTile({
     if (el.srcObject !== stream) {
       el.srcObject = stream;
     }
-    if (stream && !isLocal) {
-      void el.play().catch(() => onAudioBlocked());
+    if (stream) {
+      void el.play().catch(() => {});
     }
-  }, [stream, isLocal, unlockSeq, onAudioBlocked]);
+  }, [stream]);
 
   const showVideo = Boolean(
     videoOn && stream && stream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled),
   );
+  const reconnecting = !isLocal && connStatus === "reconnecting";
+  const connecting = !isLocal && !stream && connStatus !== "connected";
+  const barPct = Math.min(100, Math.round((level / 70) * 100));
 
   return (
     <div
-      className={`relative aspect-[4/3] w-full overflow-hidden rounded-lg border-2 bg-slate-950 transition ${
+      className={`relative aspect-[4/3] w-full overflow-hidden rounded-xl border-2 bg-slate-950 transition ${
         speaking
-          ? "border-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.55)]"
+          ? "border-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.6)]"
           : handRaised
             ? "border-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.45)]"
-            : "border-slate-700/80"
+            : reconnecting
+              ? "border-amber-500/70"
+              : "border-slate-700/80"
       }`}
     >
+      {/* Video tile is ALWAYS muted — remote audio plays exclusively through RemoteAudioSink */}
       <video
         ref={ref}
         autoPlay
         playsInline
-        muted={isLocal}
+        muted
         className={`h-full w-full object-cover ${isLocal ? "scale-x-[-1]" : ""} ${showVideo ? "opacity-100" : "opacity-0"}`}
       />
       {!showVideo && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-slate-900 text-slate-200">
           <span
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold text-white"
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold text-white transition-transform ${
+              speaking ? "scale-105 ring-2 ring-emerald-400/80" : ""
+            }`}
             style={{ backgroundColor: color || "#2563eb" }}
           >
             {initials(name)}
           </span>
           <span className="text-[10px] text-slate-400">
-            {stream ? "Đã tắt camera" : "Đang kết nối…"}
+            {reconnecting ? "Đang kết nối lại…" : connecting ? "Đang kết nối…" : "Đã tắt camera"}
           </span>
         </div>
       )}
@@ -158,14 +219,35 @@ function VideoTile({
           ✋ Giơ tay
         </span>
       )}
+      {reconnecting && (
+        <span
+          className="absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-full bg-amber-500/90 px-1.5 py-0.5 text-[9px] font-bold text-slate-950 shadow"
+          title="Tín hiệu mạng chập chờn — đang tự động kết nối lại"
+        >
+          <WifiOff size={9} /> Mạng yếu
+        </span>
+      )}
       <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex items-center justify-between gap-1">
-        <span className="truncate rounded bg-slate-950/80 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+        <span className="truncate rounded-md bg-slate-950/80 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
           {name} {isLocal ? "(Bạn)" : ""} · {roleLabel}
         </span>
-        <span className="rounded bg-slate-950/80 p-0.5 text-white">
-          {audioOn ? <Mic size={11} className="text-emerald-400" /> : <MicOff size={11} className="text-rose-400" />}
+        <span className="rounded-md bg-slate-950/80 p-0.5 text-white backdrop-blur-sm">
+          {audioOn ? (
+            <Mic size={11} className={speaking ? "text-emerald-300" : "text-emerald-400"} />
+          ) : (
+            <MicOff size={11} className="text-rose-400" />
+          )}
         </span>
       </div>
+      {/* Subtle live audio level bar */}
+      {audioOn && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-slate-800/70">
+          <div
+            className="h-full bg-emerald-400 transition-[width] duration-150"
+            style={{ width: `${speaking ? Math.max(barPct, 18) : barPct}%` }}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -191,7 +273,8 @@ export function StudioMeet({
   followCamera = false,
   onToggleFollowCamera,
 }: StudioMeetProps) {
-  const [chatOpen, setChatOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>("chat");
   const [jitsiOpen, setJitsiOpen] = useState(false);
   const [jitsiExpanded, setJitsiExpanded] = useState(false);
   const [liveModalOpen, setLiveModalOpen] = useState(false);
@@ -204,17 +287,24 @@ export function StudioMeet({
   const [inCall, setInCall] = useState(false);
   const [micOn, setMicOn] = useState(false);
   const [camOn, setCamOn] = useState(false);
+  const [speakerMuted, setSpeakerMuted] = useState(false);
   const [gridCollapsed, setGridCollapsed] = useState(false);
+  const [gridSide, setGridSide] = useState<"left" | "right">("left");
   const [notice, setNotice] = useState("");
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
+  const [connStatuses, setConnStatuses] = useState<Record<string, PeerConnStatus>>({});
   const [speakingMap, setSpeakingMap] = useState<Record<string, boolean>>({});
+  const [levelMap, setLevelMap] = useState<Record<string, number>>({});
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [unlockSeq, setUnlockSeq] = useState(0);
 
   const localStreamRef = useRef<MediaStream | null>(null);
   const pcsRef = useRef<Record<string, RTCPeerConnection>>({});
-  const analysersRef = useRef<Record<string, { ctx: AudioContext; analyser: AnalyserNode; data: Uint8Array<ArrayBuffer> }>>({});
+  const remoteTracksRef = useRef<Record<string, MediaStreamTrack[]>>({});
+  const iceQueuesRef = useRef<Record<string, RTCIceCandidateInit[]>>({});
+  const restartAttemptsRef = useRef<Record<string, number>>({});
+  const analysersRef = useRef<Record<string, { ctx: AudioContext; analyser: AnalyserNode; data: Uint8Array<ArrayBuffer>; trackId: string }>>({});
   const feedRef = useRef<HTMLDivElement>(null);
   const onRtcSignalRef = useRef(onRtcSignal);
   onRtcSignalRef.current = onRtcSignal;
@@ -230,6 +320,7 @@ export function StudioMeet({
   rtcPeersRef.current = rtcPeers;
   const lastMuteSeqRef = useRef(0);
 
+  const chatOpen = drawerOpen && drawerTab === "chat";
   const peerMap = useMemo(() => new Map(peers.map((p) => [p.conn, p])), [peers]);
   const handSet = useMemo(() => new Set(raisedHands), [raisedHands]);
   const myHandRaised = Boolean(you && handSet.has(you));
@@ -240,10 +331,30 @@ export function StudioMeet({
   }, [jobId]);
   const jitsiEmbedUrl = useMemo(() => {
     const name = encodeURIComponent(JSON.stringify(myName));
-    return `${jitsiUrl}#userInfo.displayName=${name}&config.prejoinConfig.enabled=true&config.disableDeepLinking=true&interfaceConfig.SHOW_JITSI_WATERMARK=false`;
+    return `${jitsiUrl}#userInfo.displayName=${name}&config.prejoinConfig.enabled=true&config.disableDeepLinking=true&config.disableAudioLevels=false&interfaceConfig.SHOW_JITSI_WATERMARK=false`;
   }, [jitsiUrl, myName]);
   const unread = chatOpen ? 0 : Math.max(0, messages.length - seenCount);
   const rtcCount = Object.keys(rtcPeers).length;
+  const mySpeaking = Boolean(you && inCall && micOn && speakingMap[you]);
+
+  // Keep participant list ordered: raised hands -> active speakers/callers -> others
+  const sortedPeers = useMemo(() => {
+    return [...peers].sort((a, b) => {
+      const ha = handSet.has(a.conn) ? 1 : 0;
+      const hb = handSet.has(b.conn) ? 1 : 0;
+      if (ha !== hb) return hb - ha;
+      const sa = speakingMap[a.conn] ? 1 : 0;
+      const sb = speakingMap[b.conn] ? 1 : 0;
+      if (sa !== sb) return sb - sa;
+      const ca = (a.conn === you ? inCall : a.conn in rtcPeers) ? 1 : 0;
+      const cb = (b.conn === you ? inCall : b.conn in rtcPeers) ? 1 : 0;
+      if (ca !== cb) return cb - ca;
+      const ra = a.role === "owner" ? 2 : a.role === "editor" ? 1 : 0;
+      const rb = b.role === "owner" ? 2 : b.role === "editor" ? 1 : 0;
+      if (ra !== rb) return rb - ra;
+      return a.name.localeCompare(b.name, "vi");
+    });
+  }, [peers, handSet, speakingMap, rtcPeers, inCall, you]);
 
   useEffect(() => {
     if (chatOpen) {
@@ -272,23 +383,42 @@ export function StudioMeet({
 
   function attachAnalyser(conn: string, stream: MediaStream) {
     try {
+      const audioTrack = stream.getAudioTracks()[0];
+      if (!audioTrack) return;
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx || !stream.getAudioTracks().length) return;
-      if (analysersRef.current[conn]) {
-        if (analysersRef.current[conn].ctx.state === "suspended") {
-          void analysersRef.current[conn].ctx.resume().catch(() => {});
+      if (!AudioCtx) return;
+      const existing = analysersRef.current[conn];
+      if (existing) {
+        if (existing.trackId === audioTrack.id) {
+          if (existing.ctx.state === "suspended") void existing.ctx.resume().catch(() => {});
+          return;
         }
-        return;
+        try { void existing.ctx.close(); } catch { /* noop */ }
+        delete analysersRef.current[conn];
       }
       const ctx = new AudioCtx();
-      const src = ctx.createMediaStreamSource(stream);
+      const src = ctx.createMediaStreamSource(new MediaStream([audioTrack]));
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
       src.connect(analyser);
-      analysersRef.current[conn] = { ctx, analyser, data: new Uint8Array(analyser.frequencyBinCount) };
+      analysersRef.current[conn] = {
+        ctx,
+        analyser,
+        data: new Uint8Array(analyser.frequencyBinCount),
+        trackId: audioTrack.id,
+      };
     } catch {
       /* ignore audio context restrictions */
     }
+  }
+
+  function flushIceQueue(conn: string, pc: RTCPeerConnection) {
+    const queue = iceQueuesRef.current[conn];
+    if (!queue || queue.length === 0) return;
+    iceQueuesRef.current[conn] = [];
+    queue.forEach((cand) => {
+      void pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+    });
   }
 
   function closePeer(conn: string) {
@@ -297,6 +427,9 @@ export function StudioMeet({
       try { pc.close(); } catch { /* noop */ }
       delete pcsRef.current[conn];
     }
+    delete remoteTracksRef.current[conn];
+    delete iceQueuesRef.current[conn];
+    delete restartAttemptsRef.current[conn];
     const a = analysersRef.current[conn];
     if (a) {
       try { void a.ctx.close(); } catch { /* noop */ }
@@ -308,12 +441,32 @@ export function StudioMeet({
       delete next[conn];
       return next;
     });
+    setConnStatuses((prev) => {
+      if (!(conn in prev)) return prev;
+      const next = { ...prev };
+      delete next[conn];
+      return next;
+    });
+    setSpeakingMap((prev) => {
+      if (!(conn in prev)) return prev;
+      const next = { ...prev };
+      delete next[conn];
+      return next;
+    });
+    setLevelMap((prev) => {
+      if (!(conn in prev)) return prev;
+      const next = { ...prev };
+      delete next[conn];
+      return next;
+    });
   }
 
   function ensurePc(remoteConn: string, recvOnlyIfNoLocal = false): RTCPeerConnection {
     if (pcsRef.current[remoteConn]) return pcsRef.current[remoteConn];
     const pc = new RTCPeerConnection(RTC_CONFIG);
     pcsRef.current[remoteConn] = pc;
+    setConnStatuses((prev) => ({ ...prev, [remoteConn]: "connecting" }));
+
     const ls = localStreamRef.current;
     if (ls) {
       ls.getTracks().forEach((track) => pc.addTrack(track, ls));
@@ -325,15 +478,51 @@ export function StudioMeet({
       if (e.candidate) onRtcSignalRef.current(remoteConn, "candidate", e.candidate.toJSON() as Record<string, unknown>);
     };
     pc.ontrack = (e) => {
-      // Always clone MediaStream so React & <video> update reliably when a peer enables Cam mid-call.
-      const tracks = e.streams?.[0]?.getTracks() ?? [e.track];
-      const fresh = new MediaStream(tracks);
+      // Accumulate tracks cleanly per peer so audio/video arriving separately never drop each other.
+      const prevTracks = remoteTracksRef.current[remoteConn] ?? [];
+      const incoming = e.streams?.[0]?.getTracks() ?? [e.track];
+      const byId = new Map<string, MediaStreamTrack>();
+      [...prevTracks, ...incoming].forEach((t) => {
+        if (t && t.readyState !== "ended") byId.set(t.id, t);
+      });
+      const merged = Array.from(byId.values());
+      remoteTracksRef.current[remoteConn] = merged;
+      const fresh = new MediaStream(merged);
       attachAnalyser(remoteConn, fresh);
       setRemoteStreams((prev) => ({ ...prev, [remoteConn]: fresh }));
     };
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === "failed" || pc.connectionState === "closed") closePeer(remoteConn);
+    const handleState = () => {
+      const state = pc.connectionState;
+      const iceState = pc.iceConnectionState;
+      if (state === "connected" || iceState === "connected" || iceState === "completed") {
+        restartAttemptsRef.current[remoteConn] = 0;
+        setConnStatuses((prev) => ({ ...prev, [remoteConn]: "connected" }));
+      } else if (state === "disconnected" || iceState === "disconnected") {
+        setConnStatuses((prev) => ({ ...prev, [remoteConn]: "reconnecting" }));
+      } else if (state === "failed" || iceState === "failed") {
+        const attempts = restartAttemptsRef.current[remoteConn] ?? 0;
+        if (attempts < 1 && typeof pc.restartIce === "function") {
+          restartAttemptsRef.current[remoteConn] = attempts + 1;
+          setConnStatuses((prev) => ({ ...prev, [remoteConn]: "reconnecting" }));
+          try {
+            pc.restartIce();
+            void pc
+              .createOffer({ iceRestart: true })
+              .then((offer) => pc.setLocalDescription(offer).then(() => offer))
+              .then((offer) => onRtcSignalRef.current(remoteConn, "offer", offer as unknown as Record<string, unknown>))
+              .catch(() => closePeer(remoteConn));
+          } catch {
+            closePeer(remoteConn);
+          }
+        } else {
+          closePeer(remoteConn);
+        }
+      } else if (state === "closed") {
+        closePeer(remoteConn);
+      }
     };
+    pc.onconnectionstatechange = handleState;
+    pc.oniceconnectionstatechange = handleState;
     return pc;
   }
 
@@ -368,10 +557,8 @@ export function StudioMeet({
     Object.keys(rtcPeers).forEach((conn) => {
       if (conn === you || pcsRef.current[conn]) return;
       if (inCall) {
-        // Active speaker/caller: deterministic offer tie-break
         if (you > conn) sendOffer(conn);
       } else {
-        // Listener: immediately open recvonly peer connection so host voice/video plays automatically
         sendOffer(conn, true);
       }
     });
@@ -380,7 +567,7 @@ export function StudioMeet({
     });
   }, [live, inCall, you, rtcPeers]);
 
-  // Handle incoming WebRTC signaling (works in both Active Call and Listen-Only modes)
+  // Handle incoming WebRTC signaling with ICE candidate queue
   useEffect(() => {
     if (!incomingSignal || !you || incomingSignal.from === you) return;
     const { from, kind, payload } = incomingSignal;
@@ -398,27 +585,38 @@ export function StudioMeet({
           try { await pc.setLocalDescription({ type: "rollback" } as RTCSessionDescriptionInit); } catch { /* noop */ }
         }
         await pc.setRemoteDescription(new RTCSessionDescription(payload as unknown as RTCSessionDescriptionInit));
+        flushIceQueue(from, pc);
         const ans = await pc.createAnswer();
         await pc.setLocalDescription(ans);
         onRtcSignalRef.current(from, "answer", ans as unknown as Record<string, unknown>);
       };
       void run().catch(() => {});
     } else if (kind === "answer" && payload && pcsRef.current[from]) {
-      void pcsRef.current[from]
+      const pc = pcsRef.current[from];
+      void pc
         .setRemoteDescription(new RTCSessionDescription(payload as unknown as RTCSessionDescriptionInit))
+        .then(() => flushIceQueue(from, pc))
         .catch(() => {});
-    } else if (kind === "candidate" && payload && pcsRef.current[from]) {
-      void pcsRef.current[from]
-        .addIceCandidate(new RTCIceCandidate(payload as unknown as RTCIceCandidateInit))
-        .catch(() => {});
+    } else if (kind === "candidate" && payload) {
+      const pc = pcsRef.current[from];
+      const candInit = payload as unknown as RTCIceCandidateInit;
+      if (pc && pc.remoteDescription && pc.remoteDescription.type) {
+        void pc.addIceCandidate(new RTCIceCandidate(candInit)).catch(() => {});
+      } else {
+        if (!iceQueuesRef.current[from]) iceQueuesRef.current[from] = [];
+        if (iceQueuesRef.current[from].length < 64) {
+          iceQueuesRef.current[from].push(candInit);
+        }
+      }
     }
   }, [incomingSignal, live, you]);
 
-  // Active-speaker ring detector (runs whenever in call OR listening to remote speakers)
+  // Active-speaker & level detector
   useEffect(() => {
     if (!live || (!inCall && rtcCount === 0)) return;
     const id = setInterval(() => {
-      const next: Record<string, boolean> = {};
+      const nextSpeak: Record<string, boolean> = {};
+      const nextLevel: Record<string, number> = {};
       Object.entries(analysersRef.current).forEach(([conn, a]) => {
         try {
           a.analyser.getByteFrequencyData(a.data);
@@ -426,13 +624,16 @@ export function StudioMeet({
           for (let i = 0; i < a.data.length; i++) sum += a.data[i];
           const avg = sum / a.data.length;
           const muted = conn === you ? !micRef.current : rtcPeersRef.current[conn]?.audio === false;
-          next[conn] = !muted && avg > 18;
+          nextLevel[conn] = muted ? 0 : avg;
+          nextSpeak[conn] = !muted && avg > 16;
         } catch {
-          next[conn] = false;
+          nextLevel[conn] = 0;
+          nextSpeak[conn] = false;
         }
       });
-      setSpeakingMap(next);
-    }, 200);
+      setSpeakingMap(nextSpeak);
+      setLevelMap(nextLevel);
+    }, 180);
     return () => clearInterval(id);
   }, [live, inCall, rtcCount, you]);
 
@@ -449,6 +650,7 @@ export function StudioMeet({
 
   function unlockAudio() {
     setAudioBlocked(false);
+    setSpeakerMuted(false);
     setUnlockSeq((s) => s + 1);
     Object.values(analysersRef.current).forEach((a) => {
       if (a.ctx.state === "suspended") void a.ctx.resume().catch(() => {});
@@ -464,6 +666,10 @@ export function StudioMeet({
       setNotice("Trình duyệt cần HTTPS hoặc localhost để bật Mic/Webcam. Bạn có thể mở Jitsi Meet bên cạnh.");
       return;
     }
+    // Resume any suspended AudioContexts during this user gesture
+    Object.values(analysersRef.current).forEach((a) => {
+      if (a.ctx.state === "suspended") void a.ctx.resume().catch(() => {});
+    });
     try {
       let stream: MediaStream;
       let nextAudio = wantAudio;
@@ -476,7 +682,10 @@ export function StudioMeet({
         nextVideo = wantVideo && stream.getVideoTracks().length > 0;
       } catch (err) {
         if (wantVideo) {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+            video: false,
+          });
           nextAudio = true;
           nextVideo = false;
           setNotice("Không tìm thấy camera — đã vào bằng giọng nói.");
@@ -492,14 +701,14 @@ export function StudioMeet({
       setCamOn(nextVideo);
       setInCall(true);
       setAudioBlocked(false);
+      setUnlockSeq((s) => s + 1);
       if (you) attachAnalyser(you, stream);
-      // Upgrade any existing listen-only connections seamlessly
       Object.entries(pcsRef.current).forEach(([conn, pc]) => {
         upgradePeerWithLocalStream(conn, pc, stream);
       });
       onRtcStateRef.current(true, nextAudio, nextVideo);
-    } catch {
-      setNotice("Không thể truy cập Mic/Camera. Hãy kiểm tra quyền trên trình duyệt hoặc dùng Jitsi Meet.");
+    } catch (err) {
+      setNotice(mediaErrorMessage(err));
     }
   }
 
@@ -535,8 +744,8 @@ export function StudioMeet({
           onRtcStateRef.current(true, micOn, true);
           return;
         }
-      } catch {
-        setNotice("Không thể bật camera — hãy kiểm tra quyền trình duyệt.");
+      } catch (err) {
+        setNotice(mediaErrorMessage(err));
         return;
       }
     }
@@ -556,6 +765,24 @@ export function StudioMeet({
     localStreamRef.current?.getTracks().forEach((t) => { try { t.stop(); } catch { /* noop */ } });
     localStreamRef.current = null;
     setLocalStream(null);
+  }
+
+  function toggleJitsi() {
+    const next = !jitsiOpen;
+    if (next && inCall) {
+      leaveCall();
+      setNotice("Đã tạm tắt Mic/Cam nội bộ để tránh vang tiếng khi mở Jitsi Meet.");
+    }
+    setJitsiOpen(next);
+  }
+
+  function toggleDrawer(tab: DrawerTab) {
+    if (drawerOpen && drawerTab === tab) {
+      setDrawerOpen(false);
+    } else {
+      setDrawerTab(tab);
+      setDrawerOpen(true);
+    }
   }
 
   function submitChat(text: string) {
@@ -637,14 +864,32 @@ export function StudioMeet({
     return list;
   }, [inCall, you, rtcPeers]);
 
+  const activeSpeakerConn = useMemo(() => {
+    const found = activeTileConns.find((c) => speakingMap[c]);
+    return found ?? activeTileConns[0] ?? null;
+  }, [activeTileConns, speakingMap]);
+
+  const hasRemoteCallers = activeTileConns.some((c) => c !== you);
+
   return (
     <>
+      {/* Always-mounted remote audio playback pool (survives grid collapse!) */}
+      {Object.entries(remoteStreams).map(([conn, stream]) => (
+        <RemoteAudioSink
+          key={conn}
+          stream={stream}
+          muted={speakerMuted}
+          unlockSeq={unlockSeq}
+          onAudioBlocked={() => setAudioBlocked(true)}
+        />
+      ))}
+
       {/* Browser Autoplay Audio Unlock Pill */}
-      {audioBlocked && activeTileConns.some((c) => c !== you) && (
+      {audioBlocked && hasRemoteCallers && !speakerMuted && (
         <button
           type="button"
           onClick={unlockAudio}
-          className="fixed bottom-16 left-1/2 z-50 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-emerald-400 bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-2xl hover:bg-emerald-500"
+          className="fixed bottom-20 left-1/2 z-50 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-emerald-400 bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-2xl hover:bg-emerald-500"
         >
           <Volume2 size={14} /> Bấm để bật âm thanh hội chẩn
         </button>
@@ -652,80 +897,116 @@ export function StudioMeet({
 
       {/* Notice toast */}
       {notice && (
-        <div className="fixed bottom-16 right-4 z-50 max-w-xs rounded-xl border border-amber-400/60 bg-slate-950/95 px-3 py-2 text-xs text-amber-100 shadow-xl">
-          <div className="flex items-start justify-between gap-2">
+        <div className="fixed bottom-20 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl border border-amber-400/60 bg-slate-950/95 px-3.5 py-2 text-xs text-amber-100 shadow-2xl backdrop-blur">
+          <div className="flex items-start justify-between gap-2.5">
             <span>{notice}</span>
-            <button type="button" onClick={() => setNotice("")} className="text-amber-300 hover:text-white">
+            <button type="button" onClick={() => setNotice("")} className="shrink-0 text-amber-300 hover:text-white" aria-label="Đóng thông báo">
               <X size={13} />
             </button>
           </div>
         </div>
       )}
 
-      {/* Floating Video Grid */}
+      {/* Floating Video Strip — defaults to top-left (clear of 3D Studio's nav-panel!) */}
       {activeTileConns.length > 0 && (
-        <div className="fixed right-4 top-20 z-40 flex w-48 flex-col gap-2 rounded-xl border border-slate-700/80 bg-slate-950/90 p-2 text-white shadow-2xl backdrop-blur">
-          <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-300">
-            <span>📹 {activeTileConns.length} đang gọi</span>
+        <div
+          className={`fixed top-16 z-40 flex flex-col gap-2 rounded-2xl border border-slate-700/80 bg-slate-950/90 p-2 text-white shadow-2xl backdrop-blur transition-all ${
+            gridCollapsed ? "w-auto" : "w-44 sm:w-48"
+          } ${gridSide === "left" ? "left-16" : "right-3 sm:right-44"}`}
+        >
+          <div className="flex items-center justify-between gap-1.5 text-[11px] font-semibold text-slate-200">
+            {gridCollapsed && activeSpeakerConn ? (
+              <div className="flex items-center gap-1.5 pr-1">
+                <span
+                  className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[9px] font-bold text-white ${
+                    speakingMap[activeSpeakerConn] ? "ring-2 ring-emerald-400" : ""
+                  }`}
+                  style={{ backgroundColor: peerMap.get(activeSpeakerConn)?.color ?? "#2563eb" }}
+                >
+                  {initials(peerMap.get(activeSpeakerConn)?.name ?? "BS")}
+                </span>
+                <span className="max-w-24 truncate text-[11px]">
+                  {activeTileConns.length} đang gọi
+                </span>
+              </div>
+            ) : (
+              <span>📹 {activeTileConns.length} đang gọi</span>
+            )}
             <div className="flex items-center gap-1">
-              {canModerate && onMuteAll && rtcCount > 0 && (
+              {!gridCollapsed && (
+                <button
+                  type="button"
+                  onClick={() => setGridSide((s) => (s === "left" ? "right" : "left"))}
+                  className="rounded bg-slate-800 p-0.5 text-slate-300 hover:bg-slate-700 hover:text-white"
+                  title={gridSide === "left" ? "Chuyển sang phải" : "Chuyển sang trái"}
+                  aria-label="Đổi vị trí khung video"
+                >
+                  <ArrowLeftRight size={11} />
+                </button>
+              )}
+              {canModerate && onMuteAll && rtcCount > 0 && !gridCollapsed && (
                 <button
                   type="button"
                   onClick={onMuteAll}
                   className="rounded bg-rose-900/70 p-0.5 text-rose-200 hover:bg-rose-700 hover:text-white"
                   title="Tắt mic toàn phòng"
+                  aria-label="Tắt mic toàn phòng"
                 >
-                  <MicOff size={12} />
+                  <MicOff size={11} />
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setGridCollapsed((v) => !v)}
-                className="rounded bg-slate-800 p-0.5 hover:bg-slate-700"
-                title={gridCollapsed ? "Hiện video" : "Thu gọn"}
+                className="rounded bg-slate-800 p-0.5 text-slate-300 hover:bg-slate-700 hover:text-white"
+                title={gridCollapsed ? "Hiện video (âm thanh vẫn phát)" : "Thu gọn video (âm thanh vẫn phát)"}
+                aria-label={gridCollapsed ? "Hiện video" : "Thu gọn video"}
               >
-                {gridCollapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
+                {gridCollapsed ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
               </button>
             </div>
           </div>
-          {!gridCollapsed &&
-            activeTileConns.map((conn) => {
-              const info = peerMap.get(conn);
-              const isLocal = conn === you;
-              const st = isLocal ? { audio: micOn, video: camOn } : (rtcPeers[conn] ?? { audio: true, video: false });
-              return (
-                <VideoTile
-                  key={conn}
-                  stream={isLocal ? localStream : (remoteStreams[conn] ?? null)}
-                  name={info?.name ?? "Bác sĩ"}
-                  color={info?.color ?? "#2563eb"}
-                  roleLabel={info ? roleText[info.role] : "Khách"}
-                  isLocal={isLocal}
-                  audioOn={st.audio}
-                  videoOn={st.video}
-                  speaking={Boolean(speakingMap[conn])}
-                  handRaised={handSet.has(conn)}
-                  unlockSeq={unlockSeq}
-                  onAudioBlocked={() => setAudioBlocked(true)}
-                />
-              );
-            })}
+          {!gridCollapsed && (
+            <div className="flex max-h-[56vh] flex-col gap-2 overflow-y-auto pr-0.5">
+              {activeTileConns.map((conn) => {
+                const info = peerMap.get(conn);
+                const isLocal = conn === you;
+                const st = isLocal ? { audio: micOn, video: camOn } : (rtcPeers[conn] ?? { audio: true, video: false });
+                return (
+                  <VideoTile
+                    key={conn}
+                    stream={isLocal ? localStream : (remoteStreams[conn] ?? null)}
+                    name={info?.name ?? "Bác sĩ"}
+                    color={info?.color ?? "#2563eb"}
+                    roleLabel={info ? roleText[info.role] : "Khách"}
+                    isLocal={isLocal}
+                    audioOn={st.audio}
+                    videoOn={st.video}
+                    speaking={Boolean(speakingMap[conn])}
+                    level={levelMap[conn] ?? 0}
+                    handRaised={handSet.has(conn)}
+                    connStatus={connStatuses[conn]}
+                  />
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Embedded Jitsi Meet Panel (in-app, no new tab required) */}
+      {/* Embedded Jitsi Meet Panel */}
       {jitsiOpen && (
         <div
           className={`fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-sky-400/50 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur transition-all ${
             jitsiExpanded
-              ? "bottom-16 left-4 right-4 top-20 mx-auto max-w-4xl"
-              : "bottom-16 left-4 h-[320px] w-[420px] max-w-[calc(100vw-2rem)]"
+              ? "bottom-20 left-3 right-3 top-16 mx-auto max-w-4xl"
+              : "bottom-20 left-3 h-[330px] w-[420px] max-w-[calc(100vw-1.5rem)]"
           }`}
         >
           <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/95 px-3 py-1.5">
             <div className="flex items-center gap-2 text-xs font-bold text-sky-200">
               <Users size={13} />
-              <span>Phòng họp video (Jitsi nhúng)</span>
+              <span>Phòng họp video (Jitsi Meet)</span>
             </div>
             <div className="flex items-center gap-1">
               <button
@@ -765,122 +1046,215 @@ export function StudioMeet({
         </div>
       )}
 
-      {/* Slide-over Consultation Chat Drawer */}
-      {chatOpen && (
-        <div className="fixed bottom-16 right-4 z-50 flex h-[410px] max-h-[65vh] w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-sky-400/40 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur">
-          <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-3 py-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-sky-200">
-              <MessageSquare size={14} />
-              <span>Hội chẩn trực tuyến</span>
-              {rtcCount > 0 && <span className="text-[10px] text-emerald-400">• {rtcCount} gọi</span>}
-            </div>
-            <div className="flex items-center gap-1.5">
-              {canModerate && onMuteAll && rtcCount > 0 && (
-                <button
-                  type="button"
-                  onClick={onMuteAll}
-                  className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-900/40 px-1.5 py-0.5 text-[10px] font-semibold text-rose-200 hover:bg-rose-700 hover:text-white"
-                  title="Tắt mic toàn phòng"
-                >
-                  <MicOff size={10} /> Tắt mic
-                </button>
-              )}
+      {/* Unified Tabbed Consultation Drawer (Chat | Người tham dự) */}
+      {drawerOpen && (
+        <div className="fixed bottom-20 right-3 z-50 flex h-[430px] max-h-[68vh] w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-sky-400/40 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur">
+          <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-2.5 py-2">
+            <div role="tablist" aria-label="Bảng hội chẩn" className="flex items-center gap-1 rounded-lg bg-slate-950/80 p-0.5 text-[11px] font-semibold">
               <button
                 type="button"
-                onClick={() => setJitsiOpen((v) => !v)}
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${
-                  jitsiOpen
-                    ? "border-sky-400 bg-sky-500/20 text-sky-200"
-                    : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                role="tab"
+                aria-selected={drawerTab === "chat"}
+                onClick={() => setDrawerTab("chat")}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition ${
+                  drawerTab === "chat" ? "bg-sky-600 text-white" : "text-slate-300 hover:text-white"
                 }`}
-                title="Nhúng Jitsi Meet ngay trong màn hình 3D"
               >
-                <Users size={11} /> Meet
+                <MessageSquare size={12} /> Chat
               </button>
               <button
                 type="button"
-                onClick={() => setChatOpen(false)}
-                className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                role="tab"
+                aria-selected={drawerTab === "people"}
+                onClick={() => setDrawerTab("people")}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition ${
+                  drawerTab === "people" ? "bg-sky-600 text-white" : "text-slate-300 hover:text-white"
+                }`}
               >
-                <X size={14} />
+                <Users size={12} /> Người tham dự ({peers.length})
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(false)}
+              className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+              aria-label="Đóng bảng hội chẩn"
+            >
+              <X size={14} />
+            </button>
           </div>
 
-          {raisedHands.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1 border-b border-amber-500/30 bg-amber-950/40 px-3 py-1.5 text-[10px] text-amber-200">
-              <span>✋ Đang giơ tay:</span>
-              {raisedHands.map((conn) => (
-                <span key={conn} className="rounded bg-amber-500/20 px-1.5 py-0.5 font-semibold">
-                  {peerMap.get(conn)?.name ?? "Khách"}
-                </span>
-              ))}
-            </div>
-          )}
-
-          <div ref={feedRef} className="flex-1 space-y-2 overflow-y-auto p-3">
-            {messages.length === 0 ? (
-              <p className="mt-8 text-center text-xs text-slate-500">
-                Chưa có tin nhắn. Hãy trao đổi phác đồ phẫu thuật tại đây!
-              </p>
-            ) : (
-              messages.map((m) => {
-                const mine = m.conn === you;
-                return (
-                  <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
-                    <span className="mb-0.5 text-[10px] text-slate-400">
-                      {mine ? "Bạn" : m.name} · {formatClock(m.at)}
+          {drawerTab === "chat" ? (
+            <>
+              {raisedHands.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1 border-b border-amber-500/30 bg-amber-950/40 px-3 py-1.5 text-[10px] text-amber-200">
+                  <span>✋ Đang giơ tay:</span>
+                  {raisedHands.map((conn) => (
+                    <span key={conn} className="rounded bg-amber-500/20 px-1.5 py-0.5 font-semibold">
+                      {peerMap.get(conn)?.name ?? "Khách"}
                     </span>
-                    <div
-                      className={`max-w-[85%] whitespace-pre-wrap break-words rounded-xl px-2.5 py-1.5 text-xs ${
-                        mine
-                          ? "rounded-br-sm bg-sky-600 text-white"
-                          : "rounded-bl-sm border border-slate-700/80 bg-slate-800 text-slate-100"
+                  ))}
+                </div>
+              )}
+
+              <div ref={feedRef} className="flex-1 space-y-2 overflow-y-auto p-3">
+                {messages.length === 0 ? (
+                  <p className="mt-10 text-center text-xs text-slate-500">
+                    Chưa có tin nhắn. Hãy trao đổi phác đồ phẫu thuật tại đây!
+                  </p>
+                ) : (
+                  messages.map((m) => {
+                    const mine = m.conn === you;
+                    return (
+                      <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
+                        <span className="mb-0.5 text-[10px] text-slate-400">
+                          {mine ? "Bạn" : m.name} · {formatClock(m.at)}
+                        </span>
+                        <div
+                          className={`max-w-[85%] whitespace-pre-wrap break-words rounded-xl px-2.5 py-1.5 text-xs ${
+                            mine
+                              ? "rounded-br-sm bg-sky-600 text-white"
+                              : "rounded-bl-sm border border-slate-700/80 bg-slate-800 text-slate-100"
+                          }`}
+                        >
+                          {m.text}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="flex gap-1.5 overflow-x-auto border-t border-slate-800/80 bg-slate-900/60 px-2.5 py-1.5">
+                {QUICK_CHIPS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => submitChat(chip)}
+                    className="shrink-0 rounded-full border border-slate-700 bg-slate-800 px-2.5 py-0.5 text-[10px] font-medium text-slate-200 hover:border-sky-400 hover:text-white"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+
+              <form
+                className="flex gap-1.5 border-t border-slate-800 bg-slate-900/90 p-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submitChat(draft);
+                }}
+              >
+                <input
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder="Nhập tin nhắn... (Enter)"
+                  maxLength={800}
+                  className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-500"
+                />
+                <button
+                  type="submit"
+                  disabled={!draft.trim() || !live}
+                  className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+                  aria-label="Gửi tin nhắn"
+                >
+                  <Send size={12} />
+                </button>
+              </form>
+            </>
+          ) : (
+            <div className="flex flex-1 flex-col overflow-hidden">
+              {(canModerate || canLivestream) && (
+                <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-800 bg-slate-900/60 px-3 py-2">
+                  {canLivestream && (
+                    <button
+                      type="button"
+                      onClick={() => void openLivestream()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-500/50 bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-600 hover:text-white"
+                    >
+                      <Radio size={12} /> {liveToken ? "Mã QR phòng" : "Mời bằng QR"}
+                    </button>
+                  )}
+                  {canModerate && onMuteAll && rtcCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={onMuteAll}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-700 hover:text-white"
+                    >
+                      <MicOff size={12} /> Tắt mic cả phòng
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <ul className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
+                {sortedPeers.map((peer) => {
+                  const isSelf = peer.conn === you;
+                  const calling = isSelf ? inCall : peer.conn in rtcPeers;
+                  const pAudio = isSelf ? micOn : Boolean(rtcPeers[peer.conn]?.audio);
+                  const pVideo = isSelf ? camOn : Boolean(rtcPeers[peer.conn]?.video);
+                  const pSpeaking = Boolean(speakingMap[peer.conn]);
+                  const pHand = handSet.has(peer.conn);
+                  return (
+                    <li
+                      key={peer.conn}
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-xs ${
+                        pSpeaking
+                          ? "border-emerald-500/60 bg-emerald-950/30"
+                          : pHand
+                            ? "border-amber-500/50 bg-amber-950/30"
+                            : "border-slate-800/80 bg-slate-900/60"
                       }`}
                     >
-                      {m.text}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          <div className="flex gap-1.5 overflow-x-auto border-t border-slate-800/80 bg-slate-900/60 px-2.5 py-1.5">
-            {QUICK_CHIPS.map((chip) => (
-              <button
-                key={chip}
-                type="button"
-                onClick={() => submitChat(chip)}
-                className="shrink-0 rounded-full border border-slate-700 bg-slate-800 px-2.5 py-0.5 text-[10px] font-medium text-slate-200 hover:border-sky-400 hover:text-white"
-              >
-                {chip}
-              </button>
-            ))}
-          </div>
-
-          <form
-            className="flex gap-1.5 border-t border-slate-800 bg-slate-900/90 p-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submitChat(draft);
-            }}
-          >
-            <input
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder="Nhập tin nhắn... (Enter)"
-              maxLength={800}
-              className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-500"
-            />
-            <button
-              type="submit"
-              disabled={!draft.trim() || !live}
-              className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
-            >
-              <Send size={12} />
-            </button>
-          </form>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white ${
+                            pSpeaking ? "ring-2 ring-emerald-400" : ""
+                          }`}
+                          style={{ backgroundColor: peer.color || "#2563eb" }}
+                        >
+                          {initials(peer.name)}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-white">
+                            {peer.name} {isSelf && <span className="text-[10px] font-normal text-sky-300">(Bạn)</span>}
+                          </div>
+                          <div className="truncate text-[10px] text-slate-400">
+                            {roleText[peer.role]}
+                            {pSpeaking ? " · Đang nói…" : calling ? " · Đang đàm thoại" : " · Đang nghe"}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {pHand && (
+                          <span className="rounded bg-amber-400/90 px-1 py-0.5 text-[10px]" title="Đang giơ tay">
+                            ✋
+                          </span>
+                        )}
+                        {calling ? (
+                          <>
+                            <span title={pAudio ? "Mic bật" : "Mic tắt"}>
+                              {pAudio ? <Mic size={13} className="text-emerald-400" /> : <MicOff size={13} className="text-rose-400" />}
+                            </span>
+                            {pVideo && (
+                              <span title="Camera bật">
+                                <Video size={13} className="text-sky-400" />
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-[10px] text-slate-500">Chỉ nghe</span>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+                {peers.length === 0 && (
+                  <li className="py-8 text-center text-xs text-slate-500">Chưa có người tham dự trực tuyến.</li>
+                )}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 
@@ -927,6 +1301,7 @@ export function StudioMeet({
 
                 <div className="flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-medium text-slate-300">
                   <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5">🧊 3D đồng bộ</span>
+                  <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5">🖱 Con trỏ 3D</span>
                   <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5">🎤 Mic</span>
                   <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5">📷 Camera</span>
                   <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5">💬 Chat</span>
@@ -973,13 +1348,16 @@ export function StudioMeet({
         </div>
       )}
 
-      {/* Compact Google Meet-style Floating Dock */}
-      <div className="fixed bottom-4 right-4 z-50 flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-end gap-1.5 rounded-full border border-sky-400/40 bg-slate-950/90 px-2 py-1.5 text-xs font-semibold text-white shadow-xl backdrop-blur">
+      {/* Centered Google Meet–style Floating Dock (safe-area aware for phones) */}
+      <div
+        className="fixed bottom-3 left-1/2 z-50 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-full border border-sky-400/40 bg-slate-950/92 px-2 py-1.5 text-xs font-semibold text-white shadow-2xl backdrop-blur sm:gap-1.5 sm:px-2.5"
+        style={{ marginBottom: "env(safe-area-inset-bottom, 0px)" }}
+      >
         {canLivestream && (
           <button
             type="button"
             onClick={() => void openLivestream()}
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 transition ${
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 transition ${
               liveToken
                 ? "border-rose-400 bg-rose-600 text-white shadow-[0_0_10px_rgba(244,63,94,0.6)]"
                 : "border-rose-500/60 bg-rose-500/20 text-rose-200 hover:bg-rose-600 hover:text-white"
@@ -987,7 +1365,7 @@ export function StudioMeet({
             title="Phát Livestream — tạo Link & mã QR mời người tham dự"
           >
             <Radio size={13} className={liveToken ? "animate-pulse" : ""} />
-            <span>{liveToken ? "LIVE" : "Livestream"}</span>
+            <span className="hidden sm:inline">{liveToken ? "LIVE" : "Livestream"}</span>
           </button>
         )}
 
@@ -996,11 +1374,11 @@ export function StudioMeet({
             type="button"
             onClick={onSyncCamera}
             disabled={!live}
-            className="inline-flex items-center gap-1 rounded-full border border-sky-500/50 bg-sky-500/15 px-2.5 py-1 text-sky-200 transition hover:bg-sky-600 hover:text-white disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-500/50 bg-sky-500/15 px-2.5 py-1.5 text-sky-200 transition hover:bg-sky-600 hover:text-white disabled:opacity-50"
             title="Đồng bộ góc nhìn 3D hiện tại tới toàn phòng"
           >
             <Eye size={13} />
-            <span className="hidden sm:inline">Đồng bộ 3D</span>
+            <span className="hidden md:inline">Đồng bộ 3D</span>
           </button>
         )}
 
@@ -1008,7 +1386,7 @@ export function StudioMeet({
           <button
             type="button"
             onClick={onToggleFollowCamera}
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 transition ${
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 transition ${
               followCamera
                 ? "border-sky-400 bg-sky-500/25 text-sky-100"
                 : "border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700"
@@ -1022,10 +1400,29 @@ export function StudioMeet({
 
         <button
           type="button"
+          onClick={() => {
+            if (speakerMuted) unlockAudio();
+            else setSpeakerMuted(true);
+          }}
+          className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1.5 transition ${
+            speakerMuted
+              ? "border-amber-500/70 bg-amber-500/20 text-amber-200"
+              : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+          }`}
+          title={speakerMuted ? "Bật loa nghe âm thanh phòng" : "Tắt loa phòng"}
+          aria-label={speakerMuted ? "Bật loa" : "Tắt loa"}
+        >
+          {speakerMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+        </button>
+
+        <button
+          type="button"
           onClick={() => void toggleMic()}
-          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 transition ${
+          className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 transition ${
             inCall && micOn
-              ? "border-emerald-500 bg-emerald-500/20 text-emerald-300"
+              ? mySpeaking
+                ? "border-emerald-300 bg-emerald-500/35 text-emerald-100 shadow-[0_0_12px_rgba(52,211,153,0.55)]"
+                : "border-emerald-500 bg-emerald-500/20 text-emerald-300"
               : inCall && !micOn
                 ? "border-rose-500 bg-rose-500/20 text-rose-300"
                 : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
@@ -1039,7 +1436,7 @@ export function StudioMeet({
         <button
           type="button"
           onClick={() => void toggleCam()}
-          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 transition ${
+          className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 transition ${
             inCall && camOn
               ? "border-emerald-500 bg-emerald-500/20 text-emerald-300"
               : inCall && !camOn
@@ -1049,7 +1446,7 @@ export function StudioMeet({
           title="Webcam"
         >
           {inCall && !camOn ? <VideoOff size={13} /> : <Video size={13} />}
-          <span>Cam</span>
+          <span className="hidden sm:inline">Cam</span>
         </button>
 
         {onToggleHand && (
@@ -1057,16 +1454,17 @@ export function StudioMeet({
             type="button"
             onClick={() => onToggleHand(!myHandRaised)}
             disabled={!live}
-            className={`relative inline-flex items-center gap-1 rounded-full border px-2 py-1 transition disabled:opacity-50 ${
+            className={`relative inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1.5 transition disabled:opacity-50 ${
               myHandRaised
                 ? "border-amber-400 bg-amber-500/25 text-amber-200"
                 : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
             }`}
             title={myHandRaised ? "Hạ tay" : "Giơ tay phát biểu"}
+            aria-label={myHandRaised ? "Hạ tay" : "Giơ tay"}
           >
             <Hand size={13} />
             {raisedHands.length > 0 && !myHandRaised && (
-              <span className="absolute -right-1 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-slate-950">
+              <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-slate-950">
                 {raisedHands.length}
               </span>
             )}
@@ -1075,8 +1473,23 @@ export function StudioMeet({
 
         <button
           type="button"
-          onClick={() => setChatOpen((v) => !v)}
-          className={`relative inline-flex items-center gap-1 rounded-full border px-2.5 py-1 transition ${
+          onClick={() => toggleDrawer("people")}
+          className={`relative inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 transition ${
+            drawerOpen && drawerTab === "people"
+              ? "border-sky-400 bg-sky-500/20 text-sky-200"
+              : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+          }`}
+          title="Danh sách người tham dự"
+          aria-label="Người tham dự"
+        >
+          <Users size={13} />
+          <span className="text-[11px]">{peers.length}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleDrawer("chat")}
+          className={`relative inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 transition ${
             chatOpen
               ? "border-sky-400 bg-sky-500/20 text-sky-200"
               : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
@@ -1084,9 +1497,9 @@ export function StudioMeet({
           title="Chat hội chẩn"
         >
           <MessageSquare size={13} />
-          <span>Chat</span>
+          <span className="hidden sm:inline">Chat</span>
           {unread > 0 && (
-            <span className="absolute -right-1 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+            <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
               {unread > 99 ? "99+" : unread}
             </span>
           )}
@@ -1094,24 +1507,25 @@ export function StudioMeet({
 
         <button
           type="button"
-          onClick={() => setJitsiOpen((v) => !v)}
-          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 transition ${
+          onClick={toggleJitsi}
+          className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 transition ${
             jitsiOpen
               ? "border-sky-400 bg-sky-500/20 text-sky-200"
               : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
           }`}
           title="Nhúng Jitsi Meet trực tiếp trong màn hình 3D"
         >
-          <Users size={13} />
-          <span className="hidden sm:inline">Meet</span>
+          <Radio size={12} className="hidden" />
+          <span>Meet</span>
         </button>
 
         {inCall && (
           <button
             type="button"
             onClick={leaveCall}
-            className="inline-flex items-center rounded-full border border-rose-500 bg-rose-600 px-2 py-1 text-white hover:bg-rose-500"
+            className="inline-flex shrink-0 items-center rounded-full border border-rose-500 bg-rose-600 px-2.5 py-1.5 text-white hover:bg-rose-500"
             title="Rời cuộc gọi"
+            aria-label="Rời cuộc gọi"
           >
             <PhoneOff size={13} />
           </button>
