@@ -2869,10 +2869,13 @@
                         button.classList.toggle('fs-active', on);
                         button.querySelector('i').innerText = on ? 'fullscreen_exit' : 'fullscreen';
                         button.title = on ? 'Thoát toàn màn hình' : 'Toàn màn hình';
-                        button.querySelector('.tool-label').textContent = on ? 'Thoát' : 'Toàn màn hình';
+                        button.querySelector('.tool-label').textContent = on
+                            ? (window.arucoPhone() ? 'Thoát' : 'Thoát toàn màn hình')
+                            : 'Toàn màn hình';
                     }
                     window.toggleFullScreen = function() {
-                        if (!focused && !window.arucoPhone()) return nativeToggle.apply(this, arguments);
+                        // Always delegate fullscreen to the parent shell so live Meet controls,
+                        // guest video tiles, chat, and QR livestream stay visible above the 3D view.
                         arucoPost('ARUCO_STUDIO_FOCUS', { on: !focused });
                     };
                     window.addEventListener('message', (event) => {
@@ -9378,10 +9381,31 @@
                 body.aruco-readonly :is(.tool-btn:not(#t-view):not(#t-lighting):not(#t-fullscreen), .heal-panel, .refine-panel, .crop-panel, .export-btn.save, .model-align-btn) { display:none !important; }
                 body.aruco-readonly :is(.annotation-header,.floating-label) { pointer-events:none !important; }
                 body.aruco-readonly .annotation-delete { display:none; }
-                body.aruco-guest :is(.export-panel, #t-fullscreen) { display:none !important; }
-                body.aruco-guest .toolbar { top: 68px; max-height: calc(100vh - 156px); }
-                body.aruco-guest .nav-panel { top: 68px; }
-                body.aruco-guest .info-hud { bottom: 76px; }
+                body.aruco-guest :is(.export-panel, #t-fullscreen, .divider) { display:none !important; }
+                @media (min-width: 561px) and (min-height: 501px) {
+                    body.aruco-guest .toolbar { top: 68px; max-height: calc(100vh - 156px); }
+                    body.aruco-guest .nav-panel { top: 68px; }
+                    body.aruco-guest .info-hud { bottom: 76px; }
+                }
+                @media (max-width: 560px), (max-height: 500px) {
+                    body.aruco-guest .toolbar {
+                        top: auto; bottom: 76px; left: 10px; right: auto;
+                        width: auto; max-height: none; flex-direction: row; gap: 2px;
+                    }
+                    body.aruco-guest .toolbar .tool-btn { flex: 0 0 auto; min-width: 56px; max-width: 72px; }
+                    body.aruco-guest .nav-panel { top: 60px; right: 10px; }
+                    body.aruco-guest .info-hud { bottom: 142px; }
+                    body.aruco-guest :is(.lighting-panel, .settings-panel) { bottom: 142px; }
+                }
+                @media (max-height: 500px) and (min-width: 561px) {
+                    body.aruco-guest .toolbar {
+                        top: 64px; bottom: 74px; left: 8px; right: auto;
+                        width: 52px; flex-direction: column;
+                    }
+                    body.aruco-guest .toolbar .tool-btn { min-width: 0; max-width: none; }
+                    body.aruco-guest .nav-panel { top: 64px; right: 8px; }
+                    body.aruco-guest .info-hud { top: 64px; bottom: auto; }
+                }
                 body.aruco-live :is(.export-btn.save, [onclick="restorePreRefineMesh()"], [onclick="restoreOriginalFullMesh()"]) { display:none !important; }
                 body.aruco-locked [data-aruco-heavy] { opacity:.5 !important; cursor:not-allowed !important; }
                 .aruco-peer-label { position:fixed; pointer-events:none; z-index:10001; padding:2px 5px; color:white; border-radius:3px; font:11px sans-serif; }

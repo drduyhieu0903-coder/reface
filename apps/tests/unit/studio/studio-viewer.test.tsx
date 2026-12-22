@@ -265,3 +265,27 @@ it("enables heavy undo only for my current heavy version, including after a mark
   act(() => collab.events!.onSnapshot(3, SAVED_AT, colleague.conn));
   await waitFor(() => expect(undo).toBeDisabled());
 });
+
+it("fullscreens the .studio-shell wrapper instead of the bare iframe so StudioMeet stays visible", async () => {
+  mockApi();
+  mount();
+  const { frame, target, post } = await liveFrame();
+  const shell = frame.closest(".studio-shell") as HTMLDivElement;
+  const origEnabled = Object.getOwnPropertyDescriptor(document, "fullscreenEnabled");
+  Object.defineProperty(document, "fullscreenEnabled", { configurable: true, value: true });
+  const shellReq = vi.fn().mockResolvedValue(undefined);
+  const frameReq = vi.fn().mockResolvedValue(undefined);
+  shell.requestFullscreen = shellReq;
+  frame.requestFullscreen = frameReq;
+  try {
+    send(target, { type: "ARUCO_STUDIO_FOCUS", on: true });
+    await waitFor(() => expect(shell).toHaveClass("is-focused"));
+    expect(shellReq).toHaveBeenCalledTimes(1);
+    expect(frameReq).not.toHaveBeenCalled();
+    expect(post).toHaveBeenCalledWith({ type: "ARUCO_STUDIO_FOCUS_STATE", on: true }, "*");
+    expect(shell.contains(screen.getByTitle("Voice (Micro)"))).toBe(true);
+  } finally {
+    if (origEnabled) Object.defineProperty(document, "fullscreenEnabled", origEnabled);
+    else delete (document as { fullscreenEnabled?: boolean }).fullscreenEnabled;
+  }
+});

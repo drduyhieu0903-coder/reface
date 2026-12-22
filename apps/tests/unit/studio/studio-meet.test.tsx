@@ -123,4 +123,28 @@ describe("StudioMeet viewer & calling optimizations", () => {
     await userEvent.click(swapBtn);
     expect(strip?.className).toContain("right-3");
   });
+
+  it("centers the bottom dock with inset-x-0 flex wrapper instead of transform translate", () => {
+    render(
+      <StudioMeet
+        jobId="job-123"
+        live
+        you="c1"
+        peers={peers}
+        messages={[]}
+        rtcPeers={{}}
+        incomingSignal={null}
+        onSendChat={vi.fn()}
+        onRtcState={vi.fn()}
+        onRtcSignal={vi.fn()}
+      />,
+    );
+    const micBtn = screen.getByTitle("Voice (Micro)");
+    const dock = micBtn.parentElement;
+    const wrapper = dock?.parentElement;
+    expect(wrapper?.className).toContain("inset-x-0");
+    expect(wrapper?.className).toContain("justify-center");
+    expect(dock?.className).not.toContain("-translate-x-1/2");
+    expect(dock?.className).not.toContain("left-1/2");
+  });
 });

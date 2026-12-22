@@ -78,6 +78,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
   // "Toàn màn hình" button, since iPhone Safari cannot make the frame fullscreen.
   const [focused, setFocused] = useState(false);
   const focusedRef = useRef(false);
+  const shell = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const room = useRef({
     connection: null as CollabClient | null, status: "connecting" as CollabStatus, role,
@@ -406,12 +407,14 @@ export function StudioViewer({ jobId, role, onClosed }: {
     focusedRef.current = focused;
     post(STUDIO_MESSAGES.FOCUS_STATE, { on: focused });
     if (!focused) {
-      if (document.fullscreenElement && document.fullscreenElement === frame.current) void document.exitFullscreen().catch(() => {});
+      if (document.fullscreenElement && document.fullscreenElement === shell.current) {
+        void document.exitFullscreen().catch(() => {});
+      }
       return;
     }
-    // Android and other browsers that can: real fullscreen hides the address bar too.
-    // The tap inside the frame counts as user activation for this page.
-    const element = frame.current;
+    // Fullscreen the whole .studio-shell (iframe + StudioMeet overlay) so mic/cam controls,
+    // guest video tiles, chat, and livestream QR stay visible above the 3D viewport.
+    const element = shell.current;
     if (element && document.fullscreenEnabled && !document.fullscreenElement) {
       void element.requestFullscreen().catch(() => {});
     }
@@ -475,7 +478,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
   const frameHeight = { "--studio-height": `${STUDIO_HEIGHT}px` } as CSSProperties;
 
   return (
-    <div className={focused ? "studio-shell is-focused" : "studio-shell"}>
+    <div ref={shell} className={focused ? "studio-shell is-focused" : "studio-shell"}>
       <div className="studio-bar">
         <div className="studio-meta">
           {connectionNotice && <span className="studio-save" role="status">{connectionNotice}</span>}

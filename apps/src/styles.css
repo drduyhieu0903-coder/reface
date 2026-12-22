@@ -2685,12 +2685,28 @@ body:has(.studio-shell.is-focused) {
 main > .studio-project:has(.studio-shell.is-focused) {
   animation: none;
 }
-:where([data-ui]) .studio-project .studio-shell.is-focused .studio-frame {
+:where([data-ui]) .studio-project .studio-shell.is-focused,
+:where([data-ui]) .studio-project .studio-shell:fullscreen {
   position: fixed;
   inset: 0;
   z-index: 60;
-  width: 100%;
+  display: block;
+  width: 100vw;
   height: 100dvh;
+  margin: 0;
+  padding: 0;
+  background: hsl(var(--viewport));
+}
+:where([data-ui]) .studio-project .studio-shell.is-focused .studio-bar,
+:where([data-ui]) .studio-project .studio-shell:fullscreen .studio-bar {
+  display: none;
+}
+:where([data-ui]) .studio-project .studio-shell.is-focused .studio-frame,
+:where([data-ui]) .studio-project .studio-shell:fullscreen .studio-frame {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
   margin: 0;
   border-radius: 0;
 }

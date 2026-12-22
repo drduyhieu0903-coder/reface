@@ -304,6 +304,7 @@ export function StudioMeet({
   const remoteTracksRef = useRef<Record<string, MediaStreamTrack[]>>({});
   const iceQueuesRef = useRef<Record<string, RTCIceCandidateInit[]>>({});
   const restartAttemptsRef = useRef<Record<string, number>>({});
+  const pendingRenegotiateRef = useRef<Record<string, boolean>>({});
   const analysersRef = useRef<Record<string, { ctx: AudioContext; analyser: AnalyserNode; data: Uint8Array<ArrayBuffer>; trackId: string }>>({});
   const feedRef = useRef<HTMLDivElement>(null);
   const onRtcSignalRef = useRef(onRtcSignal);
@@ -430,6 +431,7 @@ export function StudioMeet({
     delete remoteTracksRef.current[conn];
     delete iceQueuesRef.current[conn];
     delete restartAttemptsRef.current[conn];
+    delete pendingRenegotiateRef.current[conn];
     const a = analysersRef.current[conn];
     if (a) {
       try { void a.ctx.close(); } catch { /* noop */ }
@@ -480,9 +482,9 @@ export function StudioMeet({
     pc.ontrack = (e) => {
       // Accumulate tracks cleanly per peer so audio/video arriving separately never drop each other.
       const prevTracks = remoteTracksRef.current[remoteConn] ?? [];
-      const incoming = e.streams?.[0]?.getTracks() ?? [e.track];
+      const incoming = e.streams?.[0]?.getTracks() ?? [];
       const byId = new Map<string, MediaStreamTrack>();
-      [...prevTracks, ...incoming].forEach((t) => {
+      [...prevTracks, ...incoming, e.track].forEach((t) => {
         if (t && t.readyState !== "ended") byId.set(t.id, t);
       });
       const merged = Array.from(byId.values());
@@ -535,19 +537,34 @@ export function StudioMeet({
       .catch(() => {});
   }
 
-  function upgradePeerWithLocalStream(conn: string, pc: RTCPeerConnection, ls: MediaStream) {
+  function flushPendingRenegotiation(conn: string, pc: RTCPeerConnection) {
+    if (!pendingRenegotiateRef.current[conn] || pc.signalingState !== "stable") return;
+    delete pendingRenegotiateRef.current[conn];
+    sendOffer(conn);
+  }
+
+  async function upgradePeerWithLocalStream(conn: string, pc: RTCPeerConnection, ls: MediaStream) {
     const transceivers = typeof pc.getTransceivers === "function" ? pc.getTransceivers() : [];
+    const replacements: Promise<unknown>[] = [];
     ls.getTracks().forEach((track) => {
       const existing = transceivers.find(
         (tr) => tr.receiver?.track?.kind === track.kind || tr.sender?.track?.kind === track.kind,
       );
       if (existing) {
         try { existing.direction = "sendrecv"; } catch { /* noop */ }
-        void existing.sender.replaceTrack(track).catch(() => {});
+        if (typeof existing.sender?.replaceTrack === "function") {
+          replacements.push(existing.sender.replaceTrack(track).catch(() => {}));
+        }
       } else {
         pc.addTrack(track, ls);
       }
     });
+    if (replacements.length > 0) await Promise.all(replacements);
+    if (pcsRef.current[conn] !== pc) return;
+    if (pc.signalingState !== "stable") {
+      pendingRenegotiateRef.current[conn] = true;
+      return;
+    }
     sendOffer(conn);
   }
 
@@ -589,13 +606,17 @@ export function StudioMeet({
         const ans = await pc.createAnswer();
         await pc.setLocalDescription(ans);
         onRtcSignalRef.current(from, "answer", ans as unknown as Record<string, unknown>);
+        flushPendingRenegotiation(from, pc);
       };
       void run().catch(() => {});
     } else if (kind === "answer" && payload && pcsRef.current[from]) {
       const pc = pcsRef.current[from];
       void pc
         .setRemoteDescription(new RTCSessionDescription(payload as unknown as RTCSessionDescriptionInit))
-        .then(() => flushIceQueue(from, pc))
+        .then(() => {
+          flushIceQueue(from, pc);
+          flushPendingRenegotiation(from, pc);
+        })
         .catch(() => {});
     } else if (kind === "candidate" && payload) {
       const pc = pcsRef.current[from];
@@ -704,7 +725,7 @@ export function StudioMeet({
       setUnlockSeq((s) => s + 1);
       if (you) attachAnalyser(you, stream);
       Object.entries(pcsRef.current).forEach(([conn, pc]) => {
-        upgradePeerWithLocalStream(conn, pc, stream);
+        void upgradePeerWithLocalStream(conn, pc, stream);
       });
       onRtcStateRef.current(true, nextAudio, nextVideo);
     } catch (err) {
@@ -738,7 +759,7 @@ export function StudioMeet({
         if (vt) {
           ls.addTrack(vt);
           Object.entries(pcsRef.current).forEach(([conn, pc]) => {
-            upgradePeerWithLocalStream(conn, pc, ls);
+            void upgradePeerWithLocalStream(conn, pc, ls);
           });
           setCamOn(true);
           onRtcStateRef.current(true, micOn, true);
@@ -886,23 +907,27 @@ export function StudioMeet({
 
       {/* Browser Autoplay Audio Unlock Pill */}
       {audioBlocked && hasRemoteCallers && !speakerMuted && (
-        <button
-          type="button"
-          onClick={unlockAudio}
-          className="fixed bottom-20 left-1/2 z-50 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-emerald-400 bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-2xl hover:bg-emerald-500"
-        >
-          <Volume2 size={14} /> Bấm để bật âm thanh hội chẩn
-        </button>
+        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-3">
+          <button
+            type="button"
+            onClick={unlockAudio}
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-emerald-400 bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-2xl hover:bg-emerald-500"
+          >
+            <Volume2 size={14} /> Bấm để bật âm thanh hội chẩn
+          </button>
+        </div>
       )}
 
       {/* Notice toast */}
       {notice && (
-        <div className="fixed bottom-20 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl border border-amber-400/60 bg-slate-950/95 px-3.5 py-2 text-xs text-amber-100 shadow-2xl backdrop-blur">
-          <div className="flex items-start justify-between gap-2.5">
-            <span>{notice}</span>
-            <button type="button" onClick={() => setNotice("")} className="shrink-0 text-amber-300 hover:text-white" aria-label="Đóng thông báo">
-              <X size={13} />
-            </button>
+        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-3">
+          <div className="pointer-events-auto w-fit max-w-full rounded-xl border border-amber-400/60 bg-slate-950/95 px-3.5 py-2 text-xs text-amber-100 shadow-2xl backdrop-blur">
+            <div className="flex items-start justify-between gap-2.5">
+              <span>{notice}</span>
+              <button type="button" onClick={() => setNotice("")} className="shrink-0 text-amber-300 hover:text-white" aria-label="Đóng thông báo">
+                <X size={13} />
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -911,8 +936,8 @@ export function StudioMeet({
       {activeTileConns.length > 0 && (
         <div
           className={`fixed top-16 z-40 flex flex-col gap-2 rounded-2xl border border-slate-700/80 bg-slate-950/90 p-2 text-white shadow-2xl backdrop-blur transition-all ${
-            gridCollapsed ? "w-auto" : "w-44 sm:w-48"
-          } ${gridSide === "left" ? "left-16" : "right-3 sm:right-44"}`}
+            gridCollapsed ? "w-auto" : "w-36 sm:w-48"
+          } ${gridSide === "left" ? "left-3 sm:left-16" : "right-3 sm:right-44"}`}
         >
           <div className="flex items-center justify-between gap-1.5 text-[11px] font-semibold text-slate-200">
             {gridCollapsed && activeSpeakerConn ? (
@@ -1348,11 +1373,12 @@ export function StudioMeet({
         </div>
       )}
 
-      {/* Centered Google Meet–style Floating Dock (safe-area aware for phones) */}
+      {/* Centered Google Meet–style Floating Dock (flex-centered, safe-area aware for iPhone Safari) */}
       <div
-        className="fixed bottom-3 left-1/2 z-50 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-full border border-sky-400/40 bg-slate-950/92 px-2 py-1.5 text-xs font-semibold text-white shadow-2xl backdrop-blur sm:gap-1.5 sm:px-2.5"
-        style={{ marginBottom: "env(safe-area-inset-bottom, 0px)" }}
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-2"
+        style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))" }}
       >
+      <div className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-sky-400/40 bg-slate-950/92 px-2 py-1.5 text-xs font-semibold text-white shadow-2xl backdrop-blur sm:gap-1.5 sm:px-2.5">
         {canLivestream && (
           <button
             type="button"
@@ -1530,6 +1556,7 @@ export function StudioMeet({
             <PhoneOff size={13} />
           </button>
         )}
+      </div>
       </div>
     </>
   );
