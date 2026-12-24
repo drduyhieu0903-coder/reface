@@ -313,9 +313,16 @@ function PublicCanvas({ token }: { token: string }) {
 
   return (
     <main id="main-content" className="public-canvas">
-      {/* Immersive floating top bar — single compact row on phones & desktop */}
-      <header className="pointer-events-none fixed inset-x-2.5 top-2.5 z-40 flex flex-nowrap items-center justify-between gap-1.5 sm:inset-x-3 sm:top-3 sm:gap-2">
-        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full border border-slate-700/70 bg-slate-950/85 px-2.5 py-1 text-white shadow-xl backdrop-blur sm:gap-2 sm:px-3 sm:py-1.5">
+      {/* Immersive floating top bar — single compact row, safe-area aware for phones & tablets */}
+      <header
+        className="pointer-events-none fixed inset-x-0 top-0 z-40 flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2"
+        style={{
+          paddingTop: "max(0.625rem, env(safe-area-inset-top, 0px))",
+          paddingLeft: "max(0.625rem, env(safe-area-inset-left, 0px))",
+          paddingRight: "max(0.625rem, env(safe-area-inset-right, 0px))",
+        }}
+      >
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full border border-slate-700/70 bg-slate-950/85 px-2.5 py-1.5 text-white shadow-xl backdrop-blur sm:gap-2 sm:px-3">
           <h1 className="whitespace-nowrap text-xs font-bold tracking-tight text-white sm:text-sm">
             <span className="sm:hidden">Hội chẩn 3D</span>
             <span className="hidden sm:inline">Phòng hội chẩn 3D</span>
@@ -331,19 +338,19 @@ function PublicCanvas({ token }: { token: string }) {
         </div>
 
         <div className="pointer-events-auto flex min-w-0 shrink items-center gap-1.5 rounded-full border border-slate-700/70 bg-slate-950/85 px-2 py-1 text-slate-200 shadow-xl backdrop-blur sm:gap-2 sm:px-2.5">
-          <label className="inline-flex min-w-0 items-center gap-1 rounded-full border border-slate-700/80 bg-slate-900/90 px-2 py-0.5 text-xs sm:gap-1.5 sm:px-2.5 sm:py-1">
-            <User size={12} className="shrink-0 text-sky-300" />
+          <label className="inline-flex min-h-8 min-w-0 items-center gap-1 rounded-full border border-slate-700/80 bg-slate-900/90 px-2.5 py-0.5 sm:gap-1.5 sm:py-1">
+            <User size={13} className="shrink-0 text-sky-300" />
             <input
               value={guestName}
               onChange={(e) => updateGuestName(e.target.value)}
               placeholder="Tên của bạn"
               maxLength={40}
               aria-label="Tên hiển thị của bạn"
-              className="w-20 min-w-0 bg-transparent text-xs font-medium text-white outline-none placeholder:text-slate-500 sm:w-32"
+              className="w-24 min-w-0 bg-transparent text-base font-medium leading-none text-white outline-none placeholder:text-slate-500 sm:w-32 sm:text-xs"
             />
-            <Pencil size={10} className="shrink-0 text-slate-400" aria-hidden="true" />
+            <Pencil size={11} className="shrink-0 text-slate-400" aria-hidden="true" />
           </label>
-          <span className="hidden items-center gap-1 pr-1 text-[11px] font-medium text-slate-300 sm:inline-flex">
+          <span className="hidden items-center gap-1 pr-1 text-[11px] font-medium text-slate-300 md:inline-flex">
             <Eye size={13} className="text-sky-300" aria-hidden="true" /> Chỉ xem 3D
           </span>
         </div>
@@ -351,16 +358,19 @@ function PublicCanvas({ token }: { token: string }) {
 
       {/* Subtle auto-dismiss status toast */}
       {statusToast && (
-        <div className="pointer-events-none fixed inset-x-0 top-14 z-40 flex justify-center px-3">
-          <div className="pointer-events-auto flex w-fit max-w-full items-center gap-2 rounded-full border border-sky-400/40 bg-slate-950/90 px-3.5 py-1.5 text-[11px] font-medium text-sky-100 shadow-lg backdrop-blur">
-            <span className="truncate">{statusToast}</span>
+        <div
+          className="pointer-events-none fixed inset-x-0 z-40 flex justify-center px-3"
+          style={{ top: "calc(3.5rem + env(safe-area-inset-top, 0px))" }}
+        >
+          <div className="pointer-events-auto flex w-fit max-w-full items-center gap-2 rounded-full border border-sky-400/40 bg-slate-950/92 px-3.5 py-1.5 text-[11px] font-medium text-sky-100 shadow-lg backdrop-blur">
+            <span className="line-clamp-2 sm:truncate">{statusToast}</span>
             <button
               type="button"
               onClick={() => setStatusToast("")}
-              className="shrink-0 text-slate-400 hover:text-white"
+              className="shrink-0 rounded-full p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
               aria-label="Đóng hướng dẫn"
             >
-              <X size={12} />
+              <X size={13} />
             </button>
           </div>
         </div>

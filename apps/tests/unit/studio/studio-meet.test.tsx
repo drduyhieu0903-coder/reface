@@ -317,4 +317,31 @@ describe("StudioMeet viewer & calling optimizations", () => {
     await userEvent.click(screen.getByRole("button", { name: /Facial Scan/i }));
     expect(onSwitchModel).toHaveBeenCalledWith("job-face", "Facial Scan");
   });
+
+  it("uses phone bottom-sheet layout, 16px mobile inputs, and hides screen share when unsupported", async () => {
+    render(
+      <StudioMeet
+        jobId="job-123"
+        live
+        you="c1"
+        peers={peers}
+        messages={[]}
+        rtcPeers={{}}
+        onSendChat={vi.fn()}
+        onRtcState={vi.fn()}
+        onRtcSignal={vi.fn()}
+      />,
+    );
+
+    // jsdom has no getDisplayMedia, matching iOS Safari mobile behavior
+    expect(screen.queryByRole("button", { name: /Chia sẻ màn hình/i })).toBeNull();
+
+    await userEvent.click(screen.getByTitle("Chat hội chẩn"));
+    const input = screen.getByPlaceholderText(/Nhập tin nhắn/i);
+    expect(input.className).toContain("text-base");
+    expect(input.className).toContain("sm:text-xs");
+    const sheet = input.closest("form")?.parentElement;
+    expect(sheet?.className).toContain("inset-x-2");
+    expect(sheet?.className).toContain("sm:right-3");
+  });
 });

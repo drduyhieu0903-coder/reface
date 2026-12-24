@@ -1254,11 +1254,14 @@ export function StudioMeet({
 
       {/* Browser Autoplay Audio Unlock Pill */}
       {audioBlocked && hasRemoteCallers && !speakerMuted && (
-        <div className={`pointer-events-none ${pos} inset-x-0 bottom-20 z-50 flex justify-center px-3`}>
+        <div
+          className={`pointer-events-none ${pos} inset-x-0 z-50 flex justify-center px-3`}
+          style={{ bottom: "calc(4.85rem + env(safe-area-inset-bottom, 0px))" }}
+        >
           <button
             type="button"
             onClick={unlockAudio}
-            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-emerald-400 bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-2xl hover:bg-emerald-500"
+            className="pointer-events-auto inline-flex min-h-10 items-center gap-1.5 rounded-full border border-emerald-400 bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-2xl hover:bg-emerald-500"
           >
             <Volume2 size={14} /> Bấm để bật âm thanh hội chẩn
           </button>
@@ -1267,12 +1270,15 @@ export function StudioMeet({
 
       {/* Notice toast */}
       {notice && (
-        <div className={`pointer-events-none ${pos} inset-x-0 bottom-20 z-50 flex justify-center px-3`}>
+        <div
+          className={`pointer-events-none ${pos} inset-x-0 z-50 flex justify-center px-3`}
+          style={{ bottom: "calc(4.85rem + env(safe-area-inset-bottom, 0px))" }}
+        >
           <div className="pointer-events-auto w-fit max-w-full rounded-xl border border-amber-400/60 bg-slate-950/95 px-3.5 py-2 text-xs text-amber-100 shadow-2xl backdrop-blur">
             <div className="flex items-start justify-between gap-2.5">
               <span>{notice}</span>
-              <button type="button" onClick={() => setNotice("")} className="shrink-0 text-amber-300 hover:text-white" aria-label="Đóng thông báo">
-                <X size={13} />
+              <button type="button" onClick={() => setNotice("")} className="shrink-0 rounded p-0.5 text-amber-300 hover:text-white" aria-label="Đóng thông báo">
+                <X size={14} />
               </button>
             </div>
           </div>
@@ -1282,7 +1288,11 @@ export function StudioMeet({
       {/* Google Meet / Zalo Video Gallery: Floating Draggable Strip OR Expanded Full-Stage Grid */}
       {activeTileConns.length > 0 && gridExpanded ? (
         <div
-          className={`${pos} inset-x-2 bottom-20 top-14 z-40 flex flex-col overflow-hidden rounded-2xl border border-sky-400/40 bg-slate-950/92 text-white shadow-2xl backdrop-blur-md sm:inset-x-6 sm:bottom-20 sm:top-16`}
+          className={`${pos} inset-x-2 z-40 flex flex-col overflow-hidden rounded-2xl border border-sky-400/40 bg-slate-950/94 text-white shadow-2xl backdrop-blur-md sm:inset-x-5`}
+          style={{
+            top: "calc(3.75rem + env(safe-area-inset-top, 0px))",
+            bottom: "calc(4.85rem + env(safe-area-inset-bottom, 0px))",
+          }}
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-3 py-2 text-xs font-semibold text-slate-100">
             <span className="truncate">📹 Hội chẩn video trực tiếp · {activeTileConns.length} người</span>
@@ -1357,10 +1367,13 @@ export function StudioMeet({
         </div>
       ) : activeTileConns.length > 0 ? (
         <div
-          className={`${pos} top-16 z-40 flex flex-col gap-2 rounded-2xl border border-slate-700/80 bg-slate-950/92 p-2 text-white shadow-2xl backdrop-blur ${
-            gridCollapsed ? "w-auto" : "w-44 sm:w-56"
-          } ${gridSide === "left" ? "left-3 sm:left-20" : "right-3 sm:right-48"}`}
-          style={{ transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)` }}
+          className={`${pos} z-40 flex flex-col gap-2 rounded-2xl border border-slate-700/80 bg-slate-950/92 p-2 text-white shadow-2xl backdrop-blur ${
+            gridCollapsed ? "w-auto" : "w-36 sm:w-52 lg:w-60"
+          } ${gridSide === "left" ? "left-2.5 sm:left-20" : "right-2.5 sm:right-48"}`}
+          style={{
+            top: "calc(3.75rem + env(safe-area-inset-top, 0px))",
+            transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)`,
+          }}
         >
           <div
             className="flex cursor-grab items-center justify-between gap-1.5 text-[11px] font-semibold text-slate-200 active:cursor-grabbing"
@@ -1407,21 +1420,21 @@ export function StudioMeet({
                   setGridCollapsed(false);
                   setGridExpanded(true);
                 }}
-                className="rounded bg-sky-600/80 p-0.5 text-white hover:bg-sky-500"
+                className="rounded-md bg-sky-600/85 p-1.5 text-white hover:bg-sky-500 sm:p-1"
                 title="Mở chế độ lưới Google Meet / Zalo"
                 aria-label="Phóng to lưới video"
               >
-                <LayoutGrid size={11} />
+                <LayoutGrid size={12} />
               </button>
               {!gridCollapsed && inCall && camOn && (
                 <button
                   type="button"
                   onClick={() => void flipCamera()}
-                  className="rounded bg-slate-800 p-0.5 text-slate-300 hover:bg-slate-700 hover:text-white"
+                  className="rounded-md bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 hover:text-white sm:p-1"
                   title="Đổi camera trước / sau"
                   aria-label="Đổi camera"
                 >
-                  <SwitchCamera size={11} />
+                  <SwitchCamera size={12} />
                 </button>
               )}
               {!gridCollapsed && (
@@ -1431,32 +1444,32 @@ export function StudioMeet({
                     setDragOffset({ x: 0, y: 0 });
                     setGridSide((s) => (s === "left" ? "right" : "left"));
                   }}
-                  className="rounded bg-slate-800 p-0.5 text-slate-300 hover:bg-slate-700 hover:text-white"
+                  className="rounded-md bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 hover:text-white sm:p-1"
                   title={gridSide === "left" ? "Chuyển sang phải" : "Chuyển sang trái"}
                   aria-label="Đổi vị trí khung video"
                 >
-                  <ArrowLeftRight size={11} />
+                  <ArrowLeftRight size={12} />
                 </button>
               )}
               {canModerate && onMuteAll && rtcCount > 0 && !gridCollapsed && (
                 <button
                   type="button"
                   onClick={onMuteAll}
-                  className="rounded bg-rose-900/70 p-0.5 text-rose-200 hover:bg-rose-700 hover:text-white"
+                  className="rounded-md bg-rose-900/70 p-1.5 text-rose-200 hover:bg-rose-700 hover:text-white sm:p-1"
                   title="Tắt mic toàn phòng"
                   aria-label="Tắt mic toàn phòng"
                 >
-                  <MicOff size={11} />
+                  <MicOff size={12} />
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setGridCollapsed((v) => !v)}
-                className="rounded bg-slate-800 p-0.5 text-slate-300 hover:bg-slate-700 hover:text-white"
+                className="rounded-md bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 hover:text-white sm:p-1"
                 title={gridCollapsed ? "Hiện video (âm thanh vẫn phát)" : "Thu gọn video (âm thanh vẫn phát)"}
                 aria-label={gridCollapsed ? "Hiện video" : "Thu gọn video"}
               >
-                {gridCollapsed ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
+                {gridCollapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
               </button>
             </div>
           </div>
@@ -1492,7 +1505,10 @@ export function StudioMeet({
 
       {/* Persistent Room Multi-Model Switcher Popover (switch Facial Scan / CBCT / IOS without leaving meeting!) */}
       {modelsOpen && canModerate && onSwitchModel && (
-        <div className={`${pos} bottom-20 left-3 z-50 flex max-h-[60vh] w-80 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-sky-400/50 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur`}>
+        <div
+          className={`${pos} inset-x-2 z-50 flex max-h-[min(58dvh,420px)] flex-col overflow-hidden rounded-2xl border border-sky-400/50 bg-slate-950/96 text-slate-100 shadow-2xl backdrop-blur sm:left-3 sm:right-auto sm:w-80`}
+          style={{ bottom: "calc(4.85rem + env(safe-area-inset-bottom, 0px))" }}
+        >
           <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-3 py-2">
             <div className="flex items-center gap-1.5 text-xs font-bold text-sky-200">
               <Layers size={13} />
@@ -1512,7 +1528,7 @@ export function StudioMeet({
               value={modelSearch}
               onChange={(e) => setModelSearch(e.target.value)}
               placeholder="Tìm ca Facial Scan, CBCT, IOS..."
-              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-500"
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-base text-white outline-none focus:border-sky-500 sm:py-1.5 sm:text-xs"
             />
           </div>
           <ul className="flex-1 space-y-1 overflow-y-auto p-2">
@@ -1578,52 +1594,55 @@ export function StudioMeet({
         </div>
       )}
 
-      {/* Unified Tabbed Consultation Drawer (Chat | Kế hoạch | Người tham dự) */}
+      {/* Unified Tabbed Consultation Drawer (Phone bottom sheet; Tablet/Desktop right panel) */}
       {drawerOpen && (
-        <div className={`${pos} bottom-20 right-3 z-50 flex h-[450px] max-h-[70vh] w-[22rem] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-sky-400/40 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur`}>
+        <div
+          className={`${pos} inset-x-2 z-50 flex h-[min(56dvh,450px)] flex-col overflow-hidden rounded-2xl border border-sky-400/40 bg-slate-950/96 text-slate-100 shadow-2xl backdrop-blur sm:left-auto sm:right-3 sm:h-[min(68dvh,460px)] sm:w-[22.5rem]`}
+          style={{ bottom: "calc(4.85rem + env(safe-area-inset-bottom, 0px))" }}
+        >
           <div className="flex items-center justify-between gap-1 border-b border-slate-800 bg-slate-900/90 px-2 py-2">
-            <div role="tablist" aria-label="Bảng hội chẩn" className="flex items-center gap-0.5 rounded-lg bg-slate-950/80 p-0.5 text-[10.5px] font-semibold">
+            <div role="tablist" aria-label="Bảng hội chẩn" className="flex items-center gap-0.5 rounded-lg bg-slate-950/80 p-0.5 text-[11px] font-semibold">
               <button
                 type="button"
                 role="tab"
                 aria-selected={drawerTab === "chat"}
                 onClick={() => setDrawerTab("chat")}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 transition ${
+                className={`inline-flex min-h-8 items-center gap-1 rounded-md px-2.5 py-1 transition sm:min-h-0 sm:px-2 ${
                   drawerTab === "chat" ? "bg-sky-600 text-white" : "text-slate-300 hover:text-white"
                 }`}
               >
-                <MessageSquare size={11} /> Chat
+                <MessageSquare size={12} /> Chat
               </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={drawerTab === "plan"}
                 onClick={() => setDrawerTab("plan")}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 transition ${
+                className={`inline-flex min-h-8 items-center gap-1 rounded-md px-2.5 py-1 transition sm:min-h-0 sm:px-2 ${
                   drawerTab === "plan" ? "bg-sky-600 text-white" : "text-slate-300 hover:text-white"
                 }`}
               >
-                <ClipboardList size={11} /> Kế hoạch{planItems.length > 0 ? ` (${planItems.length})` : ""}
+                <ClipboardList size={12} /> Kế hoạch{planItems.length > 0 ? ` (${planItems.length})` : ""}
               </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={drawerTab === "people"}
                 onClick={() => setDrawerTab("people")}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 transition ${
+                className={`inline-flex min-h-8 items-center gap-1 rounded-md px-2.5 py-1 transition sm:min-h-0 sm:px-2 ${
                   drawerTab === "people" ? "bg-sky-600 text-white" : "text-slate-300 hover:text-white"
                 }`}
               >
-                <Users size={11} /> ({peers.length})
+                <Users size={12} /> ({peers.length})
               </button>
             </div>
             <button
               type="button"
               onClick={() => setDrawerOpen(false)}
-              className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white sm:h-auto sm:w-auto sm:p-1"
               aria-label="Đóng bảng hội chẩn"
             >
-              <X size={14} />
+              <X size={15} />
             </button>
           </div>
 
@@ -1716,7 +1735,7 @@ export function StudioMeet({
                       value={planPhase}
                       onChange={(e) => setPlanPhase(e.target.value as PlanPhase)}
                       aria-label="Giai đoạn kế hoạch"
-                      className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] font-medium text-slate-200 outline-none focus:border-sky-500"
+                      className="min-h-9 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-sm font-medium text-slate-200 outline-none focus:border-sky-500 sm:min-h-0 sm:text-[11px]"
                     >
                       <option value="preop">Tiền phẫu</option>
                       <option value="osteotomy">Cắt xương</option>
@@ -1732,15 +1751,15 @@ export function StudioMeet({
                       onChange={(e) => setPlanDraft(e.target.value)}
                       placeholder="Nhập bước mổ hoặc ý kiến hội chẩn…"
                       maxLength={500}
-                      className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-500"
+                      className="min-h-10 min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-base text-white outline-none focus:border-sky-500 sm:min-h-0 sm:text-xs"
                     />
                     <button
                       type="submit"
                       disabled={!planDraft.trim() || !live}
-                      className="inline-flex shrink-0 items-center rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                      className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 sm:min-h-0 sm:min-w-0"
                       aria-label="Ghi vào kế hoạch"
                     >
-                      <Send size={12} />
+                      <Send size={14} />
                     </button>
                   </div>
                 </form>
@@ -1812,15 +1831,15 @@ export function StudioMeet({
                   onChange={(e) => setDraft(e.target.value)}
                   placeholder="Nhập tin nhắn... (Enter)"
                   maxLength={800}
-                  className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-500"
+                  className="min-h-10 min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-base text-white outline-none focus:border-sky-500 sm:min-h-0 sm:text-xs"
                 />
                 <button
                   type="submit"
                   disabled={!draft.trim() || !live}
-                  className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+                  className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50 sm:min-h-0 sm:min-w-0"
                   aria-label="Gửi tin nhắn"
                 >
-                  <Send size={12} />
+                  <Send size={14} />
                 </button>
               </form>
             </>
@@ -2010,12 +2029,16 @@ export function StudioMeet({
         </div>
       )}
 
-      {/* Centered Google Meet–style Floating Dock (flex-centered, safe-area aware for iPhone Safari) */}
+      {/* Centered Google Meet–style Floating Dock (flex-centered, safe-area aware for phones & tablets) */}
       <div
-        className={`pointer-events-none ${pos} inset-x-0 bottom-0 z-50 flex justify-center px-2`}
-        style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))" }}
+        className={`pointer-events-none ${pos} inset-x-0 bottom-0 z-50 flex justify-center`}
+        style={{
+          paddingBottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))",
+          paddingLeft: "max(0.5rem, env(safe-area-inset-left, 0px))",
+          paddingRight: "max(0.5rem, env(safe-area-inset-right, 0px))",
+        }}
       >
-      <div className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-sky-400/40 bg-slate-950/92 px-2 py-1.5 text-xs font-semibold text-white shadow-2xl backdrop-blur sm:gap-1.5 sm:px-2.5">
+      <div className="meet-dock-scroll pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-sky-400/40 bg-slate-950/92 px-2 py-1.5 text-xs font-semibold text-white shadow-2xl backdrop-blur sm:gap-1.5 sm:px-2.5 [&>button]:min-h-9 [&>button]:min-w-9 [&>button]:justify-center sm:[&>button]:min-h-0 sm:[&>button]:min-w-0">
         {canLivestream && (
           <button
             type="button"
@@ -2155,20 +2178,22 @@ export function StudioMeet({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={() => void toggleScreenShare()}
-          className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 transition ${
-            sharingScreen
-              ? "border-sky-400 bg-sky-600 text-white"
-              : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
-          }`}
-          title={sharingScreen ? "Dừng chia sẻ màn hình" : "Chia sẻ màn hình (Zoom-style, không cần đăng nhập)"}
-          aria-label={sharingScreen ? "Dừng chia sẻ màn hình" : "Chia sẻ màn hình"}
-        >
-          {sharingScreen ? <MonitorOff size={13} /> : <MonitorUp size={13} />}
-          <span className="hidden xl:inline">{sharingScreen ? "Dừng" : "Share"}</span>
-        </button>
+        {typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getDisplayMedia) && (
+          <button
+            type="button"
+            onClick={() => void toggleScreenShare()}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 transition ${
+              sharingScreen
+                ? "border-sky-400 bg-sky-600 text-white"
+                : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+            }`}
+            title={sharingScreen ? "Dừng chia sẻ màn hình" : "Chia sẻ màn hình (Zoom-style, không cần đăng nhập)"}
+            aria-label={sharingScreen ? "Dừng chia sẻ màn hình" : "Chia sẻ màn hình"}
+          >
+            {sharingScreen ? <MonitorOff size={13} /> : <MonitorUp size={13} />}
+            <span className="hidden xl:inline">{sharingScreen ? "Dừng" : "Share"}</span>
+          </button>
+        )}
 
         <button
           type="button"
