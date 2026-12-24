@@ -53,7 +53,7 @@ _LIGHT_PRESETS = {"daylight", "warm", "cool", "surgical"}
 _RENDER_MODES = {
     "texture", "vertexColor", "skin", "clay", "wireframe",
     "boneIvory", "boneCortical", "boneRadiology", "boneSurgical",
-    "toothA2", "toothA1", "toothStone", "toothIvoryMatte",
+    "toothInvisalign", "toothItero", "toothA2", "toothA1", "toothStone", "toothIvoryMatte",
 }
 _VIEWER_DECIMATE_BYTES = 8_000_000
 _VIEWER_TARGET_FACES = 65_000
@@ -457,6 +457,12 @@ def _lighting(value: object) -> dict:
         lighting["lightPreset"] = value["lightPreset"]
     if value.get("renderMode") in _RENDER_MODES:
         lighting["renderMode"] = value["renderMode"]
+    if isinstance(value.get("iosArch"), int) and not isinstance(value.get("iosArch"), bool) and value["iosArch"] in (0, 1, 2):
+        lighting["iosArch"] = value["iosArch"]
+    try:
+        lighting["iosGumLevel"] = _num(value.get("iosGumLevel"), 0.15, 0.85)
+    except _Invalid:
+        pass
     return lighting
 
 

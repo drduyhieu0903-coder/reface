@@ -1441,20 +1441,35 @@
             <div style="margin-top: 6px;">
                 <div class="setting-label" style="margin-bottom: 5px; font-size: 11px; color: #E8D5A8;">Màu xương CBCT</div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
-                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneIvory" onclick="setRenderMode('boneIvory')" title="Màu ngà xương CT chuẩn Mimics/VSP, nổi rõ đường gãy và hốc mắt"><span class="mat-swatch" style="background:#E4DAC2;"></span>Ngà Xương CT</button>
-                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneCortical" onclick="setRenderMode('boneCortical')" title="Màu xương vỏ ấm giải phẫu, dễ quan sát đường cắt xương"><span class="mat-swatch" style="background:#D9BFA0;"></span>Xương Vỏ Ấm</button>
-                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneRadiology" onclick="setRenderMode('boneRadiology')" title="Tông xám X-Quang tương phản cao, đọc cấu trúc xoang & bờ hàm"><span class="mat-swatch" style="background:#C9CED4;"></span>X-Quang CT</button>
-                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneSurgical" onclick="setRenderMode('boneSurgical')" title="Vàng xương 3D tương phản mạnh với nét vẽ phác hoạ tím/xanh"><span class="mat-swatch" style="background:#D4B475;"></span>Vàng Xương 3D</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneIvory" onclick="setRenderMode('boneIvory')" title="Màu xương giải phẫu tự nhiên có vân khoáng và độ sâu hốc răng giống mẫu CT thực tế"><span class="mat-swatch" style="background:linear-gradient(135deg,#EFE6D2,#D0BC95);"></span>Xương Thực Tế</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneCortical" onclick="setRenderMode('boneCortical')" title="Màu xương vỏ ấm có vân nổi giải phẫu, dễ quan sát đường cắt xương"><span class="mat-swatch" style="background:linear-gradient(135deg,#E6CFA9,#BFA070);"></span>Xương Vỏ Ấm</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneRadiology" onclick="setRenderMode('boneRadiology')" title="Tông X-Quang tương phản cao kèm viền vỏ sáng, đọc cấu trúc xoang & bờ hàm"><span class="mat-swatch" style="background:linear-gradient(135deg,#DFE5EC,#9BA6B4);"></span>X-Quang CT</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneSurgical" onclick="setRenderMode('boneSurgical')" title="Vàng xương 3D có vân mịn, tương phản mạnh với nét vẽ phác hoạ tím/xanh"><span class="mat-swatch" style="background:linear-gradient(135deg,#E2C68F,#B99556);"></span>Vàng Xương 3D</button>
                 </div>
             </div>
-            <!-- IOS Intraoral Tooth Color Presets -->
+            <!-- IOS Intraoral Tooth & Gingiva Color Presets -->
             <div style="margin-top: 6px;">
-                <div class="setting-label" style="margin-bottom: 5px; font-size: 11px; color: #B8E1FF;">Màu răng IOS</div>
+                <div class="setting-label" style="margin-bottom: 5px; font-size: 11px; color: #F5B8B4;">Màu răng &amp; nướu IOS</div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothInvisalign" onclick="setRenderMode('toothInvisalign')" title="Tông nướu hồng tự nhiên + men răng ngà bóng chuẩn Invisalign ClinCheck"><span class="mat-swatch" style="background:linear-gradient(135deg,#E28F8A 48%,#F4EFE4 52%);"></span>Invisalign</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothItero" onclick="setRenderMode('toothItero')" title="Tông nướu hồng san hô ẩm bóng + men răng A2 ấm chuẩn máy quét iTero"><span class="mat-swatch" style="background:linear-gradient(135deg,#D87C72 48%,#EBE0C8 52%);"></span>iTero Lâm Sàng</button>
                     <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothA2" onclick="setRenderMode('toothA2')" title="Màu men răng tự nhiên chuẩn Vita A2 kèm độ bóng men"><span class="mat-swatch" style="background:#EAE1C9;"></span>Men Răng A2</button>
-                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothA1" onclick="setRenderMode('toothA1')" title="Màu men răng sáng Vita A1, cân bằng ánh sáng chống cháy trắng"><span class="mat-swatch" style="background:#F1EEE3;"></span>Men Sáng A1</button>
                     <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothStone" onclick="setRenderMode('toothStone')" title="Màu mẫu thạch cao xanh chỉnh nha/Exocad, dễ đọc khớp cắn"><span class="mat-swatch" style="background:#9DBAD1;"></span>Thạch Cao Xanh</button>
-                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothIvoryMatte" onclick="setRenderMode('toothIvoryMatte')" title="Bề mặt lì chống chói khi kiểm tra đường hoàn tất và vẽ phác hoạ"><span class="mat-swatch" style="background:#DFD3B8;"></span>Răng Nền Mờ</button>
+                </div>
+                <div id="ios-gum-controls" style="display:none; margin-top:6px; padding:6px 8px; border-radius:8px; background:rgba(226,143,138,0.10); border:1px solid rgba(226,143,138,0.28);">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:4px; margin-bottom:5px;">
+                        <span style="font-size:10.5px; color:#F5C6C2; font-weight:600;">Phân vùng nướu / răng</span>
+                        <div style="display:flex; gap:3px;">
+                            <button type="button" class="light-preset-btn active" id="btn-ios-arch-0" onclick="setIosArch(0)" style="padding:2px 6px; font-size:10px; min-height:24px;">Hàm dưới</button>
+                            <button type="button" class="light-preset-btn" id="btn-ios-arch-1" onclick="setIosArch(1)" style="padding:2px 6px; font-size:10px; min-height:24px;">Hàm trên</button>
+                            <button type="button" class="light-preset-btn" id="btn-ios-arch-2" onclick="setIosArch(2)" style="padding:2px 6px; font-size:10px; min-height:24px;">2 Hàm</button>
+                        </div>
+                    </div>
+                    <div class="setting-row" style="margin:0;">
+                        <span class="setting-label" style="font-size:10.5px;">Viền nướu</span>
+                        <input type="range" id="ios-gum-level" class="slider" min="0.20" max="0.80" step="0.02" value="0.48" oninput="updateIosGumLevel(this.value)">
+                        <span class="value-display" id="val-ios-gum-level">48%</span>
+                    </div>
                 </div>
             </div>
                         <!-- Photographic Skin Tone & Color Tuning -->
@@ -2608,6 +2623,9 @@
                         child.material.userData.originalMap = activeMap || loadedFaceTexture || child.material.map || null;
                         child.material.userData.originalVertexColors = useColors;
                         child.material.userData.originalColor = finalColor;
+                        if (typeof window.attachClinicalMaterialShader === 'function') {
+                            window.attachClinicalMaterialShader(child.material, child.geometry);
+                        }
                         if (activeMap || loadedFaceTexture) {
                             window.loadedFaceTexture = activeMap || loadedFaceTexture;
                             loadedFaceTexture = activeMap || loadedFaceTexture;
@@ -5590,15 +5608,262 @@
                     else btn.classList.remove('active');
                 }
             };
+            let currentIosArch = 0; // 0: lower arch, 1: upper arch, 2: full bite
+            let currentIosGumLevel = 0.48;
+            window.attachClinicalMaterialShader = function(mat, geom) {
+                if (!mat || mat.userData.clinShaderAttached) return;
+                mat.userData.clinShaderAttached = true;
+                const uniforms = {
+                    uClinMode: { value: 0.0 },
+                    uClinArch: { value: currentIosArch },
+                    uClinGumLevel: { value: currentIosGumLevel },
+                    uClinHasOrigColor: { value: 0.0 },
+                    uClinBBoxMin: { value: new THREE.Vector3(-1, -1, -1) },
+                    uClinBBoxSize: { value: new THREE.Vector3(2, 2, 2) },
+                    uClinWorldMinY: { value: -1.0 },
+                    uClinWorldMaxY: { value: 1.0 }
+                };
+                if (geom) {
+                    geom.computeBoundingBox();
+                    if (geom.boundingBox) {
+                        const sz = new THREE.Vector3();
+                        geom.boundingBox.getSize(sz);
+                        uniforms.uClinBBoxMin.value.copy(geom.boundingBox.min);
+                        uniforms.uClinBBoxSize.value.set(Math.max(0.001, sz.x), Math.max(0.001, sz.y), Math.max(0.001, sz.z));
+                    }
+                }
+                mat.userData.clinUniforms = uniforms;
+                mat.customProgramCacheKey = function() { return 'reface-clinical-v1'; };
+                mat.onBeforeCompile = function(shader) {
+                    Object.assign(shader.uniforms, uniforms);
+                    shader.vertexShader = shader.vertexShader
+                        .replace('#include <common>',
+                            '#include <common>\n' +
+                            'varying vec3 vClinLocalPos;\n' +
+                            'varying vec3 vClinWorldPos;\n' +
+                            'varying vec3 vClinWorldNormal;\n'
+                        )
+                        .replace('#include <begin_vertex>',
+                            '#include <begin_vertex>\n' +
+                            'vClinLocalPos = position;\n' +
+                            'vec4 clinWp = modelMatrix * vec4(transformed, 1.0);\n' +
+                            'vClinWorldPos = clinWp.xyz;\n' +
+                            'vClinWorldNormal = normalize(mat3(modelMatrix) * objectNormal);\n'
+                        );
+                    shader.fragmentShader = shader.fragmentShader
+                        .replace('#include <common>',
+                            '#include <common>\n' +
+                            'uniform float uClinMode;\n' +
+                            'uniform float uClinArch;\n' +
+                            'uniform float uClinGumLevel;\n' +
+                            'uniform float uClinHasOrigColor;\n' +
+                            'uniform vec3 uClinBBoxMin;\n' +
+                            'uniform vec3 uClinBBoxSize;\n' +
+                            'uniform float uClinWorldMinY;\n' +
+                            'uniform float uClinWorldMaxY;\n' +
+                            'varying vec3 vClinLocalPos;\n' +
+                            'varying vec3 vClinWorldPos;\n' +
+                            'varying vec3 vClinWorldNormal;\n' +
+                            'float clinHash(vec3 p) {\n' +
+                            '    p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));\n' +
+                            '    p *= 17.0;\n' +
+                            '    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));\n' +
+                            '}\n' +
+                            'float clinNoise(vec3 x) {\n' +
+                            '    vec3 i = floor(x);\n' +
+                            '    vec3 f = fract(x);\n' +
+                            '    f = f * f * (3.0 - 2.0 * f);\n' +
+                            '    return mix(\n' +
+                            '        mix(mix(clinHash(i + vec3(0.0,0.0,0.0)), clinHash(i + vec3(1.0,0.0,0.0)), f.x),\n' +
+                            '            mix(clinHash(i + vec3(0.0,1.0,0.0)), clinHash(i + vec3(1.0,1.0,0.0)), f.x), f.y),\n' +
+                            '        mix(mix(clinHash(i + vec3(0.0,0.0,1.0)), clinHash(i + vec3(1.0,0.0,1.0)), f.x),\n' +
+                            '            mix(clinHash(i + vec3(0.0,1.0,1.0)), clinHash(i + vec3(1.0,1.0,1.0)), f.x), f.y),\n' +
+                            '        f.z);\n' +
+                            '}\n' +
+                            'float clinFbm(vec3 p) {\n' +
+                            '    float v = 0.0; float a = 0.5;\n' +
+                            '    for (int i = 0; i < 3; i++) {\n' +
+                            '        v += a * clinNoise(p);\n' +
+                            '        p = p * 2.07 + vec3(13.1, 7.7, 5.3);\n' +
+                            '        a *= 0.5;\n' +
+                            '    }\n' +
+                            '    return v;\n' +
+                            '}\n'
+                        )
+                        .replace('#include <color_fragment>',
+                            '#include <color_fragment>\n' +
+                            'float clinSpecMod = 1.0;\n' +
+                            'if (uClinMode > 0.5) {\n' +
+                            '    vec3 clinNormP = (vClinLocalPos - uClinBBoxMin) / max(uClinBBoxSize, vec3(0.001));\n' +
+                            '    vec3 clinN = normalize(vClinWorldNormal);\n' +
+                            '    float clinViewCos = abs(dot(normalize(vNormal), normalize(vViewPosition)));\n' +
+                            '    float nMacro = clinFbm(clinNormP * 6.5);\n' +
+                            '    float nMicro = clinFbm(clinNormP * 22.0 + vec3(4.2, 1.9, 8.7));\n' +
+                            '    float nFine = clinNoise(clinNormP * 54.0);\n' +
+                            '    if (uClinMode < 1.5) {\n' +
+                            '        // 1: Realistic CBCT Cortical Bone (warm ivory + organic mottled bone texture)\n' +
+                            '        vec3 ivory = vec3(0.935, 0.896, 0.808);\n' +
+                            '        vec3 ochre = vec3(0.828, 0.752, 0.605);\n' +
+                            '        vec3 pore  = vec3(0.695, 0.598, 0.455);\n' +
+                            '        float mottle = smoothstep(0.24, 0.78, nMacro * 0.68 + nMicro * 0.32);\n' +
+                            '        vec3 boneCol = mix(ochre, ivory, mottle);\n' +
+                            '        float poreMask = smoothstep(0.62, 0.88, nFine) * 0.22;\n' +
+                            '        boneCol = mix(boneCol, pore, poreMask);\n' +
+                            '        float crevice = clamp(1.0 - clinViewCos, 0.0, 1.0);\n' +
+                            '        float underShadow = clamp(0.5 - clinN.y * 0.5, 0.0, 1.0);\n' +
+                            '        boneCol = mix(boneCol, pore * 0.94, crevice * 0.14 + underShadow * 0.16);\n' +
+                            '        diffuseColor.rgb = boneCol;\n' +
+                            '        clinSpecMod = 0.75 + 0.35 * mottle;\n' +
+                            '    } else if (uClinMode < 2.5) {\n' +
+                            '        // 2: Warm Cortical Bone\n' +
+                            '        vec3 warmBase = vec3(0.890, 0.798, 0.652);\n' +
+                            '        vec3 deepBone = vec3(0.742, 0.602, 0.438);\n' +
+                            '        float mottle = smoothstep(0.22, 0.80, nMacro * 0.65 + nMicro * 0.35);\n' +
+                            '        vec3 boneCol = mix(deepBone, warmBase, mottle);\n' +
+                            '        boneCol = mix(boneCol, deepBone * 0.88, clamp(0.5 - clinN.y * 0.5, 0.0, 1.0) * 0.18);\n' +
+                            '        diffuseColor.rgb = boneCol;\n' +
+                            '        clinSpecMod = 0.85;\n' +
+                            '    } else if (uClinMode < 3.5) {\n' +
+                            '        // 3: Radiology CT X-Ray Rim\n' +
+                            '        float rim = pow(clamp(1.0 - clinViewCos, 0.0, 1.0), 1.8);\n' +
+                            '        vec3 radBase = vec3(0.75, 0.79, 0.84) * (0.90 + 0.12 * nMacro);\n' +
+                            '        diffuseColor.rgb = mix(radBase, vec3(0.95, 0.98, 1.0), rim * 0.45);\n' +
+                            '        clinSpecMod = 0.9;\n' +
+                            '    } else if (uClinMode < 4.5) {\n' +
+                            '        // 4: Surgical VSP Golden Bone\n' +
+                            '        vec3 goldHi = vec3(0.885, 0.778, 0.555);\n' +
+                            '        vec3 goldLo = vec3(0.735, 0.592, 0.360);\n' +
+                            '        diffuseColor.rgb = mix(goldLo, goldHi, smoothstep(0.25, 0.78, nMacro * 0.7 + nMicro * 0.3));\n' +
+                            '        clinSpecMod = 0.9;\n' +
+                            '    } else if (uClinMode < 6.5) {\n' +
+                            '        // 5: Invisalign (ClinCheck Pink Gingiva + Pearl Ivory Enamel)\n' +
+                            '        // 6: iTero Clinical (Richer Coral-Pink Mucosa + Warm A2 Enamel)\n' +
+                            '        bool isItero = (uClinMode > 5.5);\n' +
+                            '        vec3 gumLight = isItero ? vec3(0.855, 0.505, 0.468) : vec3(0.895, 0.575, 0.560);\n' +
+                            '        vec3 gumDeep  = isItero ? vec3(0.735, 0.365, 0.335) : vec3(0.790, 0.435, 0.425);\n' +
+                            '        vec3 sulcus   = isItero ? vec3(0.675, 0.335, 0.310) : vec3(0.735, 0.410, 0.405);\n' +
+                            '        vec3 toothCerv = isItero ? vec3(0.845, 0.758, 0.595) : vec3(0.882, 0.822, 0.698);\n' +
+                            '        vec3 toothCrown = isItero ? vec3(0.928, 0.885, 0.788) : vec3(0.956, 0.935, 0.882);\n' +
+                            '        vec3 fissureCol = isItero ? vec3(0.755, 0.635, 0.465) : vec3(0.820, 0.745, 0.610);\n' +
+                            '        if (uClinHasOrigColor > 0.5) {\n' +
+                            '            vec3 sc = diffuseColor.rgb;\n' +
+                            '            float pinkMask = clamp((sc.r - sc.g) * 3.8 + (sc.r - sc.b) * 1.2 - 0.15, 0.0, 1.0);\n' +
+                            '            float gumVar = smoothstep(0.25, 0.78, nMacro * 0.6 + nMicro * 0.4);\n' +
+                            '            vec3 gradedGum = mix(sc * 0.55 + gumDeep * 0.45, mix(gumDeep, gumLight, gumVar), 0.55);\n' +
+                            '            vec3 gradedTooth = mix(sc, mix(toothCerv, toothCrown, clamp((sc.r + sc.g + sc.b) * 0.38, 0.0, 1.0)), 0.48);\n' +
+                            '            diffuseColor.rgb = mix(gradedTooth, gradedGum, pinkMask);\n' +
+                            '            clinSpecMod = mix(1.35, 1.15, pinkMask);\n' +
+                            '        } else {\n' +
+                            '            float ySpan = max(0.001, uClinWorldMaxY - uClinWorldMinY);\n' +
+                            '            float yNorm = clamp((vClinWorldPos.y - uClinWorldMinY) / ySpan, 0.0, 1.0);\n' +
+                            '            float scallop = (nMacro - 0.5) * 0.085 + sin(clinNormP.x * 26.0 + clinNormP.z * 16.0) * 0.022;\n' +
+                            '            float distFromGum = 0.0;\n' +
+                            '            if (uClinArch < 0.5) {\n' +
+                            '                distFromGum = yNorm - (uClinGumLevel + scallop);\n' +
+                            '            } else if (uClinArch < 1.5) {\n' +
+                            '                distFromGum = (1.0 - yNorm) - (uClinGumLevel + scallop);\n' +
+                            '            } else {\n' +
+                            '                float edgeDist = min(yNorm, 1.0 - yNorm);\n' +
+                            '                distFromGum = edgeDist - (uClinGumLevel * 0.64 + scallop * 0.75);\n' +
+                            '            }\n' +
+                            '            float toothMask = smoothstep(-0.022, 0.032, distFromGum);\n' +
+                            '            float sulcusBand = exp(-pow(distFromGum / 0.028, 2.0));\n' +
+                            '            float gumTex = smoothstep(0.22, 0.80, nMacro * 0.65 + nMicro * 0.35);\n' +
+                            '            vec3 gumCol = mix(gumDeep, gumLight, gumTex);\n' +
+                            '            gumCol = mix(gumCol, gumDeep * 0.90, smoothstep(0.55, 0.90, nFine) * 0.22);\n' +
+                            '            float crownGrad = smoothstep(0.0, 0.34, max(0.0, distFromGum));\n' +
+                            '            vec3 toothCol = mix(toothCerv, toothCrown, crownGrad);\n' +
+                            '            float occlusalDir = (uClinArch < 0.5) ? clamp(clinN.y, 0.0, 1.0) : ((uClinArch < 1.5) ? clamp(-clinN.y, 0.0, 1.0) : clamp(abs(clinN.y), 0.0, 1.0));\n' +
+                            '            float fissure = smoothstep(0.32, 0.78, occlusalDir) * smoothstep(0.45, 0.78, 1.0 - nMicro) * 0.38;\n' +
+                            '            toothCol = mix(toothCol, fissureCol, fissure);\n' +
+                            '            vec3 combined = mix(gumCol, toothCol, toothMask);\n' +
+                            '            combined = mix(combined, sulcus, sulcusBand * 0.38);\n' +
+                            '            diffuseColor.rgb = combined;\n' +
+                            '            clinSpecMod = mix(1.08, 1.40, toothMask);\n' +
+                            '        }\n' +
+                            '    } else if (uClinMode < 7.5) {\n' +
+                            '        // 7: Vita A2 Enamel with subtle cervical warmth & fissure depth\n' +
+                            '        vec3 a2Crown = vec3(0.935, 0.898, 0.808);\n' +
+                            '        vec3 a2Cerv  = vec3(0.855, 0.778, 0.635);\n' +
+                            '        float grad = clamp(0.45 + clinN.y * 0.35 + (nMacro - 0.5) * 0.16, 0.0, 1.0);\n' +
+                            '        diffuseColor.rgb = mix(a2Cerv, a2Crown, grad);\n' +
+                            '        clinSpecMod = 1.25;\n' +
+                            '    }\n' +
+                            '}\n'
+                        )
+                        .replace('#include <specularmap_fragment>',
+                            '#include <specularmap_fragment>\n' +
+                            'specularStrength *= clinSpecMod;\n'
+                        );
+                };
+                mat.needsUpdate = true;
+            };
+            window.refreshClinicalBounds = function() {
+                if (typeof targetObject === 'undefined' || !targetObject) return;
+                targetObject.updateMatrixWorld(true);
+                const worldBox = new THREE.Box3().setFromObject(targetObject);
+                const minY = isFinite(worldBox.min.y) ? worldBox.min.y : -1.0;
+                const maxY = isFinite(worldBox.max.y) ? worldBox.max.y : 1.0;
+                targetObject.traverse((child) => {
+                    if (child.isMesh && child.material && child.material.userData && child.material.userData.clinUniforms) {
+                        const u = child.material.userData.clinUniforms;
+                        u.uClinWorldMinY.value = minY;
+                        u.uClinWorldMaxY.value = maxY;
+                        if (child.geometry) {
+                            child.geometry.computeBoundingBox();
+                            if (child.geometry.boundingBox) {
+                                const sz = new THREE.Vector3();
+                                child.geometry.boundingBox.getSize(sz);
+                                u.uClinBBoxMin.value.copy(child.geometry.boundingBox.min);
+                                u.uClinBBoxSize.value.set(Math.max(0.001, sz.x), Math.max(0.001, sz.y), Math.max(0.001, sz.z));
+                            }
+                        }
+                    }
+                });
+            };
+            window.setIosArch = function(arch) {
+                currentIosArch = (arch === 1 || arch === 2) ? arch : 0;
+                for (let i = 0; i <= 2; i++) {
+                    const b = document.getElementById('btn-ios-arch-' + i);
+                    if (b) b.classList.toggle('active', i === currentIosArch);
+                }
+                if (typeof targetObject !== 'undefined' && targetObject) {
+                    targetObject.traverse((child) => {
+                        if (child.isMesh && child.material && child.material.userData && child.material.userData.clinUniforms) {
+                            child.material.userData.clinUniforms.uClinArch.value = currentIosArch;
+                        }
+                    });
+                }
+                window.refreshClinicalBounds();
+                if (renderer && scene && camera) renderer.render(scene, camera);
+            };
+            window.updateIosGumLevel = function(val) {
+                const v = Math.min(0.80, Math.max(0.20, parseFloat(val) || 0.48));
+                currentIosGumLevel = v;
+                const el = document.getElementById('ios-gum-level');
+                if (el && Math.abs(parseFloat(el.value) - v) > 0.005) el.value = v.toFixed(2);
+                const lbl = document.getElementById('val-ios-gum-level');
+                if (lbl) lbl.innerText = Math.round(v * 100) + '%';
+                if (typeof targetObject !== 'undefined' && targetObject) {
+                    targetObject.traverse((child) => {
+                        if (child.isMesh && child.material && child.material.userData && child.material.userData.clinUniforms) {
+                            child.material.userData.clinUniforms.uClinGumLevel.value = v;
+                        }
+                    });
+                }
+                if (renderer && scene && camera) renderer.render(scene, camera);
+            };
             const MATERIAL_PRESETS = {
-                boneIvory: { color: 0xe4dac2, shininess: 18, specular: 0x3b352a, ambient: 0.56, head: 0.62, dir1: 0.28, dir2: 0.20 },
-                boneCortical: { color: 0xd9bfa0, shininess: 24, specular: 0x453425, ambient: 0.55, head: 0.64, dir1: 0.28, dir2: 0.20 },
-                boneRadiology: { color: 0xc9ced4, shininess: 30, specular: 0x555c66, ambient: 0.48, head: 0.72, dir1: 0.34, dir2: 0.20 },
-                boneSurgical: { color: 0xd4b475, shininess: 28, specular: 0x544424, ambient: 0.54, head: 0.64, dir1: 0.30, dir2: 0.22 },
-                toothA2: { color: 0xeae1c9, shininess: 72, specular: 0x7c7a72, ambient: 0.54, head: 0.60, dir1: 0.30, dir2: 0.22 },
-                toothA1: { color: 0xf1eee3, shininess: 85, specular: 0x8a8c90, ambient: 0.48, head: 0.58, dir1: 0.28, dir2: 0.22 },
-                toothStone: { color: 0x9dbad1, shininess: 8, specular: 0x1c252d, ambient: 0.54, head: 0.64, dir1: 0.32, dir2: 0.22 },
-                toothIvoryMatte: { color: 0xdfd3b8, shininess: 6, specular: 0x181510, ambient: 0.56, head: 0.60, dir1: 0.28, dir2: 0.20 },
+                boneIvory: { color: 0xffffff, shininess: 16, specular: 0x453b2c, ambient: 0.62, head: 0.58, dir1: 0.30, dir2: 0.22, clinMode: 1.0 },
+                boneCortical: { color: 0xffffff, shininess: 22, specular: 0x4a3826, ambient: 0.58, head: 0.62, dir1: 0.30, dir2: 0.22, clinMode: 2.0 },
+                boneRadiology: { color: 0xffffff, shininess: 30, specular: 0x5c6672, ambient: 0.50, head: 0.70, dir1: 0.34, dir2: 0.20, clinMode: 3.0 },
+                boneSurgical: { color: 0xffffff, shininess: 26, specular: 0x544424, ambient: 0.56, head: 0.62, dir1: 0.30, dir2: 0.22, clinMode: 4.0 },
+                toothInvisalign: { color: 0xffffff, shininess: 88, specular: 0x9c9892, ambient: 0.58, head: 0.58, dir1: 0.30, dir2: 0.24, clinMode: 5.0, preserveOrigColor: true, showGumControls: true },
+                toothItero: { color: 0xffffff, shininess: 96, specular: 0xa89f94, ambient: 0.56, head: 0.60, dir1: 0.32, dir2: 0.24, clinMode: 6.0, preserveOrigColor: true, showGumControls: true },
+                toothA2: { color: 0xffffff, shininess: 76, specular: 0x88847a, ambient: 0.56, head: 0.58, dir1: 0.30, dir2: 0.22, clinMode: 7.0 },
+                toothA1: { color: 0xf1eee3, shininess: 85, specular: 0x8a8c90, ambient: 0.48, head: 0.58, dir1: 0.28, dir2: 0.22, clinMode: 0.0 },
+                toothStone: { color: 0x9dbad1, shininess: 8, specular: 0x1c252d, ambient: 0.54, head: 0.64, dir1: 0.32, dir2: 0.22, clinMode: 0.0 },
+                toothIvoryMatte: { color: 0xdfd3b8, shininess: 6, specular: 0x181510, ambient: 0.56, head: 0.60, dir1: 0.28, dir2: 0.20, clinMode: 0.0 },
             };
             window.updateLightingSettings = function() {
                 const b = parseFloat(document.getElementById('light-brightness').value) || 1.0;
@@ -5674,23 +5939,44 @@
                 const activeBtn = document.getElementById('btn-mode-' + (mode === 'wireframe' ? 'wire' : mode));
                 if (activeBtn) activeBtn.classList.add('active');
                 const preset = MATERIAL_PRESETS[mode] || null;
+                let anyHasOrigColor = false;
                 if (typeof targetObject !== 'undefined' && targetObject) {
                     targetObject.traverse((child) => {
                         if (child.isMesh && child.material) {
+                            if (typeof window.attachClinicalMaterialShader === 'function') {
+                                window.attachClinicalMaterialShader(child.material, child.geometry);
+                            }
+                            const u = child.material.userData && child.material.userData.clinUniforms;
+                            const origTex = loadedFaceTexture || window.loadedFaceTexture || (child.material.userData && child.material.userData.originalMap) || null;
+                            const origVCol = !!(child.material.userData && child.material.userData.originalVertexColors);
+                            const hasOrig = !!(origTex || origVCol);
+                            if (hasOrig) anyHasOrigColor = true;
                             if (preset) {
-                                child.material.map = null;
+                                if (preset.preserveOrigColor && hasOrig) {
+                                    child.material.map = origTex || null;
+                                    child.material.vertexColors = !origTex && origVCol;
+                                } else {
+                                    child.material.map = null;
+                                    child.material.vertexColors = false;
+                                }
                                 child.material.wireframe = false;
-                                child.material.vertexColors = false;
                                 child.material.color.setHex(preset.color);
                                 if (child.material.shininess !== undefined) child.material.shininess = preset.shininess;
                                 if (child.material.specular) child.material.specular.setHex(preset.specular);
+                                if (u) {
+                                    u.uClinMode.value = preset.clinMode || 0.0;
+                                    u.uClinHasOrigColor.value = (preset.preserveOrigColor && hasOrig) ? 1.0 : 0.0;
+                                    u.uClinArch.value = currentIosArch;
+                                    u.uClinGumLevel.value = currentIosGumLevel;
+                                }
                             } else if (mode === 'texture') {
-                                const activeTex = loadedFaceTexture || window.loadedFaceTexture || (child.material && child.material.userData && child.material.userData.originalMap) || null;
+                                if (u) u.uClinMode.value = 0.0;
+                                const activeTex = origTex;
                                 if (activeTex) {
                                     child.material.map = activeTex;
                                     child.material.color.setHex(0xffffff);
                                     child.material.vertexColors = false;
-                                } else if (child.material && child.material.userData && child.material.userData.originalVertexColors) {
+                                } else if (origVCol) {
                                     child.material.map = null;
                                     child.material.color.setHex(0xffffff);
                                     child.material.vertexColors = true;
@@ -5701,16 +5987,19 @@
                                 }
                                 child.material.wireframe = false;
                             } else if (mode === 'vertexColor') {
+                                if (u) u.uClinMode.value = 0.0;
                                 child.material.map = null;
                                 child.material.wireframe = false;
                                 child.material.color.setHex(0xffffff);
                                 child.material.vertexColors = true;
                             } else if (mode === 'skin') {
+                                if (u) u.uClinMode.value = 0.0;
                                 child.material.map = null;
                                 child.material.wireframe = false;
                                 child.material.color.setHex(0xe8beac);
                                 child.material.vertexColors = false;
                             } else if (mode === 'clay') {
+                                if (u) u.uClinMode.value = 0.0;
                                 child.material.map = null;
                                 child.material.wireframe = false;
                                 child.material.color.setHex(0xd4d4d8);
@@ -5718,11 +6007,19 @@
                                 if (child.material.specular) child.material.specular.setHex(0x444444);
                                 child.material.vertexColors = false;
                             } else if (mode === 'wireframe') {
+                                if (u) u.uClinMode.value = 0.0;
                                 child.material.wireframe = true;
                             }
                             child.material.needsUpdate = true;
                         }
                     });
+                    if (preset && preset.clinMode > 0 && typeof window.refreshClinicalBounds === 'function') {
+                        window.refreshClinicalBounds();
+                    }
+                }
+                const gumBox = document.getElementById('ios-gum-controls');
+                if (gumBox) {
+                    gumBox.style.display = (preset && preset.showGumControls && !anyHasOrigColor) ? 'block' : 'none';
                 }
                 if (typeof window.updateLightingSettings === 'function' && mode !== 'clay' && mode !== 'wireframe') {
                     window.updateLightingSettings();
@@ -8013,6 +8310,8 @@
                     smoothShading: smoothEl ? !!smoothEl.checked : true,
                     lightPreset: typeof currentLightPreset !== 'undefined' ? currentLightPreset : 'daylight',
                     renderMode: typeof currentRenderMode !== 'undefined' ? currentRenderMode : 'texture',
+                    iosArch: typeof currentIosArch !== 'undefined' ? currentIosArch : 0,
+                    iosGumLevel: typeof currentIosGumLevel !== 'undefined' ? currentIosGumLevel : 0.48,
                     colorTuning: {
                         saturation: sEl ? (parseFloat(sEl.value) || 1.0) : 1.0,
                         exposure: expEl ? (parseFloat(expEl.value) || 1.0) : 1.0,
@@ -8663,7 +8962,9 @@
                 } else {
                     return false;
                 }
-                return applyBakedModelRotation(rot);
+                const ok = applyBakedModelRotation(rot);
+                if (ok && typeof window.refreshClinicalBounds === 'function') window.refreshClinicalBounds();
+                return ok;
             };
             window.flipModel = function(axis) {
                 const rot = new THREE.Matrix4();
@@ -8674,7 +8975,9 @@
                 } else {
                     return false;
                 }
-                return applyBakedModelRotation(rot);
+                const ok = applyBakedModelRotation(rot);
+                if (ok && typeof window.refreshClinicalBounds === 'function') window.refreshClinicalBounds();
+                return ok;
             };
             // --- SCREENSHOT FUNCTION (COPY TO CLIPBOARD - PYTHON F-STRING FORMAT) ---
             window.captureScreenshot = async function() {
@@ -8942,6 +9245,12 @@
                     smooth.checked = ls.smoothShading;
                     window.toggleSurfaceSmoothing();
                 }
+                if (typeof ls.iosArch === 'number' && ls.iosArch !== currentIosArch && typeof window.setIosArch === 'function') {
+                    window.setIosArch(ls.iosArch);
+                }
+                if (typeof ls.iosGumLevel === 'number' && Math.abs(ls.iosGumLevel - currentIosGumLevel) > 0.005 && typeof window.updateIosGumLevel === 'function') {
+                    window.updateIosGumLevel(ls.iosGumLevel);
+                }
                 if (ls.renderMode && ls.renderMode !== currentRenderMode) window.setRenderMode(ls.renderMode);
             }
             function arucoRestoreState() {
@@ -9116,7 +9425,9 @@
                     lighting: {
                         brightness: numeric('light-brightness'), contrast: numeric('light-contrast'),
                         shininess: numeric('light-shininess'), smoothShading: document.getElementById('light-smooth').checked,
-                        lightPreset: currentLightPreset, renderMode: currentRenderMode
+                        lightPreset: currentLightPreset, renderMode: currentRenderMode,
+                        iosArch: typeof currentIosArch !== 'undefined' ? currentIosArch : 0,
+                        iosGumLevel: typeof currentIosGumLevel !== 'undefined' ? currentIosGumLevel : 0.48
                     }
                 } : null;
             }
