@@ -2595,17 +2595,24 @@
                         const candidateMap = loadedFaceTexture || (child.material && child.material.map ? child.material.map : null);
                         const activeMap = hasUV ? candidateMap : null;
                         let hasValidColors = false;
+                        let hasVariedScanColors = false;
                         if (child.geometry && child.geometry.attributes && child.geometry.attributes.color && child.geometry.attributes.color.count > 0) {
                             const colAttr = child.geometry.attributes.color;
                             let cSum = 0;
-                            const sampleStep = Math.max(1, Math.floor(colAttr.count / 150));
+                            let rMin = 1, rMax = 0, gMin = 1, gMax = 0, bMin = 1, bMax = 0;
+                            const sampleStep = Math.max(1, Math.floor(colAttr.count / 180));
                             let sampleCount = 0;
                             for (let s = 0; s < colAttr.count; s += sampleStep) {
-                                cSum += (colAttr.getX(s) + colAttr.getY(s) + colAttr.getZ(s)) / 3.0;
+                                const r = colAttr.getX(s), g = colAttr.getY(s), b = colAttr.getZ(s);
+                                cSum += (r + g + b) / 3.0;
+                                if (r < rMin) rMin = r; if (r > rMax) rMax = r;
+                                if (g < gMin) gMin = g; if (g > gMax) gMax = g;
+                                if (b < bMin) bMin = b; if (b > bMax) bMax = b;
                                 sampleCount++;
                             }
                             if (sampleCount > 0 && (cSum / sampleCount) > 0.08) {
                                 hasValidColors = true;
+                                hasVariedScanColors = Math.max(rMax - rMin, gMax - gMin, bMax - bMin) > 0.06;
                             }
                         }
                         const useMap = !!activeMap;
@@ -2622,6 +2629,7 @@
                         });
                         child.material.userData.originalMap = activeMap || loadedFaceTexture || child.material.map || null;
                         child.material.userData.originalVertexColors = useColors;
+                        child.material.userData.originalVariedColors = hasVariedScanColors;
                         child.material.userData.originalColor = finalColor;
                         if (typeof window.attachClinicalMaterialShader === 'function') {
                             window.attachClinicalMaterialShader(child.material, child.geometry);
@@ -5949,7 +5957,8 @@
                             const u = child.material.userData && child.material.userData.clinUniforms;
                             const origTex = loadedFaceTexture || window.loadedFaceTexture || (child.material.userData && child.material.userData.originalMap) || null;
                             const origVCol = !!(child.material.userData && child.material.userData.originalVertexColors);
-                            const hasOrig = !!(origTex || origVCol);
+                            const origVariedVCol = !!(child.material.userData && child.material.userData.originalVariedColors);
+                            const hasOrig = !!(origTex || (origVCol && origVariedVCol));
                             if (hasOrig) anyHasOrigColor = true;
                             if (preset) {
                                 if (preset.preserveOrigColor && hasOrig) {

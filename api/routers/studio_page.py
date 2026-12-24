@@ -110,12 +110,14 @@ def public_studio(request: Request, authorization: str | None = Header(None),
             return Response(status_code=404, headers=_PUBLIC_HEADERS)
         target_job_id = model_id
     with _save_lock(target_job_id):
+        job_data = request.app.state.store.read(target_job_id)
         obj, mtl, texture, project, use_saved, _ = _studio_assets(request.app.state.store, target_job_id)
         latest = request.app.state.canvas_versions.latest(target_job_id)
         with request.app.state.database.session() as session:
             doc = session.get(CanvasDocRecord, target_job_id)
             marks = list(doc.marks.values()) if doc else None
-    state = viewer.studio_state(project or b"{}", marks=marks)
+    default_lighting = viewer.default_lighting_for_job(job_data, has_texture=texture is not None)
+    state = viewer.studio_state(project or b"{}", marks=marks, default_lighting=default_lighting)
     headers = {**_PUBLIC_HEADERS, "Content-Security-Policy": f"sandbox allow-scripts; {viewer.GUEST_CSP}",
                "X-Canvas-Files-Version": str(latest.files_version if use_saved and latest else 0)}
     return render_studio_response(request, obj, mtl, texture, state, headers, height=height, guest=True)
@@ -131,14 +133,16 @@ def studio_page(
 ):
     require_canvas(request, job_id)
     store = request.app.state.store
-    require_succeeded(load_job(store, job_id))
+    job_data = load_job(store, job_id)
+    require_succeeded(job_data)
     with _save_lock(job_id):
         obj_text, mtl_text, texture, project_raw, use_saved, has_saved = _studio_assets(store, job_id, source)
         current_stamp = _current_saved_at(store, job_id)
         latest = request.app.state.canvas_versions.latest(job_id)
         doc = request.app.state.canvas_hub.docs.load(job_id)
 
-    state = viewer.studio_state(project_raw or b"{}", marks=list(doc.marks.values()))
+    default_lighting = viewer.default_lighting_for_job(job_data, has_texture=texture is not None)
+    state = viewer.studio_state(project_raw or b"{}", marks=list(doc.marks.values()), default_lighting=default_lighting)
     headers = {
         "X-Studio-Source": "saved" if use_saved else "original",
         "X-Studio-Has-Saved": "true" if has_saved else "false",

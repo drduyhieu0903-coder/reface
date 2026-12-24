@@ -216,6 +216,9 @@ async def import_meshes_job(request: Request, settings: Settings = Depends(get_s
         orientation = (upload.fields.get("orientation") or "auto").strip().lower()
         if orientation not in ALLOWED_ORIENTATION_MODES:
             raise ApiError(422, "validation_error", message="Chế độ chuẩn hóa hướng 3D không hợp lệ.")
+        model_type_req = (upload.fields.get("model_type") or "auto").strip().lower()
+        if model_type_req not in ("auto", "facial", "cbct", "ios"):
+            raise ApiError(422, "validation_error", message="Loại dữ liệu 3D không hợp lệ (auto, facial, cbct, ios).")
         try:
             stats = await run_in_threadpool(
                 import_clinical_meshes,
@@ -228,6 +231,26 @@ async def import_meshes_job(request: Request, settings: Settings = Depends(get_s
         except ValueError as exc:
             code = "mesh_too_complex" if "tam giác" in str(exc) else "invalid_mesh"
             raise ApiError(422, code, message=str(exc)) from None
+
+        from ..services.studio_viewer import default_render_mode_for_type, detect_model_type
+
+        imported_files = [item.filename for item in upload.files]
+        resolved_model_type = (
+            model_type_req
+            if model_type_req in ("facial", "cbct", "ios")
+            else detect_model_type(
+                imported_files,
+                has_texture=bool(stats.get("has_texture")),
+                has_vertex_colors=(stats.get("color_mode") == "vertex_colors"),
+                project_name=names.project_name or "",
+                source="mesh_import",
+            )
+        )
+        default_mode = default_render_mode_for_type(
+            resolved_model_type,
+            has_texture=bool(stats.get("has_texture")),
+            has_vertex_colors=(stats.get("color_mode") == "vertex_colors"),
+        )
 
         display_name = (
             upload.files[0].filename
@@ -250,7 +273,13 @@ async def import_meshes_job(request: Request, settings: Settings = Depends(get_s
             progress=1.0,
             started_at=now,
             finished_at=now,
-            summary={**stats, "imported_files": [item.filename for item in upload.files]},
+            summary={
+                **stats,
+                "imported_files": imported_files,
+                "model_type": resolved_model_type,
+                "model_type_requested": model_type_req,
+                "default_render_mode": default_mode,
+            },
         )
         await run_in_threadpool(request.app.state.canvas_versions.ensure_original, job_id)
     except BaseException:

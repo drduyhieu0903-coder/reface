@@ -55,6 +55,107 @@ _RENDER_MODES = {
     "boneIvory", "boneCortical", "boneRadiology", "boneSurgical",
     "toothInvisalign", "toothItero", "toothA2", "toothA1", "toothStone", "toothIvoryMatte",
 }
+ALLOWED_MODEL_TYPES = ("auto", "facial", "cbct", "ios")
+_IOS_TYPE_RE = re.compile(
+    r"(?<![a-z0-9])(ios|itero|invisalign|clincheck|intraoral|trios|3shape|medit|exocad|aligner|dental|tooth|teeth|gingiva|occlus|bite|arch|upper|lower|rang|răng|nuou|nướu|cung)(?![a-z0-9])|"
+    r"(ham[_\s-]*tren|ham[_\s-]*duoi|hàm\s*trên|hàm\s*dưới|trong\s*miệng|trong[_\s-]*mieng)",
+    re.IGNORECASE,
+)
+_CBCT_TYPE_RE = re.compile(
+    r"(?<![a-z0-9])(cbct|ct|dicom|dcm|bone|skull|crani\w*|mandib\w*|maxill\w*|zygoma\w*|orbit\w*|sinus|mimics|vsp|slicer|nifti|osteo\w*|lefort|xuong|xương|sọ)(?![a-z0-9])|"
+    r"(x[_\s-]*ray|hàm\s*mặt|ham[_\s-]*mat|ham[_\s-]*duoi[_\s-]*ct|xuong[_\s-]*ham|xương\s*hàm)",
+    re.IGNORECASE,
+)
+_FACIAL_TYPE_RE = re.compile(
+    r"(?<![a-z0-9])(face|facial|skin|portrait|aruco|bellus|scaniverse|metashape|meshroom|polycam|da[_\s-]*mat|khuon[_\s-]*mat|khuôn\s*mặt)(?![a-z0-9])",
+    re.IGNORECASE,
+)
+
+
+def detect_model_type(
+    names: list[str] | tuple[str, ...] = (),
+    *,
+    has_texture: bool = False,
+    has_vertex_colors: bool = False,
+    project_name: str = "",
+    source: str = "",
+) -> str:
+    """Classify a clinical 3D job as 'facial', 'cbct', or 'ios' for default shading."""
+    if source and source != "mesh_import":
+        return "facial"
+    text = " ".join(part for part in (project_name, *names) if part)
+    if text:
+        if _IOS_TYPE_RE.search(text) and not re.search(r"(?<![a-z0-9])(cbct|dicom|dcm|mimics)(?![a-z0-9])", text, re.IGNORECASE):
+            return "ios"
+        if _CBCT_TYPE_RE.search(text):
+            return "cbct"
+        if _FACIAL_TYPE_RE.search(text):
+            return "facial"
+    if has_texture or has_vertex_colors:
+        return "facial"
+    return "cbct"
+
+
+def default_render_mode_for_type(
+    model_type: str,
+    *,
+    has_texture: bool = False,
+    has_vertex_colors: bool = False,
+) -> str:
+    if model_type == "cbct":
+        return "boneIvory"
+    if model_type == "ios":
+        return "toothInvisalign"
+    if has_texture:
+        return "texture"
+    if has_vertex_colors:
+        return "vertexColor"
+    return "texture"
+
+
+def default_lighting_for_job(
+    job_data: dict | None,
+    *,
+    has_texture: bool = False,
+    has_vertex_colors: bool = False,
+) -> dict:
+    """Return default Studio lighting/renderMode for a job when no saved Studio preset overrides it."""
+    if not isinstance(job_data, dict):
+        return {}
+    summary = job_data.get("summary") if isinstance(job_data.get("summary"), dict) else {}
+    source = str(summary.get("source") or "")
+    explicit = summary.get("model_type")
+    if explicit in ("facial", "cbct", "ios"):
+        model_type = explicit
+    else:
+        names: list[str] = []
+        if isinstance(job_data.get("filename"), str):
+            names.append(job_data["filename"])
+        for key in ("imported_files", "layer_names"):
+            raw_list = summary.get(key)
+            if isinstance(raw_list, list):
+                names.extend(str(item) for item in raw_list if item)
+        job_has_tex = bool(has_texture or summary.get("has_texture"))
+        job_has_vcol = bool(has_vertex_colors or summary.get("color_mode") == "vertex_colors")
+        model_type = detect_model_type(
+            names,
+            has_texture=job_has_tex,
+            has_vertex_colors=job_has_vcol,
+            project_name=str(job_data.get("project_name") or ""),
+            source=source,
+        )
+    render_mode = default_render_mode_for_type(
+        model_type,
+        has_texture=has_texture or bool(summary.get("has_texture")),
+        has_vertex_colors=has_vertex_colors,
+    )
+    if render_mode == "texture" and model_type == "facial":
+        return {}
+    result: dict = {"renderMode": render_mode}
+    if model_type == "ios":
+        result["iosArch"] = 0
+        result["iosGumLevel"] = 0.48
+    return result
 _VIEWER_DECIMATE_BYTES = 8_000_000
 _VIEWER_TARGET_FACES = 65_000
 _ICON_CSS = (
@@ -479,7 +580,8 @@ def _valid(items: object, clean) -> list[dict]:
     return kept
 
 
-def studio_state(raw: bytes, marks: list[dict] | None = None) -> dict | None:
+def studio_state(raw: bytes, marks: list[dict] | None = None,
+                 default_lighting: dict | None = None) -> dict | None:
     """Marks and view settings of a saved ``studio_project.json`` for the page to replay.
 
     Every value is re-validated into a fixed shape (numbers, colours, bounded
@@ -491,9 +593,14 @@ def studio_state(raw: bytes, marks: list[dict] | None = None) -> dict | None:
     try:
         project = json.loads(raw)
     except (UnicodeDecodeError, json.JSONDecodeError):
-        return None
+        project = {}
     if not isinstance(project, dict):
-        return None
+        project = {}
+    lighting = _lighting(project.get("lightingSettings"))
+    if default_lighting and "renderMode" not in lighting:
+        merged = dict(_lighting(default_lighting))
+        merged.update(lighting)
+        lighting = merged
     if marks is not None:
         live = []
         for mark in marks:
@@ -501,13 +608,13 @@ def studio_state(raw: bytes, marks: list[dict] | None = None) -> dict | None:
                 live.append({"id": mark["id"], "kind": mark["kind"], "data": mark_data(mark["kind"], mark["data"])})
             except (KeyError, StudioProjectError):
                 continue
-        return {"lighting": _lighting(project.get("lightingSettings")), "marks": live}
-    marks = project.get("marks") if isinstance(project.get("marks"), dict) else {}
+        return {"lighting": lighting, "marks": live}
+    raw_marks = project.get("marks") if isinstance(project.get("marks"), dict) else {}
     state = {
-        "lighting": _lighting(project.get("lightingSettings")),
-        "strokes": _valid(marks.get("strokes"), _stroke),
-        "measurements": _valid(marks.get("measurements"), _measurement),
-        "annotations": _valid(marks.get("annotations"), _annotation),
+        "lighting": lighting,
+        "strokes": _valid(raw_marks.get("strokes"), _stroke),
+        "measurements": _valid(raw_marks.get("measurements"), _measurement),
+        "annotations": _valid(raw_marks.get("annotations"), _annotation),
     }
     return state if any(state.values()) else None
 

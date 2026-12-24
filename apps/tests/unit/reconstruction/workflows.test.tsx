@@ -132,6 +132,8 @@ describe("clinical workflows", () => {
     const stl = new File(["solid x"], "cbct_bone.stl", { type: "model/stl" });
     const ply = new File(["ply"], "ios_teeth.ply", { type: "application/octet-stream" });
     await userEvent.upload(screen.getByLabelText("Tệp 3D (CBCT, Facial Scan, IOS)"), [stl, ply]);
+    expect(screen.getByLabelText(/Loại dữ liệu 3D/i)).toHaveValue("auto");
+    await userEvent.selectOptions(screen.getByLabelText(/Loại dữ liệu 3D/i), "ios");
     await userEvent.selectOptions(screen.getByLabelText("Đơn vị kích thước"), "mm");
     expect(screen.getByLabelText("Chuẩn hóa hướng xoay")).toHaveValue("auto");
     await userEvent.selectOptions(screen.getByLabelText("Chuẩn hóa hướng xoay"), "dicom_lps");
@@ -139,6 +141,7 @@ describe("clinical workflows", () => {
     await waitFor(() => expect(uploaded).toBeDefined());
     expect(targetUrl).toBe("/api/v1/reconstructions/import-meshes");
     expect(uploaded?.getAll("files")).toHaveLength(2);
+    expect(uploaded?.get("model_type")).toBe("ios");
     expect(uploaded?.get("unit")).toBe("mm");
     expect(uploaded?.get("orientation")).toBe("dicom_lps");
     expect(uploaded?.get("project_name")).toBe("cbct_bone");

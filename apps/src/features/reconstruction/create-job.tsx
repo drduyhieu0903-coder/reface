@@ -20,7 +20,41 @@ import { bytes } from "@/shared/lib/utils";
 type UploadOptions = Pick<Options, "engine" | "preset">;
 type CreateMode = "video" | "meshes";
 type MeshUnit = "auto" | "mm" | "cm" | "m";
+type MeshModelType = "auto" | "facial" | "cbct" | "ios";
 type MeshOrientation = "auto" | "dicom_lps" | "dicom_ras" | "opencv" | "yup_back_z" | "zup_front_x" | "none";
+
+const IOS_TYPE_RE = /(?:^|[^a-z0-9])(ios|itero|invisalign|clincheck|intraoral|trios|3shape|medit|exocad|aligner|dental|tooth|teeth|gingiva|occlus|bite|arch|upper|lower|rang|răng|nuou|nướu|cung)(?:$|[^a-z0-9])|(ham[_\s-]*tren|ham[_\s-]*duoi|hàm\s*trên|hàm\s*dưới|trong\s*miệng|trong[_\s-]*mieng)/i;
+const CBCT_TYPE_RE = /(?:^|[^a-z0-9])(cbct|ct|dicom|dcm|bone|skull|crani\w*|mandib\w*|maxill\w*|zygoma\w*|orbit\w*|sinus|mimics|vsp|slicer|nifti|osteo\w*|lefort|xuong|xương|sọ)(?:$|[^a-z0-9])|(x[_\s-]*ray|hàm\s*mặt|ham[_\s-]*mat|xuong[_\s-]*ham|xương\s*hàm)/i;
+const FACIAL_TYPE_RE = /(?:^|[^a-z0-9])(face|facial|skin|portrait|aruco|bellus|scaniverse|metashape|meshroom|polycam|da[_\s-]*mat|khuon[_\s-]*mat|khuôn\s*mặt)(?:$|[^a-z0-9])/i;
+
+function inferMeshModelType(files: File[], projectName: string): Exclude<MeshModelType, "auto"> {
+  const text = [projectName, ...files.map((f) => f.name)].join(" ");
+  if (IOS_TYPE_RE.test(text) && !/(?:^|[^a-z0-9])(cbct|dicom|dcm|mimics)(?:$|[^a-z0-9])/i.test(text)) {
+    return "ios";
+  }
+  if (CBCT_TYPE_RE.test(text)) return "cbct";
+  if (FACIAL_TYPE_RE.test(text)) return "facial";
+  if (files.some((f) => /\.(png|jpe?g|webp|mtl)$/i.test(f.name))) return "facial";
+  return "cbct";
+}
+
+const MODEL_TYPE_META: Record<Exclude<MeshModelType, "auto">, { label: string; colorDesc: string; swatch: string }> = {
+  facial: {
+    label: "Facial Scan",
+    colorDesc: "Màu ảnh thật / RGB gốc của khuôn mặt",
+    swatch: "linear-gradient(135deg,#F0C4AE,#C88A72)",
+  },
+  cbct: {
+    label: "CTCB / CT",
+    colorDesc: "Mặc định: Màu Xương Thực Tế (vân xương ngà CT)",
+    swatch: "linear-gradient(135deg,#EFE6D2,#D0BC95)",
+  },
+  ios: {
+    label: "IOS (Trong miệng)",
+    colorDesc: "Mặc định: Màu Invisalign (nướu hồng + men răng bóng)",
+    swatch: "linear-gradient(135deg,#E28F8A 48%,#F4EFE4 52%)",
+  },
+};
 
 const defaultOptions: UploadOptions = { engine: "cpu", preset: "deep" };
 const maxNameLength = 120;
@@ -72,6 +106,7 @@ export function CreateJob({
   const [patientName, setPatientName] = useState("");
   const [file, setFile] = useState<File>();
   const [meshFiles, setMeshFiles] = useState<File[]>([]);
+  const [meshModelType, setMeshModelType] = useState<MeshModelType>("auto");
   const [meshUnit, setMeshUnit] = useState<MeshUnit>("auto");
   const [meshOrientation, setMeshOrientation] = useState<MeshOrientation>("auto");
   const videoInput = useRef<HTMLInputElement>(null);
@@ -98,6 +133,7 @@ export function CreateJob({
     setPatientName("");
     setFile(undefined);
     setMeshFiles([]);
+    setMeshModelType("auto");
     setMeshUnit("auto");
     setMeshOrientation("auto");
     if (videoInput.current) videoInput.current.value = "";
@@ -117,6 +153,7 @@ export function CreateJob({
         const body = new FormData();
         body.append("project_name", projectName.trim());
         if (patientName.trim()) body.append("patient_name", patientName.trim());
+        body.append("model_type", meshModelType);
         body.append("unit", meshUnit);
         body.append("orientation", meshOrientation);
         meshFiles.forEach((f) => body.append("files", f, f.name));
@@ -267,6 +304,9 @@ export function CreateJob({
     setOptions((o) => ({ ...o, ...value }));
 
   const totalMeshBytes = meshFiles.reduce((sum, f) => sum + f.size, 0);
+  const resolvedMeshType =
+    meshModelType === "auto" ? inferMeshModelType(meshFiles, projectName) : meshModelType;
+  const resolvedMeta = MODEL_TYPE_META[resolvedMeshType];
 
   const form = (
     <form onSubmit={submit} className="reconstruction-form">
@@ -475,6 +515,32 @@ export function CreateJob({
                   ))}
                 </ul>
               )}
+            </div>
+            <div className="field">
+              <label htmlFor="mesh-model-type" className="text-sm font-medium">
+                Loại dữ liệu 3D (màu mặc định khi mở Studio)
+              </label>
+              <select
+                id="mesh-model-type"
+                value={meshModelType}
+                onChange={(e) => setMeshModelType(e.target.value as MeshModelType)}
+              >
+                <option value="auto">Tự động phát hiện theo tên / tệp</option>
+                <option value="facial">Facial Scan — Màu ảnh thật / da mặt</option>
+                <option value="cbct">CTCB / CT — Màu Xương Thực Tế</option>
+                <option value="ios">IOS (Trong miệng) — Màu răng &amp; nướu Invisalign</option>
+              </select>
+              <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
+                <span
+                  aria-hidden="true"
+                  className="inline-block size-3.5 shrink-0 rounded-full border border-black/15 shadow-sm"
+                  style={{ background: resolvedMeta.swatch }}
+                />
+                <span>
+                  {meshModelType === "auto" ? `Tự nhận diện: ${resolvedMeta.label} · ` : `${resolvedMeta.label} · `}
+                  <strong className="font-medium text-foreground">{resolvedMeta.colorDesc}</strong>
+                </span>
+              </div>
             </div>
             <div className="form-grid">
               <Field label="Đơn vị kích thước" id="mesh-unit">
