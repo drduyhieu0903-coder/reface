@@ -1,6 +1,6 @@
 import { uuid4 } from "@/shared/lib/uuid4";
 import { json } from "@/shared/api/client";
-import { applyOp, inverseOf, type ActiveModel, type ChatMessage, type ClientMessage, type LockKind, type MarkState, type Op, type Peer, type PlanItem, type PlanPhase, type PlanStatus, type Rejection, type RtcPeerState, type RtcSignalKind, type ServerMessage, type StudioCamera } from "@/features/collab/collab-protocol";
+import { applyOp, inverseOf, type ActiveModel, type ChatMessage, type ClientMessage, type LockKind, type MarkState, type Op, type Peer, type PlanItem, type PlanPhase, type PlanStatus, type Rejection, type RtcPeerState, type RtcRelayKind, type RtcSignalKind, type ServerMessage, type StudioCamera } from "@/features/collab/collab-protocol";
 
 export const OFFLINE_QUEUE_MS = 60000;
 export type CollabStatus = "connecting" | "live" | "offline" | "closed";
@@ -27,6 +27,7 @@ export type CollabEvents = {
   onActiveModel?(model: ActiveModel | null): void;
   onRtcPeers?(peers: Record<string, RtcPeerState>): void;
   onRtcSignal?(from: string, kind: RtcSignalKind, payload: Record<string, unknown> | null): void;
+  onRtcRelay?(from: string, kind: RtcRelayKind, data: string, sr?: number): void;
   onRtcHands?(hands: string[], info?: { by?: string; conn?: string; raised?: boolean }): void;
   onRtcMuteAll?(by: string, from: string): void;
   onCameraSync?(camera: StudioCamera, by: string): void;
@@ -252,6 +253,9 @@ export class CollabClient {
       case "rtc.signal":
         this.events.onRtcSignal?.(message.from, message.kind, message.payload);
         break;
+      case "rtc.relay":
+        this.events.onRtcRelay?.(message.from, message.kind, message.data, message.sr);
+        break;
       case "rtc.hands":
         this.events.onRtcHands?.(message.hands, { by: message.by, conn: message.conn, raised: message.raised });
         break;
@@ -325,6 +329,9 @@ export class CollabClient {
   }
   sendRtcSignal(to: string, kind: RtcSignalKind, payload: Record<string, unknown> | null): boolean {
     return this.sendControl({ t: "rtc.signal", to, kind, payload });
+  }
+  sendRtcRelay(to: string, kind: RtcRelayKind, data: string, sr?: number): boolean {
+    return this.sendControl({ t: "rtc.relay", to, kind, data, ...(sr ? { sr } : {}) });
   }
   sendRtcHand(raised: boolean): boolean {
     return this.sendControl({ t: "rtc.hand", raised });

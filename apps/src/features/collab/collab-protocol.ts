@@ -18,6 +18,7 @@ export type PlanItem = {
 export type ActiveModel = { job_id: string; title: string };
 export type RtcPeerState = { audio: boolean; video: boolean };
 export type RtcSignalKind = "offer" | "answer" | "candidate" | "leave";
+export type RtcRelayKind = "video" | "audio";
 export type StudioCamera = {
   position: [number, number, number]; target: [number, number, number]; zoom: number;
   lighting?: {
@@ -44,6 +45,7 @@ export type ServerMessage =
   | { t: "model.switch"; job_id: string; title: string; by: string }
   | { t: "rtc.peers"; peers: Record<string, RtcPeerState> }
   | { t: "rtc.signal"; from: string; kind: RtcSignalKind; payload: Record<string, unknown> | null }
+  | { t: "rtc.relay"; from: string; kind: RtcRelayKind; data: string; sr?: number }
   | { t: "rtc.hands"; hands: string[]; by?: string; conn?: string; raised?: boolean }
   | { t: "rtc.mute_all"; by: string; from: string }
   | { t: "camera.sync"; from: string; by: string; camera: StudioCamera };
@@ -59,6 +61,7 @@ export type ClientMessage =
   | { t: "model.switch"; job_id: string; title?: string }
   | { t: "rtc.state"; active: boolean; audio: boolean; video: boolean }
   | { t: "rtc.signal"; to: string; kind: RtcSignalKind; payload: Record<string, unknown> | null }
+  | { t: "rtc.relay"; to: string; kind: RtcRelayKind; data: string; sr?: number }
   | { t: "rtc.hand"; raised: boolean }
   | { t: "rtc.mute_all" }
   | { t: "camera.sync"; camera: StudioCamera };

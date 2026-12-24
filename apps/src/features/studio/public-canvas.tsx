@@ -5,7 +5,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loading } from "@/shared/components/common";
 import { Button } from "@/shared/ui/button";
-import { StudioMeet, type IncomingRtcSignal } from "@/features/studio/studio-meet";
+import { StudioMeet, type IncomingRtcRelay, type IncomingRtcSignal } from "@/features/studio/studio-meet";
 import {
   applyOp,
   STUDIO_MESSAGES,
@@ -17,6 +17,7 @@ import {
   type Peer,
   type PlanItem,
   type RtcPeerState,
+  type RtcRelayKind,
   type RtcSignalKind,
   type StudioCamera,
 } from "@/features/collab";
@@ -50,7 +51,8 @@ type GuestEvent =
   | { t: "rtc.hands"; hands: string[]; by?: string; conn?: string; raised?: boolean }
   | { t: "rtc.mute_all"; by: string; from: string }
   | { t: "camera.sync"; from: string; by: string; camera: StudioCamera }
-  | { t: "rtc.signal"; from: string; kind: RtcSignalKind; payload: Record<string, unknown> | null };
+  | { t: "rtc.signal"; from: string; kind: RtcSignalKind; payload: Record<string, unknown> | null }
+  | { t: "rtc.relay"; from: string; kind: RtcRelayKind; data: string; sr?: number };
 
 function publicWsUrl(): string {
   const wsOrigin = (import.meta.env.VITE_WS_ORIGIN as string | undefined)?.replace(/\/+$/, "");
@@ -108,6 +110,7 @@ function PublicCanvas({ token }: { token: string }) {
   const [raisedHands, setRaisedHands] = useState<string[]>([]);
   const [muteAllEvent, setMuteAllEvent] = useState<{ seq: number; by: string } | null>(null);
   const rtcSignalBusRef = useRef<((sig: IncomingRtcSignal) => void) | null>(null);
+  const rtcRelayBusRef = useRef<((pkt: IncomingRtcRelay) => void) | null>(null);
   const [followCamera, setFollowCamera] = useState(true);
   const followCameraRef = useRef(followCamera);
   followCameraRef.current = followCamera;
@@ -288,6 +291,8 @@ function PublicCanvas({ token }: { token: string }) {
               pendingRtcSignalsRef.current.splice(0, pendingRtcSignalsRef.current.length - 64);
             }
           }
+        } else if (message.t === "rtc.relay") {
+          rtcRelayBusRef.current?.({ from: message.from, kind: message.kind, data: message.data, sr: message.sr });
         }
       };
       socket.onclose = ({ code }) => {
@@ -422,9 +427,11 @@ function PublicCanvas({ token }: { token: string }) {
         activeModel={activeModel}
         rtcPeers={rtcPeers}
         signalBusRef={rtcSignalBusRef}
+        relayBusRef={rtcRelayBusRef}
         onSendChat={(text) => sendJson({ t: "chat.send", text })}
         onRtcState={(active, audio, video) => sendJson({ t: "rtc.state", active, audio, video })}
         onRtcSignal={(to, kind, payload) => sendJson({ t: "rtc.signal", to, kind, payload })}
+        onRtcRelay={(to, kind, data, sr) => sendJson({ t: "rtc.relay", to, kind, data, ...(sr ? { sr } : {}) })}
         raisedHands={raisedHands}
         onToggleHand={(raised) => sendJson({ t: "rtc.hand", raised })}
         muteAllEvent={muteAllEvent}

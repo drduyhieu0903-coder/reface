@@ -104,9 +104,8 @@ def update_canvas(job_id: str, body: CanvasUpdateInput, request: Request):
                             pass
 
         job.payload = payload
-        session.commit()
         owner = session.get(User, job.owner_id) if job.owner_id else None
-        return {
+        result = {
             "id": job.id,
             "project_name": job.payload.get("project_name"),
             "patient_name": job.payload.get("patient_name"),
@@ -117,6 +116,7 @@ def update_canvas(job_id: str, body: CanvasUpdateInput, request: Request):
             "created_at": job.created_at,
             "can_delete": job.status == "succeeded" and job.owner_id == principal.id,
         }
+    return result
 
 
 @router.delete("/{job_id}", status_code=204, summary="Xóa dự án Studio đã hoàn tất")

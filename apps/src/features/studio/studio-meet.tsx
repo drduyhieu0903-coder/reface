@@ -35,7 +35,7 @@ import {
   X,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import type { ActiveModel, ChatMessage, Peer, PlanItem, PlanPhase, PlanStatus, RtcPeerState, RtcSignalKind } from "@/features/collab";
+import type { ActiveModel, ChatMessage, Peer, PlanItem, PlanPhase, PlanStatus, RtcPeerState, RtcRelayKind, RtcSignalKind } from "@/features/collab";
 import { canvasesPath } from "@/features/studio/api";
 import { json } from "@/shared/api/client";
 import { roleText } from "@/shared/i18n/vi";
@@ -93,6 +93,13 @@ export type IncomingRtcSignal = {
   payload: Record<string, unknown> | null;
 };
 
+export type IncomingRtcRelay = {
+  from: string;
+  kind: RtcRelayKind;
+  data: string;
+  sr?: number;
+};
+
 type PeerConnStatus = "connecting" | "connected" | "reconnecting" | "failed";
 type DrawerTab = "chat" | "plan" | "people";
 
@@ -118,9 +125,12 @@ type StudioMeetProps = {
   incomingSignal?: IncomingRtcSignal | null;
   /** Imperative FIFO delivery ref so rapid WebRTC offer/answer/ICE bursts are never dropped by React batching. */
   signalBusRef?: MutableRefObject<((sig: IncomingRtcSignal) => void) | null>;
+  /** Automatic fallback media relay bus used when 5G/CGNAT blocks direct STUN P2P WebRTC. */
+  relayBusRef?: MutableRefObject<((pkt: IncomingRtcRelay) => void) | null>;
   onSendChat: (text: string) => void;
   onRtcState: (active: boolean, audio: boolean, video: boolean) => void;
   onRtcSignal: (to: string, kind: RtcSignalKind, payload: Record<string, unknown> | null) => void;
+  onRtcRelay?: (to: string, kind: RtcRelayKind, data: string, sr?: number) => void;
   canLivestream?: boolean;
   canModerate?: boolean;
   raisedHands?: string[];
@@ -229,8 +239,40 @@ function RemoteAudioSink({
   );
 }
 
+function pcm16ToBase64(samples: Float32Array, srcRate: number, dstRate: number): string {
+  const ratio = srcRate / dstRate;
+  const outLen = Math.max(1, Math.floor(samples.length / ratio));
+  const bytes = new Uint8Array(outLen * 2);
+  const view = new DataView(bytes.buffer);
+  for (let i = 0; i < outLen; i++) {
+    const start = Math.floor(i * ratio);
+    const end = Math.min(samples.length, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+    let sum = 0;
+    for (let j = start; j < end; j++) sum += samples[j];
+    const s = Math.max(-1, Math.min(1, sum / (end - start)));
+    view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function base64ToFloat32(b64: string): Float32Array {
+  const bin = atob(b64);
+  const len = Math.floor(bin.length / 2);
+  const bytes = new Uint8Array(len * 2);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = bin.charCodeAt(i);
+  const view = new DataView(bytes.buffer);
+  const out = new Float32Array(len);
+  for (let i = 0; i < len; i++) {
+    out[i] = view.getInt16(i * 2, true) / 0x8000;
+  }
+  return out;
+}
+
 function VideoTile({
   stream,
+  relayFrame,
   name,
   color,
   roleLabel,
@@ -246,6 +288,7 @@ function VideoTile({
   onRetry,
 }: {
   stream: MediaStream | null;
+  relayFrame?: string | null;
   name: string;
   color: string;
   roleLabel: string;
@@ -262,6 +305,7 @@ function VideoTile({
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [, setTrackRev] = useState(0);
+  const [hasFrame, setHasFrame] = useState(false);
 
   useEffect(() => {
     if (!stream) return;
@@ -305,16 +349,26 @@ function VideoTile({
     el.setAttribute("webkit-playsinline", "");
     if (el.srcObject !== stream) {
       el.srcObject = stream;
+      setHasFrame(false);
     }
-    if (stream && (showVideo || videoOn)) {
-      const p = el.play?.();
-      if (p && typeof p.catch === "function") void p.catch(() => {});
+    if (!showVideo) {
+      setHasFrame(false);
+      return;
     }
+    if (el.videoWidth > 0 && el.videoHeight > 0) {
+      setHasFrame(true);
+    }
+    const p = el.play?.();
+    if (p && typeof p.catch === "function") void p.catch(() => {});
   }, [stream, showVideo, videoOn]);
 
   const failed = !isLocal && connStatus === "failed";
   const reconnecting = !isLocal && connStatus === "reconnecting";
   const connecting = !isLocal && !stream && connStatus !== "connected" && !failed;
+  const showRelayVideo = !isLocal && failed && videoOn && Boolean(relayFrame);
+  const waitingFirstFrame = showVideo && !failed && !reconnecting && !hasFrame && !isLocal;
+  const videoVisible = showVideo && !failed && (isLocal || hasFrame);
+  const hasAnyVideo = videoVisible || showRelayVideo;
   const barPct = Math.min(100, Math.round((level / 70) * 100));
 
   return (
@@ -339,9 +393,25 @@ function VideoTile({
         autoPlay
         playsInline
         muted
-        className={`h-full w-full object-cover ${mirror ? "scale-x-[-1]" : ""} ${showVideo ? "opacity-100" : "opacity-0"}`}
+        onLoadedData={(e) => {
+          if (e.currentTarget.videoWidth > 0) setHasFrame(true);
+        }}
+        onPlaying={(e) => {
+          if (e.currentTarget.videoWidth > 0) setHasFrame(true);
+        }}
+        onResize={(e) => {
+          setHasFrame(e.currentTarget.videoWidth > 0 && e.currentTarget.videoHeight > 0);
+        }}
+        className={`h-full w-full object-cover ${mirror ? "scale-x-[-1]" : ""} ${videoVisible ? "opacity-100" : "opacity-0"}`}
       />
-      {!showVideo && (
+      {showRelayVideo && (
+        <img
+          src={relayFrame!}
+          alt={`Camera của ${name}`}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      )}
+      {!hasAnyVideo && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-slate-900 px-2 text-center text-slate-200">
           <span
             className={`inline-flex items-center justify-center rounded-full font-bold text-white transition-transform ${
@@ -356,9 +426,11 @@ function VideoTile({
               ? "Mạng chặn video trực tiếp"
               : reconnecting
                 ? "Đang kết nối lại…"
-                : connecting
-                  ? "Đang kết nối…"
-                  : "Đã tắt camera"}
+                : waitingFirstFrame
+                  ? "Đang nhận hình ảnh…"
+                  : connecting
+                    ? "Đang kết nối…"
+                    : "Đã tắt camera"}
           </span>
           {failed && onRetry && (
             <div className="mt-0.5 flex flex-wrap items-center justify-center gap-1">
@@ -379,6 +451,14 @@ function VideoTile({
           title="Đang giơ tay phát biểu"
         >
           ✋ Giơ tay
+        </span>
+      )}
+      {showRelayVideo && (
+        <span
+          className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-amber-500/90 px-1.5 py-0.5 text-[9px] font-bold text-slate-950 shadow"
+          title="Đang truyền camera & âm thanh qua máy chủ trung chuyển (vượt chặn 4G/5G)"
+        >
+          Relay
         </span>
       )}
       {reconnecting && (
@@ -431,9 +511,11 @@ export function StudioMeet({
   rtcPeers,
   incomingSignal = null,
   signalBusRef,
+  relayBusRef,
   onSendChat,
   onRtcState,
   onRtcSignal,
+  onRtcRelay,
   canLivestream = false,
   canModerate = false,
   raisedHands = [],
@@ -475,6 +557,7 @@ export function StudioMeet({
   const [notice, setNotice] = useState("");
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
+  const [relayFrames, setRelayFrames] = useState<Record<string, string>>({});
   const [connStatuses, setConnStatuses] = useState<Record<string, PeerConnStatus>>({});
   const [speakingMap, setSpeakingMap] = useState<Record<string, boolean>>({});
   const [levelMap, setLevelMap] = useState<Record<string, number>>({});
@@ -506,6 +589,11 @@ export function StudioMeet({
   const feedRef = useRef<HTMLDivElement>(null);
   const onRtcSignalRef = useRef(onRtcSignal);
   onRtcSignalRef.current = onRtcSignal;
+  const onRtcRelayRef = useRef(onRtcRelay);
+  onRtcRelayRef.current = onRtcRelay;
+  const relayPlayTimeRef = useRef<Record<string, number>>({});
+  const speakerMutedRef = useRef(speakerMuted);
+  speakerMutedRef.current = speakerMuted;
   const onRtcStateRef = useRef(onRtcState);
   onRtcStateRef.current = onRtcState;
   const micRef = useRef(micOn);
@@ -697,6 +785,13 @@ export function StudioMeet({
       delete next[conn];
       return next;
     });
+    setRelayFrames((prev) => {
+      if (!(conn in prev)) return prev;
+      const next = { ...prev };
+      delete next[conn];
+      return next;
+    });
+    delete relayPlayTimeRef.current[conn];
     setConnStatuses((prev) => {
       if (!(conn in prev)) return prev;
       const next = { ...prev };
@@ -745,6 +840,12 @@ export function StudioMeet({
         restartAttemptsRef.current[remoteConn] = 0;
         syncReceiverTracks(remoteConn, pc);
         setConnStatuses((prev) => ({ ...prev, [remoteConn]: "connected" }));
+        setRelayFrames((prev) => {
+          if (!(remoteConn in prev)) return prev;
+          const next = { ...prev };
+          delete next[remoteConn];
+          return next;
+        });
       } else if (state === "disconnected" || iceState === "disconnected") {
         setConnStatuses((prev) => ({ ...prev, [remoteConn]: "reconnecting" }));
       } else if (state === "failed" || iceState === "failed") {
@@ -928,6 +1029,145 @@ export function StudioMeet({
       signalBusRef.current = null;
     };
   }, [signalBusRef]);
+
+  // Receive fallback WS media relay (video JPEG + 16kHz PCM16 voice) when 5G/NAT blocks direct P2P.
+  useEffect(() => {
+    if (!relayBusRef) return;
+    relayBusRef.current = (pkt) => {
+      const myConn = youRef.current;
+      if (!myConn || pkt.from === myConn || !liveRef.current) return;
+      if (pkt.kind === "video") {
+        if (!pkt.data.startsWith("data:image/jpeg;base64,")) return;
+        setRelayFrames((prev) => (prev[pkt.from] === pkt.data ? prev : { ...prev, [pkt.from]: pkt.data }));
+      } else if (pkt.kind === "audio" && !speakerMutedRef.current) {
+        try {
+          const ctx = getSharedAudioContext();
+          if (!ctx) return;
+          if (ctx.state === "suspended") {
+            setAudioBlocked(true);
+            return;
+          }
+          const samples = base64ToFloat32(pkt.data);
+          if (samples.length === 0) return;
+          const sr = pkt.sr && pkt.sr >= 8000 && pkt.sr <= 48000 ? pkt.sr : 16000;
+          const buf = ctx.createBuffer(1, samples.length, sr);
+          buf.getChannelData(0).set(samples);
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(ctx.destination);
+          const now = ctx.currentTime;
+          let nextAt = relayPlayTimeRef.current[pkt.from] ?? 0;
+          if (nextAt < now || nextAt - now > 0.6) nextAt = now + 0.04;
+          src.start(nextAt);
+          relayPlayTimeRef.current[pkt.from] = nextAt + buf.duration;
+          // Drive speaking indicator for relayed voice
+          let energy = 0;
+          for (let i = 0; i < samples.length; i += 8) energy += Math.abs(samples[i]);
+          const avg = (energy / Math.max(1, samples.length / 8)) * 255;
+          setSpeakingMap((prev) => ({ ...prev, [pkt.from]: avg > 10 }));
+          setLevelMap((prev) => ({ ...prev, [pkt.from]: Math.min(100, Math.round(avg)) }));
+        } catch { /* ignore malformed relay chunk */ }
+      }
+    };
+    return () => {
+      relayBusRef.current = null;
+    };
+  }, [relayBusRef]);
+
+  // Automatically relay local camera (compact JPEG) & mic (16kHz PCM16) to any peer whose P2P ICE failed (e.g. 5G).
+  const failedPeerKey = Object.keys(connStatuses)
+    .filter((c) => connStatuses[c] === "failed")
+    .sort()
+    .join(",");
+
+  useEffect(() => {
+    if (!live || !inCall || !failedPeerKey || !onRtcRelayRef.current) return;
+    const targets = failedPeerKey.split(",").filter(Boolean);
+    if (targets.length === 0) return;
+    let stopped = false;
+
+    // 1. Video relay loop (~6 fps, 288x216 JPEG q=0.55)
+    let vidTimer: ReturnType<typeof setInterval> | null = null;
+    let offVideo: HTMLVideoElement | null = null;
+    const ls = localStreamRef.current;
+    if (camOn && ls && ls.getVideoTracks().some((t) => t.readyState === "live" && t.enabled)) {
+      offVideo = document.createElement("video");
+      offVideo.muted = true;
+      offVideo.playsInline = true;
+      offVideo.srcObject = ls;
+      void offVideo.play?.()?.catch(() => {});
+      const canvas = document.createElement("canvas");
+      canvas.width = 288;
+      canvas.height = 216;
+      const ctx2d = canvas.getContext("2d");
+      vidTimer = setInterval(() => {
+        if (stopped || !camRef.current || !offVideo || !ctx2d || !onRtcRelayRef.current) return;
+        if (offVideo.readyState < 2 || offVideo.videoWidth === 0 || offVideo.videoHeight === 0) return;
+        const aspect = offVideo.videoWidth / offVideo.videoHeight;
+        let dw = canvas.width;
+        let dh = Math.round(dw / Math.max(0.2, aspect));
+        if (dh > canvas.height) {
+          dh = canvas.height;
+          dw = Math.round(dh * aspect);
+        }
+        const ox = Math.floor((canvas.width - dw) / 2);
+        const oy = Math.floor((canvas.height - dh) / 2);
+        ctx2d.fillStyle = "#020617";
+        ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+        ctx2d.drawImage(offVideo, ox, oy, dw, dh);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.55);
+        if (dataUrl.length <= 60000) {
+          targets.forEach((to) => onRtcRelayRef.current?.(to, "video", dataUrl));
+        }
+      }, 165);
+    }
+
+    // 2. Audio relay capture (16kHz mono PCM16)
+    let capCtx: AudioContext | null = null;
+    let capSrc: MediaStreamAudioSourceNode | null = null;
+    let capProc: ScriptProcessorNode | null = null;
+    let silentGain: GainNode | null = null;
+    if (micOn && ls && ls.getAudioTracks().some((t) => t.readyState === "live" && t.enabled)) {
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          capCtx = new AudioCtx();
+          if (capCtx.state === "suspended") void capCtx.resume().catch(() => {});
+          capSrc = capCtx.createMediaStreamSource(new MediaStream([ls.getAudioTracks()[0]]));
+          if (typeof capCtx.createScriptProcessor === "function") {
+            capProc = capCtx.createScriptProcessor(4096, 1, 1);
+            silentGain = capCtx.createGain();
+            silentGain.gain.value = 0;
+            capProc.onaudioprocess = (e) => {
+              if (stopped || !micRef.current || !onRtcRelayRef.current || !capCtx) return;
+              const pcm = e.inputBuffer.getChannelData(0);
+              const b64 = pcm16ToBase64(pcm, capCtx.sampleRate, 16000);
+              if (b64.length <= 60000) {
+                targets.forEach((to) => onRtcRelayRef.current?.(to, "audio", b64, 16000));
+              }
+            };
+            capSrc.connect(capProc);
+            capProc.connect(silentGain);
+            silentGain.connect(capCtx.destination);
+          }
+        }
+      } catch { /* ignore if audio capture restricted */ }
+    }
+
+    return () => {
+      stopped = true;
+      if (vidTimer) clearInterval(vidTimer);
+      if (offVideo) {
+        offVideo.srcObject = null;
+      }
+      try { capProc?.disconnect(); } catch { /* noop */ }
+      try { capSrc?.disconnect(); } catch { /* noop */ }
+      try { silentGain?.disconnect(); } catch { /* noop */ }
+      if (capCtx && capCtx.state !== "closed") {
+        try { void capCtx.close(); } catch { /* noop */ }
+      }
+    };
+  }, [live, inCall, camOn, micOn, failedPeerKey, localStream]);
 
   useEffect(() => {
     if (!incomingSignal) return;
@@ -1525,6 +1765,7 @@ export function StudioMeet({
                 <VideoTile
                   key={conn}
                   stream={isLocal ? localStream : (remoteStreams[conn] ?? null)}
+                  relayFrame={isLocal ? null : (relayFrames[conn] ?? null)}
                   name={info?.name ?? "Bác sĩ"}
                   color={info?.color ?? "#2563eb"}
                   roleLabel={info ? roleText[info.role] : "Khách"}
@@ -1661,6 +1902,7 @@ export function StudioMeet({
                   <VideoTile
                     key={conn}
                     stream={isLocal ? localStream : (remoteStreams[conn] ?? null)}
+                    relayFrame={isLocal ? null : (relayFrames[conn] ?? null)}
                     name={info?.name ?? "Bác sĩ"}
                     color={info?.color ?? "#2563eb"}
                     roleLabel={info ? roleText[info.role] : "Khách"}

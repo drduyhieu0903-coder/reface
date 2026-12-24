@@ -384,10 +384,20 @@ describe("StudioMeet viewer & calling optimizations", () => {
 
     await vi.waitFor(() => {
       const audioEl = document.querySelector("audio") as HTMLAudioElement | null;
-      const videoEl = document.querySelector("video") as HTMLVideoElement | null;
+      const videoEl = document.querySelector("video") as (HTMLVideoElement & { srcObject: FakeMediaStream | null }) | null;
       expect(audioEl).not.toBeNull();
       expect(audioEl?.className).not.toContain("hidden");
-      expect(videoEl?.className).toContain("opacity-100");
+      expect(videoEl?.srcObject?.getVideoTracks()).toHaveLength(1);
+      expect(screen.getByText(/Đang nhận hình ảnh/i)).toBeVisible();
+    });
+
+    const videoEl = document.querySelector("video") as HTMLVideoElement;
+    Object.defineProperty(videoEl, "videoWidth", { configurable: true, value: 640 });
+    Object.defineProperty(videoEl, "videoHeight", { configurable: true, value: 480 });
+    videoEl.dispatchEvent(new Event("loadeddata"));
+
+    await vi.waitFor(() => {
+      expect(videoEl.className).toContain("opacity-100");
     });
 
     delete (FakePeerConnection.prototype as unknown as { getReceivers?: unknown }).getReceivers;
@@ -429,5 +439,59 @@ describe("StudioMeet viewer & calling optimizations", () => {
     await userEvent.click(screen.getByTitle("Webcam"));
     expect(getUserMedia).toHaveBeenCalledTimes(2);
     expect(onRtcState).toHaveBeenLastCalledWith(true, true, true);
+  });
+
+  it("shows fallback status instead of black screen on ICE failure and renders 5G relay video", async () => {
+    const relayRef = { current: null as ((pkt: { from: string; kind: "video" | "audio"; data: string; sr?: number }) => void) | null };
+    const rVideo = { id: "rv-fail", kind: "video", readyState: "live", enabled: true, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    class FakeMediaStream {
+      tracks: typeof rVideo[];
+      constructor(tracks: typeof rVideo[] = []) { this.tracks = [...tracks]; }
+      getTracks() { return this.tracks; }
+      getAudioTracks() { return this.tracks.filter((t) => t.kind === "audio"); }
+      getVideoTracks() { return this.tracks.filter((t) => t.kind === "video"); }
+      addEventListener() {}
+      removeEventListener() {}
+    }
+    vi.stubGlobal("MediaStream", FakeMediaStream);
+    (FakePeerConnection.prototype as unknown as { getReceivers: () => { track: typeof rVideo }[] }).getReceivers = () => [
+      { track: rVideo },
+    ];
+
+    render(
+      <StudioMeet
+        jobId="job-123"
+        live
+        you="c1"
+        peers={peers}
+        messages={[]}
+        rtcPeers={{ c2: { audio: true, video: true } }}
+        relayBusRef={relayRef}
+        onSendChat={vi.fn()}
+        onRtcState={vi.fn()}
+        onRtcSignal={vi.fn()}
+        onRtcRelay={vi.fn()}
+      />,
+    );
+
+    const pc = FakePeerConnection.instances[0];
+    // Simulate failed ICE after 1 restart attempt
+    pc.connectionState = "failed";
+    pc.iceConnectionState = "failed";
+    pc.onconnectionstatechange?.();
+    await vi.waitFor(() => {
+      pc.onconnectionstatechange?.();
+      expect(screen.getByText(/Mạng chặn video trực tiếp/i)).toBeVisible();
+    });
+    expect(screen.getByRole("button", { name: /Thử lại/i })).toBeVisible();
+
+    // Deliver a relayed JPEG frame over WS fallback
+    const frameUrl = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+    relayRef.current!({ from: "c2", kind: "video", data: frameUrl });
+    const img = await screen.findByAltText("Camera của BS Khách");
+    expect(img).toHaveAttribute("src", frameUrl);
+    expect(screen.getByText("Relay")).toBeVisible();
+
+    delete (FakePeerConnection.prototype as unknown as { getReceivers?: unknown }).getReceivers;
   });
 });

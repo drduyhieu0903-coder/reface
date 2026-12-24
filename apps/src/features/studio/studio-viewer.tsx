@@ -10,7 +10,7 @@ import { type CanvasRole, type Job } from "@/shared/api/types";
 import { CollabClient, liveUrl, type ActiveModel, type ChatMessage, type CloseReason, type CollabStatus, type PlanItem, type RtcPeerState } from "@/features/collab";
 import { STUDIO_MESSAGES, type LockKind, type Op, type Peer, type StudioCamera } from "@/features/collab";
 import { CanvasPresence } from "@/features/studio/canvas-presence";
-import { StudioMeet, type IncomingRtcSignal, type SwitchableModel } from "@/features/studio/studio-meet";
+import { StudioMeet, type IncomingRtcRelay, type IncomingRtcSignal, type SwitchableModel } from "@/features/studio/studio-meet";
 import { VersionHistory } from "@/features/studio/version-history";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
@@ -68,6 +68,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
   const [activeModel, setActiveModel] = useState<ActiveModel | null>(null);
   const [rtcPeers, setRtcPeers] = useState<Record<string, RtcPeerState>>({});
   const rtcSignalBusRef = useRef<((sig: IncomingRtcSignal) => void) | null>(null);
+  const rtcRelayBusRef = useRef<((pkt: IncomingRtcRelay) => void) | null>(null);
   const [raisedHands, setRaisedHands] = useState<string[]>([]);
   const [muteAllEvent, setMuteAllEvent] = useState<{ seq: number; by: string } | null>(null);
   const [followCamera, setFollowCamera] = useState(role === "viewer");
@@ -289,6 +290,9 @@ export function StudioViewer({ jobId, role, onClosed }: {
       onRtcSignal: (from, kind, payload) => {
         rtcSeqRef.current += 1;
         rtcSignalBusRef.current?.({ seq: rtcSeqRef.current, from, kind, payload });
+      },
+      onRtcRelay: (from, kind, data, sr) => {
+        rtcRelayBusRef.current?.({ from, kind, data, sr });
       },
       onRtcHands: (hands) => setRaisedHands(hands),
       onRtcMuteAll: (by) => {
@@ -638,9 +642,11 @@ export function StudioViewer({ jobId, role, onClosed }: {
           onSwitchModel={(modelId, title) => room.current.connection?.sendModelSwitch?.(modelId, title)}
           rtcPeers={rtcPeers}
           signalBusRef={rtcSignalBusRef}
+          relayBusRef={rtcRelayBusRef}
           onSendChat={(text) => room.current.connection?.sendChat?.(text)}
           onRtcState={(active, audio, video) => room.current.connection?.sendRtcState?.(active, audio, video)}
           onRtcSignal={(to, kind, payload) => room.current.connection?.sendRtcSignal?.(to, kind, payload)}
+          onRtcRelay={(to, kind, data, sr) => room.current.connection?.sendRtcRelay?.(to, kind, data, sr)}
           canLivestream={effectiveRole === "owner"}
           canModerate={effectiveRole === "owner" || effectiveRole === "editor"}
           raisedHands={raisedHands}

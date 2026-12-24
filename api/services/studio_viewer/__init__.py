@@ -223,7 +223,7 @@ GUEST_STATIC_CSS = (
     "@media (max-width: 560px), (max-height: 500px) {"
     "body[data-guest-view] .toolbar { top: auto; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); left: calc(10px + env(safe-area-inset-left, 0px)); right: auto; width: auto; max-height: none; flex-direction: row; gap: 2px; }"
     "body[data-guest-view] .toolbar .tool-btn { flex: 0 0 auto; min-width: 58px; max-width: 74px; height: 52px; }"
-    "body[data-guest-view] .nav-panel { top: calc(58px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); }"
+    "body[data-guest-view] .nav-panel { top: calc(74px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); }"
     "body[data-guest-view] .info-hud, body[data-guest-view] :is(.lighting-panel, .settings-panel) { bottom: calc(142px + env(safe-area-inset-bottom, 0px)); max-height: 48vh; overflow-y: auto; }"
     "}"
     "@media (max-height: 500px) and (min-width: 561px) {"

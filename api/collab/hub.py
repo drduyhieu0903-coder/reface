@@ -549,6 +549,26 @@ class CanvasHub:
                         "kind": sig_kind,
                         "payload": payload,
                     })
+            elif kind == "rtc.relay":
+                relay_kind = message.get("kind")
+                to_conn = message.get("to")
+                data = message.get("data")
+                sr = message.get("sr")
+                if (
+                    relay_kind not in ("video", "audio")
+                    or not isinstance(data, str)
+                    or not (0 < len(data) <= 65536)
+                    or not isinstance(to_conn, str)
+                    or to_conn == guest.conn
+                ):
+                    return
+                if relay_kind == "video" and not data.startswith("data:image/jpeg;base64,"):
+                    return
+                if to_conn in room.peers or to_conn in room.guest_peers:
+                    msg: dict = {"t": "rtc.relay", "from": guest.conn, "kind": relay_kind, "data": data}
+                    if relay_kind == "audio" and isinstance(sr, int) and 8000 <= sr <= 48000:
+                        msg["sr"] = sr
+                    await self._send_signal(room, to_conn, msg)
 
     async def leave_guest(self, job_id: str, websocket: WebSocket, conn: str | None = None) -> None:
         if job_id not in self.rooms:
@@ -850,6 +870,26 @@ class CanvasHub:
                         "kind": sig_kind,
                         "payload": payload,
                     })
+            elif kind == "rtc.relay":
+                relay_kind = message.get("kind")
+                to_conn = message.get("to")
+                data = message.get("data")
+                sr = message.get("sr")
+                if (
+                    relay_kind not in ("video", "audio")
+                    or not isinstance(data, str)
+                    or not (0 < len(data) <= 65536)
+                    or not isinstance(to_conn, str)
+                    or to_conn == peer.conn
+                ):
+                    return
+                if relay_kind == "video" and not data.startswith("data:image/jpeg;base64,"):
+                    return
+                if to_conn in room.peers or to_conn in room.guest_peers:
+                    msg = {"t": "rtc.relay", "from": peer.conn, "kind": relay_kind, "data": data}
+                    if relay_kind == "audio" and isinstance(sr, int) and 8000 <= sr <= 48000:
+                        msg["sr"] = sr
+                    await self._send_signal(room, to_conn, msg)
             else:
                 await peer.websocket.close(4400)
 
