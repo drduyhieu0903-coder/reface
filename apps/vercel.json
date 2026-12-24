@@ -5,8 +5,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://haven-ferrari-text-hierarchy.trycloudflare.com/api/:path*" },
-    { "source": "/health", "destination": "https://haven-ferrari-text-hierarchy.trycloudflare.com/health" },
+    { "source": "/api/:path*", "destination": "https://necessary-treating-accessed-whilst.trycloudflare.com/api/:path*" },
+    { "source": "/health", "destination": "https://necessary-treating-accessed-whilst.trycloudflare.com/health" },
     { "source": "/about", "destination": "/about/index.html" },
     { "source": "/about/", "destination": "/about/index.html" },
     { "source": "/((?!api/|health|assets/|about/).*)", "destination": "/index.html" }
