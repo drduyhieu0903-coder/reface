@@ -92,6 +92,7 @@ function PublicCanvas({ token }: { token: string }) {
   const youRef = useRef<string | null>(null);
   const rtcSeqRef = useRef(0);
   const muteAllSeqRef = useRef(0);
+  const pendingRtcSignalsRef = useRef<IncomingRtcSignal[]>([]);
 
   const [filesVersion, setFilesVersion] = useState<number>();
   const [revoked, setRevoked] = useState(false);
@@ -178,6 +179,13 @@ function PublicCanvas({ token }: { token: string }) {
     if (data && filesVersion !== undefined && filesVersion > data.version) void refetch();
   }, [filesVersion, data, refetch]);
 
+  // Drain any WebRTC signals that arrived while the 3D HTML was still loading on mobile/tablet.
+  useEffect(() => {
+    if (!data || !rtcSignalBusRef.current || pendingRtcSignalsRef.current.length === 0) return;
+    const queued = pendingRtcSignalsRef.current.splice(0, pendingRtcSignalsRef.current.length);
+    queued.forEach((sig) => rtcSignalBusRef.current?.(sig));
+  }, [data]);
+
   const sendJson = useCallback((payload: object) => {
     const ws = socketRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -263,7 +271,23 @@ function PublicCanvas({ token }: { token: string }) {
           }
         } else if (message.t === "rtc.signal") {
           rtcSeqRef.current += 1;
-          rtcSignalBusRef.current?.({ seq: rtcSeqRef.current, from: message.from, kind: message.kind, payload: message.payload });
+          const sig: IncomingRtcSignal = {
+            seq: rtcSeqRef.current,
+            from: message.from,
+            kind: message.kind,
+            payload: message.payload,
+          };
+          if (rtcSignalBusRef.current) {
+            rtcSignalBusRef.current(sig);
+          } else {
+            if (message.kind === "leave") {
+              pendingRtcSignalsRef.current = pendingRtcSignalsRef.current.filter((s) => s.from !== message.from);
+            }
+            pendingRtcSignalsRef.current.push(sig);
+            if (pendingRtcSignalsRef.current.length > 64) {
+              pendingRtcSignalsRef.current.splice(0, pendingRtcSignalsRef.current.length - 64);
+            }
+          }
         }
       };
       socket.onclose = ({ code }) => {

@@ -344,4 +344,90 @@ describe("StudioMeet viewer & calling optimizations", () => {
     expect(sheet?.className).toContain("inset-x-2");
     expect(sheet?.className).toContain("sm:right-3");
   });
+
+  it("syncs remote audio/video from getReceivers without display:none on audio sink", async () => {
+    const rAudio = { id: "ra1", kind: "audio", readyState: "live", enabled: true, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    const rVideo = { id: "rv1", kind: "video", readyState: "live", enabled: true, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    class FakeMediaStream {
+      tracks: typeof rAudio[];
+      constructor(tracks: typeof rAudio[] = []) { this.tracks = [...tracks]; }
+      getTracks() { return this.tracks; }
+      getAudioTracks() { return this.tracks.filter((t) => t.kind === "audio"); }
+      getVideoTracks() { return this.tracks.filter((t) => t.kind === "video"); }
+      addEventListener() {}
+      removeEventListener() {}
+    }
+    vi.stubGlobal("MediaStream", FakeMediaStream);
+    (FakePeerConnection.prototype as unknown as { getReceivers: () => { track: typeof rAudio }[] }).getReceivers = () => [
+      { track: rAudio },
+      { track: rVideo },
+    ];
+    const busRef = { current: null as ((sig: { seq: number; from: string; kind: "offer" | "answer" | "candidate" | "leave"; payload: Record<string, unknown> | null }) => void) | null };
+
+    render(
+      <StudioMeet
+        jobId="job-123"
+        live
+        you="c1"
+        peers={peers}
+        messages={[]}
+        rtcPeers={{ c2: { audio: true, video: true } }}
+        signalBusRef={busRef}
+        onSendChat={vi.fn()}
+        onRtcState={vi.fn()}
+        onRtcSignal={vi.fn()}
+      />,
+    );
+
+    // Fire answer without triggering ontrack (simulates Safari/WebKit recvonly -> sendrecv upgrade)
+    busRef.current!({ seq: 1, from: "c2", kind: "answer", payload: { type: "answer", sdp: "v=0\r\n" } });
+
+    await vi.waitFor(() => {
+      const audioEl = document.querySelector("audio") as HTMLAudioElement | null;
+      const videoEl = document.querySelector("video") as HTMLVideoElement | null;
+      expect(audioEl).not.toBeNull();
+      expect(audioEl?.className).not.toContain("hidden");
+      expect(videoEl?.className).toContain("opacity-100");
+    });
+
+    delete (FakePeerConnection.prototype as unknown as { getReceivers?: unknown }).getReceivers;
+  });
+
+  it("retries camera with unconstrained video when facingMode fails on tablets/phones", async () => {
+    const audioTrack = { id: "a1", kind: "audio", readyState: "live", enabled: true, stop: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    const videoTrack = { id: "v1", kind: "video", readyState: "live", enabled: true, stop: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    class FakeMediaStream {
+      tracks: typeof audioTrack[];
+      constructor(tracks: typeof audioTrack[] = []) { this.tracks = [...tracks]; }
+      getTracks() { return this.tracks; }
+      getAudioTracks() { return this.tracks.filter((t) => t.kind === "audio"); }
+      getVideoTracks() { return this.tracks.filter((t) => t.kind === "video"); }
+      addEventListener() {}
+      removeEventListener() {}
+    }
+    vi.stubGlobal("MediaStream", FakeMediaStream);
+    const getUserMedia = vi.fn()
+      .mockRejectedValueOnce(new DOMException("constraint", "OverconstrainedError"))
+      .mockResolvedValueOnce(new FakeMediaStream([audioTrack, videoTrack]));
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
+    const onRtcState = vi.fn();
+
+    render(
+      <StudioMeet
+        jobId="job-123"
+        live
+        you="g_guest1"
+        peers={peers}
+        messages={[]}
+        rtcPeers={{}}
+        onSendChat={vi.fn()}
+        onRtcState={onRtcState}
+        onRtcSignal={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(screen.getByTitle("Webcam"));
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+    expect(onRtcState).toHaveBeenLastCalledWith(true, true, true);
+  });
 });

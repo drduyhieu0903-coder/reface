@@ -161,35 +161,72 @@ function mediaErrorMessage(err: unknown): string {
 }
 
 /**
- * Always-mounted hidden <audio> sink per remote peer so collapsing or hiding
- * the video tiles NEVER interrupts live voice playback.
+ * Always-mounted off-screen <audio> sink per remote peer so collapsing or hiding
+ * the video tiles NEVER interrupts live voice playback. Avoids `display: none`
+ * (`hidden`) because iOS/iPadOS Safari throttles hidden media elements.
  */
 function RemoteAudioSink({
+  conn,
   stream,
   muted,
   unlockSeq,
+  registerEl,
   onAudioBlocked,
 }: {
+  conn: string;
   stream: MediaStream | null;
   muted: boolean;
   unlockSeq: number;
+  registerEl: (conn: string, el: HTMLAudioElement | null) => void;
   onAudioBlocked: () => void;
 }) {
   const ref = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
     const el = ref.current;
+    registerEl(conn, el);
+    return () => registerEl(conn, null);
+  }, [conn, registerEl]);
+
+  useEffect(() => {
+    const el = ref.current;
     if (!el) return;
+    el.autoplay = true;
+    el.setAttribute("playsinline", "");
+    el.setAttribute("webkit-playsinline", "");
+    el.volume = 1;
     if (el.srcObject !== stream) {
       el.srcObject = stream;
     }
     el.muted = muted;
-    if (stream && !muted) {
-      void el.play?.()?.catch(() => onAudioBlocked());
-    }
+    const tryPlay = () => {
+      if (stream && !muted) {
+        const p = el.play?.();
+        if (p && typeof p.catch === "function") {
+          void p.catch(() => onAudioBlocked());
+        }
+      }
+    };
+    tryPlay();
+    if (!stream) return;
+    const tracks = stream.getAudioTracks();
+    tracks.forEach((t) => t.addEventListener("unmute", tryPlay));
+    stream.addEventListener?.("addtrack", tryPlay);
+    return () => {
+      tracks.forEach((t) => t.removeEventListener("unmute", tryPlay));
+      stream.removeEventListener?.("addtrack", tryPlay);
+    };
   }, [stream, muted, unlockSeq, onAudioBlocked]);
 
-  return <audio ref={ref} autoPlay playsInline className="hidden" />;
+  return (
+    <audio
+      ref={ref}
+      autoPlay
+      playsInline
+      aria-hidden="true"
+      className="pointer-events-none fixed left-0 top-0 h-px w-px opacity-0"
+    />
+  );
 }
 
 function VideoTile({
@@ -229,18 +266,30 @@ function VideoTile({
   useEffect(() => {
     if (!stream) return;
     const bump = () => setTrackRev((v) => v + 1);
+    const playOnUnmute = () => {
+      bump();
+      const el = ref.current;
+      if (el) {
+        const p = el.play?.();
+        if (p && typeof p.catch === "function") void p.catch(() => {});
+      }
+    };
     const tracks = stream.getTracks();
     tracks.forEach((t) => {
-      t.addEventListener("unmute", bump);
+      t.addEventListener("unmute", playOnUnmute);
       t.addEventListener("mute", bump);
       t.addEventListener("ended", bump);
     });
+    stream.addEventListener?.("addtrack", playOnUnmute);
+    stream.addEventListener?.("removetrack", bump);
     return () => {
       tracks.forEach((t) => {
-        t.removeEventListener("unmute", bump);
+        t.removeEventListener("unmute", playOnUnmute);
         t.removeEventListener("mute", bump);
         t.removeEventListener("ended", bump);
       });
+      stream.removeEventListener?.("addtrack", playOnUnmute);
+      stream.removeEventListener?.("removetrack", bump);
     };
   }, [stream]);
 
@@ -251,11 +300,15 @@ function VideoTile({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    el.muted = true;
+    el.setAttribute("playsinline", "");
+    el.setAttribute("webkit-playsinline", "");
     if (el.srcObject !== stream) {
       el.srcObject = stream;
     }
     if (stream && (showVideo || videoOn)) {
-      void el.play?.()?.catch(() => {});
+      const p = el.play?.();
+      if (p && typeof p.catch === "function") void p.catch(() => {});
     }
   }, [stream, showVideo, videoOn]);
 
@@ -440,7 +493,16 @@ export function StudioMeet({
   liveRef.current = live;
   const youRef = useRef(you);
   youRef.current = you;
-  const analysersRef = useRef<Record<string, { ctx: AudioContext; analyser: AnalyserNode; data: Uint8Array<ArrayBuffer>; trackId: string }>>({});
+  const analysersRef = useRef<Record<string, { source: MediaStreamAudioSourceNode; analyser: AnalyserNode; data: Uint8Array<ArrayBuffer>; trackId: string }>>({});
+  const sharedAudioCtxRef = useRef<AudioContext | null>(null);
+  const remoteAudioElsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const registerAudioEl = useMemo(
+    () => (conn: string, el: HTMLAudioElement | null) => {
+      if (el) remoteAudioElsRef.current.set(conn, el);
+      else remoteAudioElsRef.current.delete(conn);
+    },
+    [],
+  );
   const feedRef = useRef<HTMLDivElement>(null);
   const onRtcSignalRef = useRef(onRtcSignal);
   onRtcSignalRef.current = onRtcSignal;
@@ -518,34 +580,88 @@ export function StudioMeet({
     setNotice(`🔇 ${muteAllEvent.by} đã tắt mic toàn phòng.`);
   }, [muteAllEvent]);
 
+  function playAllRemoteAudioSync() {
+    let anyBlocked = false;
+    remoteAudioElsRef.current.forEach((el) => {
+      el.muted = speakerMuted;
+      if (el.srcObject && !speakerMuted) {
+        const p = el.play?.();
+        if (p && typeof p.catch === "function") {
+          void p.catch(() => {
+            anyBlocked = true;
+            setAudioBlocked(true);
+          });
+        }
+      }
+    });
+    if (!anyBlocked) setAudioBlocked(false);
+    const ctx = sharedAudioCtxRef.current;
+    if (ctx && ctx.state === "suspended") void ctx.resume().catch(() => {});
+  }
+
+  function getSharedAudioContext(): AudioContext | null {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!sharedAudioCtxRef.current || sharedAudioCtxRef.current.state === "closed") {
+      try {
+        sharedAudioCtxRef.current = new AudioCtx();
+      } catch {
+        return null;
+      }
+    }
+    return sharedAudioCtxRef.current;
+  }
+
   function attachAnalyser(conn: string, stream: MediaStream) {
     try {
       const audioTrack = stream.getAudioTracks()[0];
       if (!audioTrack) return;
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
       const existing = analysersRef.current[conn];
       if (existing) {
         if (existing.trackId === audioTrack.id) {
-          if (existing.ctx.state === "suspended") void existing.ctx.resume().catch(() => {});
+          const ctx = sharedAudioCtxRef.current;
+          if (ctx && ctx.state === "suspended") void ctx.resume().catch(() => {});
           return;
         }
-        try { void existing.ctx.close(); } catch { /* noop */ }
+        try { existing.source.disconnect(); } catch { /* noop */ }
+        try { existing.analyser.disconnect(); } catch { /* noop */ }
         delete analysersRef.current[conn];
       }
-      const ctx = new AudioCtx();
-      const src = ctx.createMediaStreamSource(new MediaStream([audioTrack]));
+      const ctx = getSharedAudioContext();
+      if (!ctx) return;
+      const source = ctx.createMediaStreamSource(new MediaStream([audioTrack]));
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
-      src.connect(analyser);
+      source.connect(analyser);
       analysersRef.current[conn] = {
-        ctx,
+        source,
         analyser,
         data: new Uint8Array(analyser.frequencyBinCount),
         trackId: audioTrack.id,
       };
     } catch {
       /* ignore audio context restrictions */
+    }
+  }
+
+  function syncReceiverTracks(remoteConn: string, pc: RTCPeerConnection, extraTracks: MediaStreamTrack[] = []) {
+    const prevTracks = remoteTracksRef.current[remoteConn] ?? [];
+    const receiverTracks = typeof pc.getReceivers === "function"
+      ? pc.getReceivers().map((r) => r.track).filter((t): t is MediaStreamTrack => Boolean(t))
+      : [];
+    const byId = new Map<string, MediaStreamTrack>();
+    [...prevTracks, ...receiverTracks, ...extraTracks].forEach((t) => {
+      if (t && t.readyState !== "ended") byId.set(t.id, t);
+    });
+    const merged = Array.from(byId.values());
+    if (merged.length === 0) return;
+    const prevIds = prevTracks.map((t) => t.id).sort().join(",");
+    const nextIds = merged.map((t) => t.id).sort().join(",");
+    remoteTracksRef.current[remoteConn] = merged;
+    if (prevIds !== nextIds || extraTracks.length > 0) {
+      const fresh = new MediaStream(merged);
+      attachAnalyser(remoteConn, fresh);
+      setRemoteStreams((prev) => ({ ...prev, [remoteConn]: fresh }));
     }
   }
 
@@ -571,7 +687,8 @@ export function StudioMeet({
     delete signalChainsRef.current[conn];
     const a = analysersRef.current[conn];
     if (a) {
-      try { void a.ctx.close(); } catch { /* noop */ }
+      try { a.source.disconnect(); } catch { /* noop */ }
+      try { a.analyser.disconnect(); } catch { /* noop */ }
       delete analysersRef.current[conn];
     }
     setRemoteStreams((prev) => {
@@ -618,23 +735,15 @@ export function StudioMeet({
     };
     pc.ontrack = (e) => {
       // Accumulate tracks cleanly per peer so audio/video arriving separately never drop each other.
-      const prevTracks = remoteTracksRef.current[remoteConn] ?? [];
       const incoming = e.streams?.[0]?.getTracks() ?? [];
-      const byId = new Map<string, MediaStreamTrack>();
-      [...prevTracks, ...incoming, e.track].forEach((t) => {
-        if (t && t.readyState !== "ended") byId.set(t.id, t);
-      });
-      const merged = Array.from(byId.values());
-      remoteTracksRef.current[remoteConn] = merged;
-      const fresh = new MediaStream(merged);
-      attachAnalyser(remoteConn, fresh);
-      setRemoteStreams((prev) => ({ ...prev, [remoteConn]: fresh }));
+      syncReceiverTracks(remoteConn, pc, [...incoming, e.track]);
     };
     const handleState = () => {
       const state = pc.connectionState;
       const iceState = pc.iceConnectionState;
       if (state === "connected" || iceState === "connected" || iceState === "completed") {
         restartAttemptsRef.current[remoteConn] = 0;
+        syncReceiverTracks(remoteConn, pc);
         setConnStatuses((prev) => ({ ...prev, [remoteConn]: "connected" }));
       } else if (state === "disconnected" || iceState === "disconnected") {
         setConnStatuses((prev) => ({ ...prev, [remoteConn]: "reconnecting" }));
@@ -702,6 +811,9 @@ export function StudioMeet({
       );
       if (existing) {
         try { existing.direction = "sendrecv"; } catch { /* noop */ }
+        if (typeof (existing.sender as { setStreams?: (...s: MediaStream[]) => void } | undefined)?.setStreams === "function") {
+          try { (existing.sender as { setStreams: (...s: MediaStream[]) => void }).setStreams(ls); } catch { /* noop */ }
+        }
         if (typeof existing.sender?.replaceTrack === "function" && existing.sender.track !== track) {
           replacements.push(existing.sender.replaceTrack(track).catch(() => {}));
         }
@@ -713,6 +825,11 @@ export function StudioMeet({
   }
 
   async function upgradePeerWithLocalStream(conn: string, pc: RTCPeerConnection, ls: MediaStream) {
+    if (pc.connectionState === "failed" || pc.connectionState === "closed" || pc.iceConnectionState === "failed") {
+      closePeer(conn);
+      sendOffer(conn);
+      return;
+    }
     await ensureLocalTracksOnPc(pc, ls);
     if (pcsRef.current[conn] !== pc) return;
     if (pc.signalingState !== "stable") {
@@ -772,13 +889,17 @@ export function StudioMeet({
           }
           const ans = await pc.createAnswer();
           await pc.setLocalDescription(ans);
+          syncReceiverTracks(from, pc);
           onRtcSignalRef.current(from, "answer", serializeDesc(ans));
           flushPendingRenegotiation(from, pc);
         } else if (kind === "answer") {
           const pc = pcsRef.current[from];
           if (!pc) return;
+          if (pc.signalingState !== "have-local-offer" && pc.signalingState !== "stable") return;
+          if (pc.signalingState === "stable" && pc.remoteDescription?.type) return;
           await pc.setRemoteDescription(new RTCSessionDescription(payload as unknown as RTCSessionDescriptionInit));
           flushIceQueue(from, pc);
+          syncReceiverTracks(from, pc);
           flushPendingRenegotiation(from, pc);
         } else if (kind === "candidate") {
           const pc = pcsRef.current[from];
@@ -843,6 +964,10 @@ export function StudioMeet({
   useEffect(() => {
     return () => {
       Object.keys(pcsRef.current).forEach(closePeer);
+      if (sharedAudioCtxRef.current && sharedAudioCtxRef.current.state !== "closed") {
+        try { void sharedAudioCtxRef.current.close(); } catch { /* noop */ }
+        sharedAudioCtxRef.current = null;
+      }
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((t) => { try { t.stop(); } catch { /* noop */ } });
         localStreamRef.current = null;
@@ -853,10 +978,19 @@ export function StudioMeet({
   function unlockAudio() {
     setAudioBlocked(false);
     setSpeakerMuted(false);
-    setUnlockSeq((s) => s + 1);
-    Object.values(analysersRef.current).forEach((a) => {
-      if (a.ctx.state === "suspended") void a.ctx.resume().catch(() => {});
+    // Play synchronously within the user gesture stack so iOS/iPadOS Safari allows output immediately.
+    remoteAudioElsRef.current.forEach((el) => {
+      el.muted = false;
+      if (el.srcObject) {
+        const p = el.play?.();
+        if (p && typeof p.catch === "function") {
+          void p.catch(() => setAudioBlocked(true));
+        }
+      }
     });
+    const ctx = sharedAudioCtxRef.current;
+    if (ctx && ctx.state === "suspended") void ctx.resume().catch(() => {});
+    setUnlockSeq((s) => s + 1);
   }
 
   async function joinCall(wantAudio: boolean, wantVideo: boolean) {
@@ -868,29 +1002,35 @@ export function StudioMeet({
       setNotice("Trình duyệt cần HTTPS hoặc localhost để bật Mic/Webcam.");
       return;
     }
-    // Resume any suspended AudioContexts during this user gesture
-    Object.values(analysersRef.current).forEach((a) => {
-      if (a.ctx.state === "suspended") void a.ctx.resume().catch(() => {});
-    });
+    // Synchronously unlock any remote <audio> elements & shared AudioContext inside this tap gesture (iOS Safari!).
+    playAllRemoteAudioSync();
     try {
       let stream: MediaStream;
       let nextAudio = wantAudio;
       let nextVideo = wantVideo;
+      const audioConstraint: MediaTrackConstraints = {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      };
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          video: wantVideo ? { width: { ideal: 640 }, height: { ideal: 480 }, facingMode } : false,
+          audio: audioConstraint,
+          video: wantVideo ? { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: { ideal: facingMode } } : false,
         });
         nextVideo = wantVideo && stream.getVideoTracks().length > 0;
       } catch (err) {
         if (wantVideo) {
-          stream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-            video: false,
-          });
-          nextAudio = true;
-          nextVideo = false;
-          setNotice("Không tìm thấy camera — đã vào bằng giọng nói.");
+          // Retry with unconstrained camera (fixes OverconstrainedError on some iPads/Android tablets) before audio-only.
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraint, video: true });
+            nextVideo = stream.getVideoTracks().length > 0;
+          } catch {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraint, video: false });
+            nextAudio = true;
+            nextVideo = false;
+            setNotice("Không mở được camera — đã vào bằng giọng nói.");
+          }
         } else {
           throw err;
         }
@@ -899,6 +1039,9 @@ export function StudioMeet({
       stream.getVideoTracks().forEach((t) => { t.enabled = nextVideo; });
       localStreamRef.current = stream;
       setLocalStream(stream);
+      micRef.current = nextAudio;
+      camRef.current = nextVideo;
+      inCallRef.current = true;
       setMicOn(nextAudio);
       setCamOn(nextVideo);
       setInCall(true);
@@ -906,9 +1049,9 @@ export function StudioMeet({
       setAudioBlocked(false);
       setUnlockSeq((s) => s + 1);
       if (you) attachAnalyser(you, stream);
-      Object.entries(pcsRef.current).forEach(([conn, pc]) => {
-        void upgradePeerWithLocalStream(conn, pc, stream);
-      });
+      await Promise.all(
+        Object.entries(pcsRef.current).map(([conn, pc]) => upgradePeerWithLocalStream(conn, pc, stream)),
+      );
       onRtcStateRef.current(true, nextAudio, nextVideo);
     } catch (err) {
       setNotice(mediaErrorMessage(err));
@@ -934,10 +1077,16 @@ export function StudioMeet({
     }
     const ls = localStreamRef.current;
     if (!camRef.current && ls && ls.getVideoTracks().length === 0) {
+      playAllRemoteAudioSync();
       try {
-        const vs = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode },
-        });
+        let vs: MediaStream;
+        try {
+          vs = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: { ideal: facingMode } },
+          });
+        } catch {
+          vs = await navigator.mediaDevices.getUserMedia({ video: true });
+        }
         const vt = vs.getVideoTracks()[0];
         if (vt) {
           // Build a fresh MediaStream reference so VideoTile re-binds srcObject and paints immediately.
@@ -946,9 +1095,9 @@ export function StudioMeet({
           setLocalStream(refreshed);
           setGridCollapsed(false);
           camRef.current = true;
-          Object.entries(pcsRef.current).forEach(([conn, pc]) => {
-            void upgradePeerWithLocalStream(conn, pc, refreshed);
-          });
+          await Promise.all(
+            Object.entries(pcsRef.current).map(([conn, pc]) => upgradePeerWithLocalStream(conn, pc, refreshed)),
+          );
           setCamOn(true);
           onRtcStateRef.current(true, micRef.current, true);
           return;
@@ -1238,16 +1387,31 @@ export function StudioMeet({
   }, [activeTileConns, speakingMap]);
 
   const hasRemoteCallers = activeTileConns.some((c) => c !== you);
+  const hasFailedPeer = Object.values(connStatuses).some((st) => st === "failed");
+
+  // Unlock iOS/iPadOS Safari audio automatically on the guest's very first tap anywhere on screen.
+  useEffect(() => {
+    if (!audioBlocked || speakerMuted || !hasRemoteCallers) return;
+    const unlockOnce = () => unlockAudio();
+    document.addEventListener("pointerdown", unlockOnce, { once: true, capture: true });
+    document.addEventListener("touchend", unlockOnce, { once: true, capture: true });
+    return () => {
+      document.removeEventListener("pointerdown", unlockOnce, true);
+      document.removeEventListener("touchend", unlockOnce, true);
+    };
+  }, [audioBlocked, speakerMuted, hasRemoteCallers]);
 
   return (
     <>
-      {/* Always-mounted remote audio playback pool (survives grid collapse!) */}
+      {/* Always-mounted remote audio playback pool (survives grid collapse & avoids display:none WebKit block) */}
       {Object.entries(remoteStreams).map(([conn, stream]) => (
         <RemoteAudioSink
           key={conn}
+          conn={conn}
           stream={stream}
           muted={speakerMuted}
           unlockSeq={unlockSeq}
+          registerEl={registerAudioEl}
           onAudioBlocked={() => setAudioBlocked(true)}
         />
       ))}
@@ -1297,6 +1461,20 @@ export function StudioMeet({
           <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-3 py-2 text-xs font-semibold text-slate-100">
             <span className="truncate">📹 Hội chẩn video trực tiếp · {activeTileConns.length} người</span>
             <div className="flex shrink-0 items-center gap-1.5">
+              {hasFailedPeer && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    Object.keys(connStatuses).forEach((conn) => {
+                      if (connStatuses[conn] === "failed") retryPeer(conn);
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-500"
+                  title="Kết nối lại âm thanh và camera với các bác sĩ bị chặn mạng"
+                >
+                  <RefreshCw size={12} /> Kết nối lại
+                </button>
+              )}
               {inCall && camOn && (
                 <button
                   type="button"
