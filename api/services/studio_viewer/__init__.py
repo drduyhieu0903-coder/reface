@@ -586,7 +586,7 @@ def _lighting(value: object) -> dict:
     except _Invalid:
         pass
     try:
-        lighting["iosColorThresh"] = _num(value.get("iosColorThresh"), 0.02, 0.32)
+        lighting["iosColorThresh"] = _num(value.get("iosColorThresh"), 0.0, 0.32)
     except _Invalid:
         pass
     return lighting
