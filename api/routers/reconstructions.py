@@ -62,10 +62,14 @@ _VALID_OPTION_KEYS = frozenset(ReconstructionOptions.model_fields.keys())
 
 
 def to_job(store: JobStore, data: dict[str, Any]) -> dict[str, Any]:
+    from ..services.studio_viewer import resolve_job_model_type
+
     out = dict(data)
     if isinstance(out.get("options"), dict):
         out["options"] = {k: v for k, v in out["options"].items() if k in _VALID_OPTION_KEYS}
     out["queue_position"] = store.queue_position(data["id"]) if data.get("status") == "queued" else None
+    out["model_type"] = resolve_job_model_type(data)
+    out["can_delete"] = can_delete_reconstruction(store, data)
     return out
 
 

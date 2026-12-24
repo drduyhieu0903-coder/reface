@@ -2347,6 +2347,24 @@ main > * {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+:where([data-ui]) .studio-project-row {
+  position: relative;
+  height: 100%;
+}
+:where([data-ui]) .studio-project-grid .studio-project-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px;
+  border-radius: 10px;
+  background: hsl(var(--card) / 0.92);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.14);
+}
 :where([data-ui]) .studio-project-list {
   border: 1px solid hsl(var(--border));
   border-radius: 12px;
@@ -2354,9 +2372,9 @@ main > * {
 }
 :where([data-ui]) .studio-project-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 200px;
+  grid-template-columns: minmax(0, 1fr) 136px 150px 84px;
   gap: 12px;
-  padding: 0 15px 8px;
+  padding: 0 14px 8px 92px;
   color: hsl(var(--muted-foreground));
   font-size: 12px;
   font-weight: 600;
@@ -2364,25 +2382,40 @@ main > * {
 :where([data-ui]) .studio-project-list > li + li {
   border-top: 1px solid hsl(var(--border));
 }
+:where([data-ui]) .studio-project-list .studio-project-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding-inline-end: 14px;
+}
+:where([data-ui]) .studio-project-list .studio-project-row:hover {
+  background: hsl(var(--secondary));
+}
+:where([data-ui]) .studio-project-list > li:first-child .studio-project-row {
+  border-radius: 11px 11px 0 0;
+}
+:where([data-ui]) .studio-project-list > li:last-child .studio-project-row {
+  border-end-start-radius: 11px;
+  border-end-end-radius: 11px;
+}
+:where([data-ui]) .studio-project-list .studio-project-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 :where([data-ui]) .studio-project-list .studio-project-card {
   grid-template-columns: 64px minmax(0, 1fr);
   grid-template-rows: 1fr;
   align-items: center;
   gap: 14px;
-  padding: 10px 14px;
+  padding: 10px 0 10px 14px;
   border: 0;
   border-radius: 0;
   background: transparent;
 }
-:where([data-ui]) .studio-project-list > li:first-child .studio-project-card {
-  border-radius: 11px 11px 0 0;
-}
-:where([data-ui]) .studio-project-list > li:last-child .studio-project-card {
-  border-end-start-radius: 11px;
-  border-end-end-radius: 11px;
-}
 :where([data-ui]) .studio-project-list .studio-project-card:hover {
-  background: hsl(var(--secondary));
+  background: transparent;
 }
 :where([data-ui]) .studio-project-list .studio-project-card:focus-visible {
   outline-offset: -2px;
@@ -2395,9 +2428,23 @@ main > * {
 :where([data-ui]) .studio-project-list .studio-project-placeholder > span {
   display: none;
 }
+:where([data-ui]) .studio-project-title-cell {
+  grid-area: title;
+  min-width: 0;
+}
+:where([data-ui]) .studio-project-type {
+  grid-area: type;
+  display: flex;
+  align-items: center;
+}
+:where([data-ui]) .studio-project-grid .studio-project-info {
+  grid-template-areas: "title" "type" "date";
+  gap: 6px;
+}
 :where([data-ui]) .studio-project-list .studio-project-info {
-  grid-template-columns: minmax(0, 1fr) 200px;
-  grid-template-areas: "title date";
+  grid-template-columns: minmax(0, 1fr) 136px 150px;
+  grid-template-areas: "title type date";
+  gap: 12px;
   min-height: 0;
   padding: 0;
 }
@@ -2422,14 +2469,24 @@ main > * {
   :where([data-ui]) .studio-gallery-controls .studio-sort-trigger {
     flex: 1;
   }
+  :where([data-ui]) .studio-project-list .studio-project-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    padding-inline-end: 10px;
+  }
   :where([data-ui]) .studio-project-list .studio-project-card {
     grid-template-columns: 48px minmax(0, 1fr);
     gap: 10px;
-    padding: 10px;
+    padding: 10px 0 10px 10px;
   }
   :where([data-ui]) .studio-project-list .studio-project-info {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "title" "date";
+    grid-template-areas: "title" "type" "date";
+    gap: 4px;
+  }
+  :where([data-ui]) .studio-project-list .studio-project-actions {
+    flex-direction: column;
+    gap: 4px;
   }
 }
 @media (min-width: 380px) and (max-width: 540px) {

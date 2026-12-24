@@ -208,3 +208,65 @@ it("shows the unavailable screen when a save returns 404", async () => {
   expect(await screen.findByRole("heading", { name: "Không tìm thấy dự án hoặc bạn không có quyền" })).toBeVisible();
   expect(screen.queryByTitle(/Studio 3D/)).toBeNull();
 });
+
+it("displays 3D file type badges, edits type with color filter, and deletes from gallery", async () => {
+  let jobs = [
+    { id: "j-cbct", status: "succeeded", project_name: "Xương hàm CT", input_filename: "skull.stl", model_type: "cbct", can_delete: true, created_at: "2026-12-24T04:00:00Z" },
+    { id: "j-face", status: "succeeded", project_name: "Quét mặt", input_filename: "face.mp4", model_type: "facial", can_delete: true, created_at: "2026-12-23T04:00:00Z" },
+  ];
+  let patchBody: Record<string, unknown> | undefined;
+  let deletedUrl = "";
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    const u = String(url);
+    if (u.endsWith("/capabilities")) return Response.json({ engines: [] });
+    if (u.endsWith("/canvases/shared-with-me")) return Response.json({ items: [] });
+    if (u === "/api/v1/canvases/j-cbct" && init?.method === "PATCH") {
+      patchBody = JSON.parse(String(init.body));
+      jobs = jobs.map((j) => j.id === "j-cbct" ? { ...j, project_name: String(patchBody?.project_name), model_type: String(patchBody?.model_type) } : j);
+      return Response.json({
+        id: "j-cbct",
+        project_name: patchBody?.project_name,
+        patient_name: patchBody?.patient_name ?? null,
+        status: "succeeded",
+        role: "owner",
+        owner_name: "Admin",
+        model_type: patchBody?.model_type,
+        created_at: "2026-12-24T04:00:00Z",
+        can_delete: true,
+      });
+    }
+    if (u === "/api/v1/canvases/j-face" && init?.method === "DELETE") {
+      deletedUrl = u;
+      jobs = jobs.filter((j) => j.id !== "j-face");
+      return new Response(null, { status: 204 });
+    }
+    return Response.json({ items: jobs });
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><StudioHomePage /></QueryClientProvider>);
+
+  expect(await screen.findByText("CT Conebeam", { selector: "span" })).toBeVisible();
+  expect(screen.getByText("Facial Scan", { selector: "span" })).toBeVisible();
+
+  // Edit j-cbct -> switch to IOS with color filter applied
+  fireEvent.click(screen.getByRole("button", { name: "Sửa Xương hàm CT" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: /IOS/i }));
+  fireEvent.change(within(dialog).getByLabelText("Tên dự án"), { target: { value: "Cung răng dưới IOS" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Lưu & áp màu" }));
+
+  await waitFor(() => expect(patchBody).toEqual({
+    project_name: "Cung răng dưới IOS",
+    patient_name: null,
+    model_type: "ios",
+    apply_color_filter: true,
+  }));
+  expect(await screen.findByRole("link", { name: "Cung răng dưới IOS" })).toBeVisible();
+
+  // Delete j-face directly from gallery
+  fireEvent.click(screen.getByRole("button", { name: "Xóa Quét mặt" }));
+  const confirm = await screen.findByRole("alertdialog");
+  fireEvent.click(within(confirm).getByRole("button", { name: "Xóa dự án" }));
+  await waitFor(() => expect(deletedUrl).toBe("/api/v1/canvases/j-face"));
+  expect(screen.queryByRole("link", { name: "Quét mặt" })).not.toBeInTheDocument();
+});

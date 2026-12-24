@@ -12,8 +12,11 @@ from api.errors import ApiError
 from api.jobs.models import ReconstructionRecord
 from api.jobs.store import JobStore
 from api.models import User
-from api.schemas import (AuditList, CanvasInfo, CanvasPublicLink, CanvasPublicLinkInput, CanvasRestoreResult, CanvasVersionList,
-                         RevokeInput, ShareInput, ShareItem, ShareList, SharedCanvasList)
+import json
+
+from api.schemas import (AuditList, CanvasInfo, CanvasPublicLink, CanvasPublicLinkInput, CanvasRestoreResult,
+                         CanvasUpdateInput, CanvasVersionList, RevokeInput, ShareInput, ShareItem, ShareList,
+                         SharedCanvasList)
 from api.services import studio_viewer as viewer
 from api.sharing.access import require_canvas
 from api.sharing import service
@@ -37,9 +40,83 @@ def canvas_info(job_id: str, request: Request):
         if job is None:
             raise ApiError(404, "job_not_found")
         owner = session.get(User, job.owner_id) if job.owner_id else None
-        return {"id": job.id, "project_name": job.payload.get("project_name"), "status": job.status,
-                "role": access.role, "owner_name": (owner.name or owner.email) if owner else "", "created_at": job.created_at,
-                "can_delete": job.status == "succeeded" and job.owner_id == request.state.principal.id}
+        is_owner = job.owner_id == request.state.principal.id
+        return {"id": job.id, "project_name": job.payload.get("project_name"),
+                "patient_name": job.payload.get("patient_name") if is_owner else None,
+                "status": job.status,
+                "role": access.role, "owner_name": (owner.name or owner.email) if owner else "",
+                "model_type": viewer.resolve_job_model_type(job.payload),
+                "created_at": job.created_at,
+                "can_delete": job.status == "succeeded" and is_owner}
+
+
+@router.patch("/{job_id}", response_model=CanvasInfo, summary="Cập nhật tên, loại file 3D và áp bộ lọc màu tương ứng")
+def update_canvas(job_id: str, body: CanvasUpdateInput, request: Request):
+    access = require_canvas(request, job_id)
+    principal = request.state.principal
+    with request.app.state.database.session() as session:
+        job = session.get(ReconstructionRecord, job_id)
+        if job is None:
+            raise ApiError(404, "job_not_found")
+        if job.owner_id != principal.id:
+            raise ApiError(403, "forbidden", message="Chỉ chủ sở hữu mới có thể chỉnh sửa dự án này.")
+        payload = dict(job.payload)
+        fields_set = body.model_fields_set
+        if "project_name" in fields_set:
+            clean_name = (body.project_name or "").strip()
+            if not clean_name:
+                raise ApiError(422, "validation_error", message="Tên dự án không được để trống.")
+            payload["project_name"] = clean_name
+        if "patient_name" in fields_set:
+            clean_patient = (body.patient_name or "").strip()
+            payload["patient_name"] = clean_patient or None
+
+        summary = dict(payload.get("summary") or {})
+        if body.model_type is not None:
+            has_tex = bool(summary.get("has_texture"))
+            has_vcol = summary.get("color_mode") == "vertex_colors"
+            default_mode = viewer.default_render_mode_for_type(
+                body.model_type, has_texture=has_tex, has_vertex_colors=has_vcol,
+            )
+            summary["model_type"] = body.model_type
+            summary["model_type_requested"] = body.model_type
+            summary["default_render_mode"] = default_mode
+            payload["summary"] = summary
+
+            if body.apply_color_filter:
+                store = request.app.state.store
+                with _save_lock(job_id):
+                    proj_path = store.output_file(job_id, viewer.STUDIO_PROJECT)
+                    if proj_path is not None and proj_path.is_file():
+                        try:
+                            proj_data = json.loads(proj_path.read_text(encoding="utf-8"))
+                            if isinstance(proj_data, dict):
+                                ls = dict(proj_data.get("lightingSettings") or {})
+                                ls["renderMode"] = default_mode
+                                if body.model_type == "ios":
+                                    ls.setdefault("iosArch", 0)
+                                    ls.setdefault("iosGumLevel", 0.48)
+                                proj_data["lightingSettings"] = ls
+                                proj_path.write_text(json.dumps(proj_data, ensure_ascii=False), encoding="utf-8")
+                                if store.storage_enabled:
+                                    store.publish_outputs(job_id)
+                        except (OSError, ValueError):
+                            pass
+
+        job.payload = payload
+        session.commit()
+        owner = session.get(User, job.owner_id) if job.owner_id else None
+        return {
+            "id": job.id,
+            "project_name": job.payload.get("project_name"),
+            "patient_name": job.payload.get("patient_name"),
+            "status": job.status,
+            "role": access.role,
+            "owner_name": (owner.name or owner.email) if owner else "",
+            "model_type": viewer.resolve_job_model_type(job.payload),
+            "created_at": job.created_at,
+            "can_delete": job.status == "succeeded" and job.owner_id == principal.id,
+        }
 
 
 @router.delete("/{job_id}", status_code=204, summary="Xóa dự án Studio đã hoàn tất")

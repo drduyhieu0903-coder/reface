@@ -95,6 +95,8 @@ def list_shares(session: Session, job_id: str) -> list[dict]:
 
 
 def shared_with(session: Session, principal: Principal) -> list[dict]:
+    from api.services.studio_viewer import resolve_job_model_type
+
     rows = session.execute(select(ReconstructionRecord, CanvasShareRecord, User)
         .join(CanvasShareRecord, CanvasShareRecord.job_id == ReconstructionRecord.id)
         .outerjoin(User, User.id == ReconstructionRecord.owner_id)
@@ -103,6 +105,7 @@ def shared_with(session: Session, principal: Principal) -> list[dict]:
     return [{"id": job.id, "project_name": job.payload.get("project_name"),
              "owner_name": (owner.name or owner.email) if owner else "",
              "role": "viewer" if principal.role == "patient" else share.role,
+             "model_type": resolve_job_model_type(job.payload),
              "created_at": job.created_at, "shared_at": share.created_at}
             for job, share, owner in rows]
 

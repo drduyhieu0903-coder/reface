@@ -1,5 +1,6 @@
 // DTO types shared by several features.
 export type Engine = "cpu" | "gpu";
+export type ModelType = "facial" | "cbct" | "ios";
 export type Options = {
   engine: Engine;
   preset: "fast" | "balanced" | "deep" | "max";
@@ -22,6 +23,8 @@ export type Job = {
   input_filename: string;
   project_name?: string | null;
   patient_name?: string | null;
+  model_type?: ModelType | null;
+  can_delete?: boolean | null;
   options: Options;
   created_at: string;
   started_at?: string | null;

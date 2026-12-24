@@ -131,6 +131,9 @@ class ReconstructionNames(BaseModel):
     patient_name: ReconstructionName | None = None
 
 
+ModelType = Literal["facial", "cbct", "ios"]
+
+
 class Job(BaseModel):
     id: str
     engine: Literal["cpu", "gpu"] = "cpu"
@@ -140,6 +143,8 @@ class Job(BaseModel):
     queue_position: int | None = None
     input_filename: str
     project_name: str | None = None
+    model_type: ModelType | None = None
+    can_delete: bool | None = None
     options: ReconstructionOptions
     created_at: datetime
     started_at: datetime | None = None
@@ -225,6 +230,7 @@ class SharedCanvas(BaseModel):
     project_name: str | None
     owner_name: str
     role: ShareRole
+    model_type: ModelType | None = None
     created_at: datetime
     shared_at: datetime
 
@@ -236,11 +242,20 @@ class SharedCanvasList(BaseModel):
 class CanvasInfo(BaseModel):
     id: str
     project_name: str | None
+    patient_name: str | None = None
     status: JobStatus
     role: Literal["owner", "editor", "viewer"]
     owner_name: str
+    model_type: ModelType | None = None
     created_at: datetime
     can_delete: bool
+
+
+class CanvasUpdateInput(BaseModel):
+    project_name: ReconstructionName | None = None
+    patient_name: ReconstructionName | None = None
+    model_type: ModelType | None = None
+    apply_color_filter: bool = True
 
 
 class CanvasVersionItem(BaseModel):

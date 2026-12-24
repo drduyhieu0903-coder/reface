@@ -1,8 +1,8 @@
 import { request } from "@/shared/api/client";
-import type { CanvasRole, Job, ShareRole } from "@/shared/api/types";
+import type { CanvasRole, Job, ModelType, ShareRole } from "@/shared/api/types";
 
-export type CanvasInfo = { id: string; project_name: string | null; status: Job["status"]; role: CanvasRole; owner_name: string; created_at: string; can_delete: boolean };
-export type SharedCanvas = { id: string; project_name: string | null; owner_name: string; role: ShareRole; created_at: string; shared_at: string };
+export type CanvasInfo = { id: string; project_name: string | null; patient_name?: string | null; status: Job["status"]; role: CanvasRole; owner_name: string; model_type?: ModelType | null; created_at: string; can_delete: boolean };
+export type SharedCanvas = { id: string; project_name: string | null; owner_name: string; role: ShareRole; model_type?: ModelType | null; created_at: string; shared_at: string };
 export type CanvasShare = { email: string; role: ShareRole; created_at: string };
 export type AuditEvent = { at: string; actor_email: string; action: string; detail: Record<string, unknown> | null };
 export type CanvasVersion = {

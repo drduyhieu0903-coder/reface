@@ -113,6 +113,40 @@ def default_render_mode_for_type(
     return "texture"
 
 
+def resolve_job_model_type(
+    job_data: dict | None,
+    *,
+    has_texture: bool = False,
+    has_vertex_colors: bool = False,
+) -> str:
+    """Resolve explicit or auto-detected 3D modality ('facial' | 'cbct' | 'ios')."""
+    if not isinstance(job_data, dict):
+        return "facial"
+    summary = job_data.get("summary") if isinstance(job_data.get("summary"), dict) else {}
+    explicit = summary.get("model_type")
+    if explicit in ("facial", "cbct", "ios"):
+        return explicit
+    source = str(summary.get("source") or "")
+    names: list[str] = []
+    if isinstance(job_data.get("input_filename"), str):
+        names.append(job_data["input_filename"])
+    if isinstance(job_data.get("filename"), str):
+        names.append(job_data["filename"])
+    for key in ("imported_files", "layer_names"):
+        raw_list = summary.get(key)
+        if isinstance(raw_list, list):
+            names.extend(str(item) for item in raw_list if item)
+    job_has_tex = bool(has_texture or summary.get("has_texture"))
+    job_has_vcol = bool(has_vertex_colors or summary.get("color_mode") == "vertex_colors")
+    return detect_model_type(
+        names,
+        has_texture=job_has_tex,
+        has_vertex_colors=job_has_vcol,
+        project_name=str(job_data.get("project_name") or ""),
+        source=source,
+    )
+
+
 def default_lighting_for_job(
     job_data: dict | None,
     *,
@@ -123,27 +157,9 @@ def default_lighting_for_job(
     if not isinstance(job_data, dict):
         return {}
     summary = job_data.get("summary") if isinstance(job_data.get("summary"), dict) else {}
-    source = str(summary.get("source") or "")
-    explicit = summary.get("model_type")
-    if explicit in ("facial", "cbct", "ios"):
-        model_type = explicit
-    else:
-        names: list[str] = []
-        if isinstance(job_data.get("filename"), str):
-            names.append(job_data["filename"])
-        for key in ("imported_files", "layer_names"):
-            raw_list = summary.get(key)
-            if isinstance(raw_list, list):
-                names.extend(str(item) for item in raw_list if item)
-        job_has_tex = bool(has_texture or summary.get("has_texture"))
-        job_has_vcol = bool(has_vertex_colors or summary.get("color_mode") == "vertex_colors")
-        model_type = detect_model_type(
-            names,
-            has_texture=job_has_tex,
-            has_vertex_colors=job_has_vcol,
-            project_name=str(job_data.get("project_name") or ""),
-            source=source,
-        )
+    model_type = resolve_job_model_type(
+        job_data, has_texture=has_texture, has_vertex_colors=has_vertex_colors,
+    )
     render_mode = default_render_mode_for_type(
         model_type,
         has_texture=has_texture or bool(summary.get("has_texture")),

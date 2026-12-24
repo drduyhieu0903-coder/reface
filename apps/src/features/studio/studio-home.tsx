@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import * as Select from "@radix-ui/react-select";
-import { Activity, ArrowLeft, ArrowUpRight, Box, Check, ChevronDown, CircleAlert, CircleCheck, CircleMinus, Clock, FolderOpen, LayoutGrid, List, Search, Trash2, X } from "lucide-react";
-import { ErrorMessage, Loading, PageHeader, Status } from "@/shared/components/common";
+import { Activity, ArrowLeft, ArrowUpRight, Box, Check, ChevronDown, CircleAlert, CircleCheck, CircleMinus, Clock, FolderOpen, LayoutGrid, List, Pencil, Search, Trash2, X } from "lucide-react";
+import { ErrorMessage, Field, Loading, PageHeader, Status } from "@/shared/components/common";
 import { CaseHeader, CaseViews } from "@/shared/components/case-views";
 import { CreateJob, jobProgressText } from "@/features/reconstruction";
 import { useAuth } from "@/features/auth";
@@ -14,12 +14,13 @@ import { ShareDialog } from "@/features/studio/share-dialog";
 import { StudioViewer } from "@/features/studio/studio-viewer";
 import { Button } from "@/shared/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger } from "@/shared/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { activeJob, jobsPath } from "@/shared/api/jobs";
 import { ApiError, json, request } from "@/shared/api/client";
 import { canvasesPath, type CanvasInfo, type SharedCanvas } from "@/features/studio/api";
 import { roleText } from "@/shared/i18n/vi";
-import { type Job } from "@/shared/api/types";
+import { type Job, type ModelType } from "@/shared/api/types";
 import { date, progressFraction, progressPercent, projectName, searchText } from "@/shared/lib/utils";
 
 const projectCollator = new Intl.Collator("vi-VN", { numeric: true });
@@ -244,6 +245,279 @@ function StudioPendingCard({ job, onDismiss, focus, onFocused }: {
   );
 }
 
+const MODEL_TYPE_META: Record<ModelType, {
+  label: string;
+  filterDesc: string;
+  swatch: string;
+  badgeClass: string;
+}> = {
+  facial: {
+    label: "Facial Scan",
+    filterDesc: "Màu ảnh thật (UV) / RGB khuôn mặt",
+    swatch: "linear-gradient(135deg,#F0C4AE,#C88A72)",
+    badgeClass: "border-orange-300/70 bg-orange-50 text-orange-800 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-200",
+  },
+  ios: {
+    label: "IOS",
+    filterDesc: "Màu Invisalign (nướu hồng + men răng bóng)",
+    swatch: "linear-gradient(135deg,#E28F8A 48%,#F4EFE4 52%)",
+    badgeClass: "border-rose-300/70 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200",
+  },
+  cbct: {
+    label: "CT Conebeam",
+    filterDesc: "Màu Xương Thực Tế (vân xương ngà CT)",
+    swatch: "linear-gradient(135deg,#EFE6D2,#D0BC95)",
+    badgeClass: "border-amber-300/80 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200",
+  },
+};
+
+function inferClientModelType(item: {
+  model_type?: ModelType | null;
+  project_name?: string | null;
+  input_filename?: string | null;
+}): ModelType {
+  if (item.model_type === "facial" || item.model_type === "ios" || item.model_type === "cbct") {
+    return item.model_type;
+  }
+  const text = `${item.project_name ?? ""} ${item.input_filename ?? ""}`.toLowerCase();
+  if (/(?:^|[^a-z0-9])(ios|itero|invisalign|clincheck|intraoral|dental|tooth|teeth|arch|upper|lower|rang|răng|nuou|nướu|cung|ham_tren|ham_duoi)(?:$|[^a-z0-9])/.test(text) && !/(cbct|dicom|dcm|mimics)/.test(text)) {
+    return "ios";
+  }
+  if (/(?:^|[^a-z0-9])(cbct|ct|dicom|dcm|bone|skull|crani|mandib|maxill|segment|xuong|xương|sọ)(?:$|[^a-z0-9])/.test(text)) {
+    return "cbct";
+  }
+  return "facial";
+}
+
+function ModelTypeBadge({ type }: { type: ModelType }) {
+  const meta = MODEL_TYPE_META[type];
+  return (
+    <span className={`inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-tight ${meta.badgeClass}`}>
+      <span
+        aria-hidden="true"
+        className="inline-block size-2.5 shrink-0 rounded-full border border-black/15"
+        style={{ background: meta.swatch }}
+      />
+      {meta.label}
+    </span>
+  );
+}
+
+function EditProjectDialog({
+  job,
+  open,
+  onOpenChange,
+}: {
+  job: Job | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const client = useQueryClient();
+  const [name, setName] = useState("");
+  const [patientName, setPatientName] = useState("");
+  const [modelType, setModelType] = useState<ModelType>("facial");
+  const [applyFilter, setApplyFilter] = useState(true);
+
+  useEffect(() => {
+    if (!job || !open) return;
+    setName(projectName(job));
+    setPatientName(job.patient_name ?? "");
+    setModelType(inferClientModelType(job));
+    setApplyFilter(true);
+  }, [job, open]);
+
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!job) throw new Error("Không tìm thấy dự án.");
+      const cleanName = name.trim();
+      if (!cleanName) throw new Error("Tên dự án không được để trống.");
+      const res = await request(`${canvasesPath}/${encodeURIComponent(job.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          project_name: cleanName,
+          patient_name: patientName.trim() || null,
+          model_type: modelType,
+          apply_color_filter: applyFilter,
+        }),
+      });
+      return res.json() as Promise<CanvasInfo>;
+    },
+    onSuccess: async (updated) => {
+      client.setQueryData<{ items: Job[] }>(reconstructionKeys.jobs, (prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.map((it) =>
+                it.id === updated.id
+                  ? {
+                      ...it,
+                      project_name: updated.project_name,
+                      patient_name: updated.patient_name ?? null,
+                      model_type: updated.model_type ?? modelType,
+                    }
+                  : it,
+              ),
+            }
+          : prev,
+      );
+      await client.invalidateQueries({ queryKey: studioKeys.canvas(updated.id) });
+      void client.invalidateQueries({ queryKey: reconstructionKeys.jobs });
+      onOpenChange(false);
+    },
+  });
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        if (save.isPending) return;
+        if (!v) save.reset();
+        onOpenChange(v);
+      }}
+    >
+      <DialogContent>
+        <div>
+          <DialogTitle className="text-xl font-semibold">Chỉnh sửa dự án &amp; loại file 3D</DialogTitle>
+          <DialogDescription className="mt-1 text-sm text-muted-foreground">
+            Cập nhật thông tin và tự động áp bộ lọc màu tương ứng (Facial Scan / IOS / CT Conebeam) trong 3D Studio.
+          </DialogDescription>
+        </div>
+        <form
+          className="mt-4 space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate();
+          }}
+        >
+          <Field label="Tên dự án" id="edit-project-name">
+            <Input
+              id="edit-project-name"
+              value={name}
+              required
+              maxLength={120}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </Field>
+          <Field label="Tên bệnh nhân (tùy chọn)" id="edit-patient-name">
+            <Input
+              id="edit-patient-name"
+              value={patientName}
+              maxLength={120}
+              autoComplete="off"
+              onChange={(e) => setPatientName(e.target.value)}
+            />
+          </Field>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Loại file 3D &amp; bộ lọc màu tương ứng</legend>
+            <div className="grid gap-2">
+              {(["facial", "ios", "cbct"] as ModelType[]).map((key) => {
+                const meta = MODEL_TYPE_META[key];
+                const active = modelType === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setModelType(key)}
+                    className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition ${
+                      active
+                        ? "border-primary bg-primary/5 ring-1 ring-primary/40"
+                        : "border-border bg-card hover:bg-secondary/60"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="inline-block size-6 shrink-0 rounded-full border border-black/15 shadow-sm"
+                      style={{ background: meta.swatch }}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold">{meta.label}</div>
+                      <div className="text-xs text-muted-foreground">{meta.filterDesc}</div>
+                    </div>
+                    {active && <Check size={16} className="shrink-0 text-primary" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={applyFilter}
+              onChange={(e) => setApplyFilter(e.target.checked)}
+              className="size-4 accent-primary"
+            />
+            <span>Áp ngay bộ lọc màu mặc định tương ứng khi mở Studio</span>
+          </label>
+          {save.isError && <ErrorMessage error={save.error} />}
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <Button type="button" variant="outline" disabled={save.isPending} onClick={() => onOpenChange(false)}>
+              Hủy
+            </Button>
+            <Button type="submit" disabled={save.isPending || !name.trim()}>
+              {save.isPending ? "Đang lưu…" : "Lưu & áp màu"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DeleteProjectDialog({
+  job,
+  open,
+  onOpenChange,
+}: {
+  job: Job | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const client = useQueryClient();
+  const title = job ? projectName(job) : "";
+  const remove = useMutation({
+    mutationFn: async () => {
+      if (!job) throw new Error("Không tìm thấy dự án.");
+      return request(`${canvasesPath}/${encodeURIComponent(job.id)}`, { method: "DELETE" });
+    },
+    onSuccess: async () => {
+      if (!job) return;
+      await client.cancelQueries({ queryKey: reconstructionKeys.jobs });
+      client.setQueryData<{ items: Job[] }>(reconstructionKeys.jobs, (prev) =>
+        prev ? { ...prev, items: prev.items.filter((it) => it.id !== job.id) } : prev,
+      );
+      void client.invalidateQueries({ queryKey: reconstructionKeys.jobs });
+      onOpenChange(false);
+    },
+  });
+
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(v) => {
+        if (remove.isPending) return;
+        if (!v) remove.reset();
+        onOpenChange(v);
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogTitle className="text-xl font-semibold">Xóa dự án?</AlertDialogTitle>
+        <AlertDialogDescription className="break-words text-sm text-muted-foreground">
+          Mô hình, video nguồn còn lưu, ghi chú, lịch sử phiên bản và các liên kết chia sẻ của <strong>{title}</strong> sẽ bị xóa vĩnh viễn.
+        </AlertDialogDescription>
+        {remove.isError && <ErrorMessage error={remove.error} />}
+        <div className="flex flex-wrap justify-end gap-2">
+          <AlertDialogCancel disabled={remove.isPending}>Giữ lại</AlertDialogCancel>
+          <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate()}>
+            {remove.isPending ? "Đang xóa…" : "Xóa dự án"}
+          </Button>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId, onFocused }: {
   projects: Job[];
   pending: Job[];
@@ -253,24 +527,32 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
   onFocused: () => void;
 }) {
   const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState<"all" | ModelType>("all");
   const [order, setOrder] = useState(preferredOrder);
   const [view, setView] = useState(preferredView);
+  const [editingJob, setEditingJob] = useState<Job | null>(null);
+  const [deletingJob, setDeletingJob] = useState<Job | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const query = searchText(search.trim());
   const terms = query.split(/\s+/).filter(Boolean);
+  const matchesType = (item: { model_type?: ModelType | null; project_name?: string | null; input_filename?: string | null }) =>
+    typeFilter === "all" || inferClientModelType(item) === typeFilter;
   const matchesJob = (job: Job) => {
     if (!terms.length) return true;
+    const typeLabel = MODEL_TYPE_META[inferClientModelType(job)].label;
     const text = searchText([
-      projectName(job), job.input_filename, job.id, date(job.created_at),
+      projectName(job), job.input_filename, job.id, date(job.created_at), typeLabel,
     ].join(" "));
     return terms.every((term) => text.includes(term));
   };
-  const visible = projects.filter(matchesJob);
+  const visible = projects.filter((job) => matchesType(job) && matchesJob(job));
   // Cases still in the pipeline stay first whatever the sort order.
-  const visiblePending = pending.filter(matchesJob);
+  const visiblePending = typeFilter === "all" ? pending.filter(matchesJob) : [];
   const total = visible.length + visiblePending.length;
   const visibleShared = shared.filter((canvas) => {
-    const text = searchText(`${projectName(canvas)} ${canvas.owner_name}`);
+    if (!matchesType(canvas)) return false;
+    const typeLabel = MODEL_TYPE_META[inferClientModelType(canvas)].label;
+    const text = searchText(`${projectName(canvas)} ${canvas.owner_name} ${typeLabel}`);
     return terms.every((term) => text.includes(term));
   }).sort((a, b) => {
     if (order === "name") return projectCollator.compare(projectName(a), projectName(b));
@@ -366,9 +648,44 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
           </div>
         </div>
       </div>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo loại file 3D">
+        {(
+          [
+            { key: "all", label: "Tất cả" },
+            { key: "facial", label: "Facial Scan" },
+            { key: "ios", label: "IOS" },
+            { key: "cbct", label: "CT Conebeam" },
+          ] as const
+        ).map(({ key, label }) => {
+          const active = typeFilter === key;
+          const swatch = key === "all" ? null : MODEL_TYPE_META[key].swatch;
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setTypeFilter(key)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                active
+                  ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                  : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
+              }`}
+            >
+              {swatch && (
+                <span
+                  aria-hidden="true"
+                  className="inline-block size-2.5 rounded-full border border-black/15"
+                  style={{ background: swatch }}
+                />
+              )}
+              {label}
+            </button>
+          );
+        })}
+      </div>
       {view === "list" && total > 0 && (
         <div className="studio-project-columns" aria-hidden="true">
-          <span>Dự án</span><span>Ngày tạo</span>
+          <span>Dự án</span><span>Loại file</span><span>Ngày tạo</span><span className="text-right">Thao tác</span>
         </div>
       )}
       {total ? (
@@ -376,20 +693,66 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
           {visiblePending.map((job) => (
             <StudioPendingCard key={job.id} job={job} onDismiss={onDismiss} focus={focusJobId === job.id} onFocused={onFocused} />
           ))}
-          {visible.map((job) => (
-            <li key={job.id}>
-              <StudioProjectCard id={job.id} title={projectName(job)} createdAt={job.created_at} previewSrc={`${jobsPath}/${encodeURIComponent(job.id)}/files/preview_frontal.png`} />
-            </li>
-          ))}
+          {visible.map((job) => {
+            const title = projectName(job);
+            const canManage = job.can_delete !== false;
+            return (
+              <li key={job.id} className="studio-project-item">
+                <StudioProjectCard
+                  id={job.id}
+                  title={title}
+                  createdAt={job.created_at}
+                  previewSrc={`${jobsPath}/${encodeURIComponent(job.id)}/files/preview_frontal.png`}
+                  modelType={inferClientModelType(job)}
+                  actions={
+                    canManage ? (
+                      <div className="studio-project-actions">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8"
+                          aria-label={`Sửa ${title}`}
+                          title="Chỉnh sửa tên & loại file 3D"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setEditingJob(job);
+                          }}
+                        >
+                          <Pencil className="size-3.5" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:bg-destructive-muted hover:text-destructive"
+                          aria-label={`Xóa ${title}`}
+                          title="Xóa dự án"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setDeletingJob(job);
+                          }}
+                        >
+                          <Trash2 className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    ) : undefined
+                  }
+                />
+              </li>
+            );
+          })}
         </ul>
       ) : visibleShared.length === 0 ? (
         <div className="surface studio-gallery-empty">
           <div>
             <h2>Không tìm thấy dự án</h2>
-            <p>Thử tìm theo tên, ngày tạo hoặc tên video.</p>
+            <p>Thử tìm theo tên, ngày tạo hoặc đổi bộ lọc loại file.</p>
           </div>
-          <Button variant="outline" size="sm" onClick={clearSearch}>
-            Xóa tìm kiếm
+          <Button variant="outline" size="sm" onClick={() => { clearSearch(); setTypeFilter("all"); }}>
+            Xóa bộ lọc
           </Button>
         </div>
       ) : null}
@@ -398,59 +761,86 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
           <h2 className="mb-4">Được chia sẻ với tôi</h2>
           <ul className={view === "grid" ? "studio-project-grid" : "studio-project-list"}>
             {visibleShared.map((canvas) => (
-              <li key={canvas.id}>
+              <li key={canvas.id} className="studio-project-item">
                 <StudioProjectCard id={canvas.id} title={projectName(canvas)} createdAt={canvas.created_at}
                   previewSrc={`${canvasesPath}/${encodeURIComponent(canvas.id)}/preview`}
+                  modelType={inferClientModelType(canvas)}
                   meta={`${canvas.owner_name} · ${roleText[canvas.role]}`} />
               </li>
             ))}
           </ul>
         </section>
       )}
+      <EditProjectDialog
+        job={editingJob}
+        open={Boolean(editingJob)}
+        onOpenChange={(open) => { if (!open) setEditingJob(null); }}
+      />
+      <DeleteProjectDialog
+        job={deletingJob}
+        open={Boolean(deletingJob)}
+        onOpenChange={(open) => { if (!open) setDeletingJob(null); }}
+      />
     </>
   );
 }
 
-function StudioProjectCard({ id, title, createdAt, previewSrc, meta }: { id: string; title: string; createdAt: string; previewSrc: string; meta?: string }) {
+function StudioProjectCard({ id, title, createdAt, previewSrc, meta, modelType, actions }: {
+  id: string;
+  title: string;
+  createdAt: string;
+  previewSrc: string;
+  meta?: string;
+  modelType: ModelType;
+  actions?: React.ReactNode;
+}) {
   const [previewState, setPreviewState] = useState<"loading" | "ready" | "missing">("loading");
   const label = title;
   const dateId = `studio-project-date-${id}`;
   const missingPreviewId = `studio-project-preview-${id}`;
 
   return (
-    <Link
-      to="/studio/$jobId"
-      params={{ jobId: id }}
-      className="studio-project-card"
-      aria-labelledby={`studio-project-${id}`}
-      aria-describedby={previewState === "missing" ? `${dateId} ${missingPreviewId}` : dateId}
-    >
-      <div className="studio-project-preview" data-preview={previewState}>
-        {previewState === "missing" ? (
-          <span className="studio-project-placeholder">
-            <Box size={28} aria-hidden="true" />
-            <span id={missingPreviewId}>Chưa có ảnh xem trước</span>
-          </span>
-        ) : (
-          <img
-            src={previewSrc}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            onLoad={() => setPreviewState("ready")}
-            onError={() => setPreviewState("missing")}
-          />
-        )}
-        {previewState === "loading" && <Box className="studio-project-loading" size={24} aria-hidden="true" />}
-      </div>
-      <div className="studio-project-info">
-        <h2 id={`studio-project-${id}`} title={label}>{label}</h2>
-        {meta && <p className="hint">{meta}</p>}
-        <time id={dateId} dateTime={createdAt}>
-          {date(createdAt)}
-        </time>
-      </div>
-    </Link>
+    <div className="studio-project-row">
+      <Link
+        to="/studio/$jobId"
+        params={{ jobId: id }}
+        className="studio-project-card"
+        aria-labelledby={`studio-project-${id}`}
+        aria-describedby={previewState === "missing" ? `${dateId} ${missingPreviewId}` : dateId}
+      >
+        <div className="studio-project-preview" data-preview={previewState}>
+          {previewState === "missing" ? (
+            <span className="studio-project-placeholder">
+              <Box size={28} aria-hidden="true" />
+              <span id={missingPreviewId}>Chưa có ảnh xem trước</span>
+            </span>
+          ) : (
+            <img
+              src={previewSrc}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              onLoad={() => setPreviewState("ready")}
+              onError={() => setPreviewState("missing")}
+            />
+          )}
+          {previewState === "loading" && <Box className="studio-project-loading" size={24} aria-hidden="true" />}
+        </div>
+        <div className="studio-project-info">
+          <div className="studio-project-title-cell">
+            <h2 id={`studio-project-${id}`} title={label}>{label}</h2>
+            {meta && <p className="hint">{meta}</p>}
+          </div>
+          <div className="studio-project-type">
+            <ModelTypeBadge type={modelType} />
+          </div>
+          <time id={dateId} dateTime={createdAt}>
+            {date(createdAt)}
+          </time>
+        </div>
+      </Link>
+      {actions}
+    </div>
   );
 }
 
