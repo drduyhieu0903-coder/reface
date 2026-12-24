@@ -93,9 +93,17 @@ def update_canvas(job_id: str, body: CanvasUpdateInput, request: Request):
                             if isinstance(proj_data, dict):
                                 ls = dict(proj_data.get("lightingSettings") or {})
                                 ls["renderMode"] = default_mode
-                                if body.model_type == "ios":
+                                if body.model_type == "cbct":
+                                    ls["brightness"] = 0.25
+                                    ls["contrast"] = 1.50
+                                elif body.model_type == "ios":
+                                    ls["brightness"] = 0.75
+                                    ls["contrast"] = 0.30
                                     ls.setdefault("iosArch", 0)
                                     ls.setdefault("iosGumLevel", 0.48)
+                                else:
+                                    ls["brightness"] = 1.0
+                                    ls["contrast"] = 1.0
                                 proj_data["lightingSettings"] = ls
                                 proj_path.write_text(json.dumps(proj_data, ensure_ascii=False), encoding="utf-8")
                                 if store.storage_enabled:

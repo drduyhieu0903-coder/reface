@@ -168,7 +168,12 @@ def default_lighting_for_job(
     if render_mode == "texture" and model_type == "facial":
         return {}
     result: dict = {"renderMode": render_mode}
-    if model_type == "ios":
+    if model_type == "cbct":
+        result["brightness"] = 0.25
+        result["contrast"] = 1.50
+    elif model_type == "ios":
+        result["brightness"] = 0.75
+        result["contrast"] = 0.30
         result["iosArch"] = 0
         result["iosGumLevel"] = 0.48
     return result
@@ -617,6 +622,10 @@ def studio_state(raw: bytes, marks: list[dict] | None = None,
         merged = dict(_lighting(default_lighting))
         merged.update(lighting)
         lighting = merged
+    elif default_lighting and lighting.get("renderMode") == default_lighting.get("renderMode"):
+        for k in ("brightness", "contrast"):
+            if k not in lighting and k in default_lighting:
+                lighting[k] = default_lighting[k]
     if marks is not None:
         live = []
         for mark in marks:

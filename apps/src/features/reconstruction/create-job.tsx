@@ -51,8 +51,8 @@ const MODEL_TYPE_META: Record<Exclude<MeshModelType, "auto">, { label: string; c
   },
   ios: {
     label: "IOS (Trong miệng)",
-    colorDesc: "Mặc định: Màu Invisalign (nướu hồng + men răng bóng)",
-    swatch: "linear-gradient(135deg,#E28F8A 48%,#F4EFE4 52%)",
+    colorDesc: "Mặc định: Màu Invisalign (nướu đỏ hồng + men răng sáng)",
+    swatch: "linear-gradient(135deg,#CC3F42 48%,#F7F3EA 52%)",
   },
 };
 

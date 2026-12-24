@@ -259,8 +259,8 @@ const MODEL_TYPE_META: Record<ModelType, {
   },
   ios: {
     label: "IOS",
-    filterDesc: "Màu Invisalign (nướu hồng + men răng bóng)",
-    swatch: "linear-gradient(135deg,#E28F8A 48%,#F4EFE4 52%)",
+    filterDesc: "Màu Invisalign (nướu đỏ hồng + men răng sáng)",
+    swatch: "linear-gradient(135deg,#CC3F42 48%,#F7F3EA 52%)",
     badgeClass: "border-rose-300/70 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200",
   },
   cbct: {
