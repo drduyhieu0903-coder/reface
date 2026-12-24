@@ -32,8 +32,40 @@ export type CollabEvents = {
   onRtcMuteAll?(by: string, from: string): void;
   onCameraSync?(camera: StudioCamera, by: string): void;
 };
+const SAFE_WSS_RE = /^wss:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+(:\d+)?$/i;
+
+function isLocalHost(host: string): boolean {
+  const h = host.split(":")[0].toLowerCase();
+  return h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h === "test";
+}
+
+export async function resolveRuntimeWsOrigin(loc: Pick<Location, "protocol" | "host"> = window.location): Promise<string | null> {
+  if (isLocalHost(loc.host)) return null;
+  for (const endpoint of ["/api/v1/tunnel", "/tunnel.json"]) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 2500);
+      const res = await fetch(`${endpoint}?_t=${Date.now()}`, {
+        cache: "no-store",
+        credentials: "omit",
+        signal: ctrl.signal,
+      }).finally(() => clearTimeout(timer));
+      if (res.ok) {
+        const data = (await res.json()) as { ws_origin?: unknown; ws?: unknown };
+        const candidate = String(data.ws_origin || data.ws || "").trim().replace(/\/+$/, "");
+        if (SAFE_WSS_RE.test(candidate)) return candidate;
+      }
+    } catch {
+      /* fall through to next discovery source */
+    }
+  }
+  const envWs = (import.meta.env.VITE_WS_ORIGIN as string | undefined)?.trim().replace(/\/+$/, "");
+  if (envWs && SAFE_WSS_RE.test(envWs)) return envWs;
+  return null;
+}
+
 export function liveUrl(jobId: string, loc: Pick<Location, "protocol" | "host"> = window.location): string {
-  const wsOrigin = (import.meta.env.VITE_WS_ORIGIN as string | undefined)?.replace(/\/+$/, "");
+  const wsOrigin = (import.meta.env.VITE_WS_ORIGIN as string | undefined)?.trim().replace(/\/+$/, "");
   if (wsOrigin) return `${wsOrigin}/api/v1/canvases/${encodeURIComponent(jobId)}/live`;
   return `${loc.protocol === "https:" ? "wss" : "ws"}://${loc.host}/api/v1/canvases/${encodeURIComponent(jobId)}/live`;
 }
@@ -59,10 +91,12 @@ export class CollabClient {
   private lockToken: string | null = null;
   private lockTimer: ReturnType<typeof setInterval> | null = null;
   private socket: (url: string) => WebSocket;
+  private hasCustomSocket: boolean;
   private now: () => number;
   private queueMs: number;
   private backoffMs: number[];
   constructor(private url: string, private events: CollabEvents, options: Options = {}) {
+    this.hasCustomSocket = Boolean(options.socket);
     this.socket = options.socket ?? ((url) => new WebSocket(url));
     this.now = options.now ?? Date.now;
     this.queueMs = options.queueMs ?? OFFLINE_QUEUE_MS;
@@ -75,15 +109,28 @@ export class CollabClient {
     this.setStatus("connecting");
     this.open();
   }
-  private crossOriginJobId(): string | null {
+  private crossOriginJobId(targetUrl: string): string | null {
     try {
-      const target = new URL(this.url);
+      const target = new URL(targetUrl);
       if (target.host === window.location.host) return null;
       const match = target.pathname.match(/^\/api\/v1\/canvases\/([^/]+)\/live$/);
       return match ? decodeURIComponent(match[1]) : null;
     } catch {
       return null;
     }
+  }
+  private async resolveTargetUrl(): Promise<string> {
+    // Only perform dynamic tunnel discovery when using default browser-created WebSocket on non-localhost.
+    if (this.hasCustomSocket) return this.url;
+    try {
+      const parsed = new URL(this.url);
+      if (isLocalHost(parsed.host) || isLocalHost(window.location.host)) return this.url;
+      const dynamicOrigin = await resolveRuntimeWsOrigin();
+      if (dynamicOrigin) return `${dynamicOrigin}${parsed.pathname}${parsed.search}`;
+    } catch {
+      /* keep original url */
+    }
+    return this.url;
   }
   private attachSocket(ws: WebSocket, authTicket: string | null): void {
     this.ws = ws;
@@ -105,27 +152,39 @@ export class CollabClient {
   }
   private open(): void {
     if (this.stopped) return;
-    const crossJobId = this.crossOriginJobId();
-    if (crossJobId) {
-      void json<{ ticket: string }>("/api/auth/ws-ticket", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ job_id: crossJobId }),
-      })
-        .then(({ ticket }) => {
-          if (this.stopped) return;
-          let ws: WebSocket;
-          try { ws = this.socket(this.url); } catch { this.disconnected(1006); return; }
-          this.attachSocket(ws, ticket);
-        })
-        .catch(() => {
-          if (!this.stopped) this.disconnected(1006);
-        });
-      return;
+    if (this.hasCustomSocket) {
+      const crossJobId = this.crossOriginJobId(this.url);
+      if (!crossJobId) {
+        let ws: WebSocket;
+        try { ws = this.socket(this.url); } catch { this.disconnected(1006); return; }
+        this.attachSocket(ws, null);
+        return;
+      }
     }
-    let ws: WebSocket;
-    try { ws = this.socket(this.url); } catch { this.disconnected(1006); return; }
-    this.attachSocket(ws, null);
+    void this.resolveTargetUrl().then((targetUrl) => {
+      if (this.stopped) return;
+      const crossJobId = this.crossOriginJobId(targetUrl);
+      if (crossJobId) {
+        void json<{ ticket: string }>("/api/auth/ws-ticket", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ job_id: crossJobId }),
+        })
+          .then(({ ticket }) => {
+            if (this.stopped) return;
+            let ws: WebSocket;
+            try { ws = this.socket(targetUrl); } catch { this.disconnected(1006); return; }
+            this.attachSocket(ws, ticket);
+          })
+          .catch(() => {
+            if (!this.stopped) this.disconnected(1006);
+          });
+        return;
+      }
+      let ws: WebSocket;
+      try { ws = this.socket(targetUrl); } catch { this.disconnected(1006); return; }
+      this.attachSocket(ws, null);
+    });
   }
   private disconnected(code: number): void {
     this.ws = null;

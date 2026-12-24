@@ -8,6 +8,7 @@ import { Button } from "@/shared/ui/button";
 import { StudioMeet, type IncomingRtcRelay, type IncomingRtcSignal } from "@/features/studio/studio-meet";
 import {
   applyOp,
+  resolveRuntimeWsOrigin,
   STUDIO_MESSAGES,
   type ActiveModel,
   type ChatMessage,
@@ -54,8 +55,10 @@ type GuestEvent =
   | { t: "rtc.signal"; from: string; kind: RtcSignalKind; payload: Record<string, unknown> | null }
   | { t: "rtc.relay"; from: string; kind: RtcRelayKind; data: string; sr?: number };
 
-function publicWsUrl(): string {
-  const wsOrigin = (import.meta.env.VITE_WS_ORIGIN as string | undefined)?.replace(/\/+$/, "");
+async function resolvePublicWsUrl(): Promise<string> {
+  const dynamicOrigin = await resolveRuntimeWsOrigin();
+  if (dynamicOrigin) return `${dynamicOrigin}/api/v1/public/canvas/live`;
+  const wsOrigin = (import.meta.env.VITE_WS_ORIGIN as string | undefined)?.trim().replace(/\/+$/, "");
   if (wsOrigin) return `${wsOrigin}/api/v1/public/canvas/live`;
   const scheme = location.protocol === "https:" ? "wss:" : "ws:";
   return `${scheme}//${location.host}/api/v1/public/canvas/live`;
@@ -205,12 +208,14 @@ function PublicCanvas({ token }: { token: string }) {
     let attempt = 0;
     let seq = -1;
     const connect = () => {
-      socket = new WebSocket(publicWsUrl());
-      socketRef.current = socket;
-      socket.onopen = () => {
-        socket.send(JSON.stringify({ token, name: guestNameRef.current.trim() || "Bác sĩ khách" }));
-      };
-      socket.onmessage = ({ data }) => {
+      void resolvePublicWsUrl().then((targetWsUrl) => {
+        if (stopped) return;
+        socket = new WebSocket(targetWsUrl);
+        socketRef.current = socket;
+        socket.onopen = () => {
+          socket.send(JSON.stringify({ token, name: guestNameRef.current.trim() || "Bác sĩ khách" }));
+        };
+        socket.onmessage = ({ data }) => {
         const message = JSON.parse(data) as GuestEvent;
         if (message.t === "welcome") {
           attempt = 0;
@@ -295,12 +300,13 @@ function PublicCanvas({ token }: { token: string }) {
           rtcRelayBusRef.current?.({ from: message.from, kind: message.kind, data: message.data, sr: message.sr });
         }
       };
-      socket.onclose = ({ code }) => {
-        setLive(false);
-        if (stopped) return;
-        if (code === 4404) setRevoked(true);
-        else reconnect = setTimeout(connect, Math.min(500 * 2 ** attempt++, 10000));
-      };
+        socket.onclose = ({ code }) => {
+          setLive(false);
+          if (stopped) return;
+          if (code === 4404) setRevoked(true);
+          else reconnect = setTimeout(connect, Math.min(500 * 2 ** attempt++, 10000));
+        };
+      });
     };
     connect();
     return () => {

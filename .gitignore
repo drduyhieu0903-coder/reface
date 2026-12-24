@@ -96,6 +96,11 @@ tests/sample_data/temp*
 # Per-user settings written by utils/config_manager.py (falls back to defaults)
 config/user_settings.json
 **/config/user_settings.json
+.tunnel_url
+watchdog_tunnel.ps1
+start_reface_24_7.bat
+start_local.ps1
+start_local.bat
 *.log
 *.npz
 *.npy

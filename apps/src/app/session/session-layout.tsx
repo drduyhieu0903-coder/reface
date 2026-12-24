@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Outlet } from "@tanstack/react-router";
 import { Button } from "@/shared/ui/button";
 import { Loading } from "@/shared/components/common";
@@ -10,6 +11,41 @@ export function SessionLayout() {
 
 function SessionGate() {
   const auth = useAuth();
+  const [retryCount, setRetryCount] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+
+  useEffect(() => {
+    if (auth.status !== "error") {
+      setRetryCount(0);
+      setRetrying(false);
+      return;
+    }
+    let cancelled = false;
+    const attempt = async () => {
+      if (cancelled || document.visibilityState === "hidden") return;
+      setRetrying(true);
+      setRetryCount((n) => n + 1);
+      try {
+        await auth.hydrate();
+      } finally {
+        if (!cancelled) setRetrying(false);
+      }
+    };
+    const timer = window.setInterval(() => void attempt(), 4000);
+    const onOnline = () => void attempt();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void attempt();
+    };
+    window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [auth.status, auth.hydrate]);
+
   if (auth.status === "checking") {
     return <main className="auth-page"><Loading text="Đang kiểm tra phiên đăng nhập…" /></main>;
   }
@@ -19,10 +55,19 @@ function SessionGate() {
         <section className="surface auth-panel">
           <h1>Chưa kết nối máy chủ API</h1>
           <p className="hint mt-3">
-            Không thể liên hệ dịch vụ xác thực (/api/auth/me). Vui lòng kiểm tra backend FastAPI đang chạy và đã cấu hình proxy <code>/api/*</code> trên Vercel.
+            Máy chủ đang khởi động lại hoặc đồng bộ đường truyền mới. Hệ thống đang <strong>tự động kết nối lại mỗi 4 giây</strong>{retryCount > 0 ? ` (đã thử ${retryCount} lần)` : ""} — trang sẽ tự mở ngay khi kết nối thông suốt.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Button onClick={() => void auth.hydrate()}>Thử lại</Button>
+            <Button
+              disabled={retrying}
+              onClick={() => {
+                setRetrying(true);
+                setRetryCount((n) => n + 1);
+                void auth.hydrate().finally(() => setRetrying(false));
+              }}
+            >
+              {retrying ? "Đang kết nối lại…" : "Thử lại ngay"}
+            </Button>
             <Button variant="outline" asChild>
               <a href="/about">Xem trang giới thiệu</a>
             </Button>
