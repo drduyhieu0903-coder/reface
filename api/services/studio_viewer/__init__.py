@@ -585,6 +585,10 @@ def _lighting(value: object) -> dict:
         lighting["iosGumLevel"] = _num(value.get("iosGumLevel"), 0.15, 0.85)
     except _Invalid:
         pass
+    try:
+        lighting["iosColorThresh"] = _num(value.get("iosColorThresh"), 0.02, 0.32)
+    except _Invalid:
+        pass
     return lighting
 
 
