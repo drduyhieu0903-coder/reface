@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { useLocale } from "@/shared/i18n/locale";
 
 const MOBILE_QUERY = "(max-width:850px)";
 type Drag = {
@@ -12,6 +13,7 @@ type Drag = {
 };
 
 export function SidebarLayout({ sidebar, children }: { sidebar: ReactNode; children: ReactNode }) {
+  const { t } = useLocale();
   const [narrow, setNarrow] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [desktopOpen, setDesktopOpen] = useState(true);
@@ -159,8 +161,8 @@ export function SidebarLayout({ sidebar, children }: { sidebar: ReactNode; child
       type="button"
       className="sidebar-toggle"
       ref={toggleRef}
-      aria-label={open ? "Ẩn điều hướng" : "Mở điều hướng"}
-      title={open ? "Ẩn điều hướng" : "Mở điều hướng"}
+      aria-label={open ? t("Hide navigation", "Ẩn điều hướng") : t("Open navigation", "Mở điều hướng")}
+      title={open ? t("Hide navigation", "Ẩn điều hướng") : t("Open navigation", "Mở điều hướng")}
       aria-controls="app-sidebar"
       aria-expanded={open}
       {...pointerHandlers}
@@ -173,7 +175,7 @@ export function SidebarLayout({ sidebar, children }: { sidebar: ReactNode; child
 
   return (
     <div className={"app-shell" + (open ? "" : " sidebar-collapsed")}>
-      <a href="#main-content" className="skip-link">Đến nội dung chính</a>
+      <a href="#main-content" className="skip-link">{t("Skip to main content", "Đến nội dung chính")}</a>
       <aside
         id="app-sidebar"
         ref={sidebarRef}
@@ -183,7 +185,7 @@ export function SidebarLayout({ sidebar, children }: { sidebar: ReactNode; child
         aria-hidden={!open}
         role={modalOpen ? "dialog" : undefined}
         aria-modal={modalOpen || undefined}
-        aria-label="Thanh điều hướng"
+        aria-label={t("Sidebar", "Thanh điều hướng")}
         {...pointerHandlers}
         onPointerDown={(event) => startDrag(event, true)}
         onClick={(event) => {

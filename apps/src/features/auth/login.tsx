@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import { AlertCircle, Eye, EyeOff, Loader2, X } from "lucide-react";
 import { useAuth } from "@/features/auth/auth";
 import { Field } from "@/shared/components/common";
+import { LanguageToggle } from "@/shared/components/language-toggle";
+import { useLocale } from "@/shared/i18n/locale";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { ApiError } from "@/shared/api/client";
@@ -14,6 +16,7 @@ type LoginNotice = {
 
 export function LoginPage() {
   const { login } = useAuth();
+  const { t } = useLocale();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -26,8 +29,10 @@ export function LoginPage() {
     if (invalidInput) {
       const field = invalidInput.name === "email" ? "email" : "password";
       const message = invalidInput.validity.typeMismatch
-        ? "Email chưa đúng định dạng."
-        : `Vui lòng nhập ${field === "email" ? "email" : "mật khẩu"}.`;
+        ? t("Invalid email format.", "Email chưa đúng định dạng.")
+        : field === "email"
+          ? t("Please enter your email.", "Vui lòng nhập email.")
+          : t("Please enter your password.", "Vui lòng nhập mật khẩu.");
       setNotice({ field, message });
       invalidInput.focus();
       return;
@@ -41,8 +46,8 @@ export function LoginPage() {
     } catch (error) {
       setNotice({
         message: error instanceof ApiError && error.status === 401
-          ? "Email hoặc mật khẩu không đúng."
-          : "Vui lòng thử lại sau.",
+          ? t("Incorrect email or password.", "Email hoặc mật khẩu không đúng.")
+          : t("Please try again later.", "Vui lòng thử lại sau."),
       });
     } finally {
       setPassword("");
@@ -55,15 +60,21 @@ export function LoginPage() {
       <LoginScanPanel />
 
       <section className="login-side" aria-labelledby="login-heading">
-        <p className="login-brand">
-          <img src="/icon.svg" alt="" width={28} height={28} />
-          Reface
-        </p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="login-brand">
+            <img src="/icon.svg" alt="" width={28} height={28} />
+            Reface
+          </p>
+          <LanguageToggle />
+        </div>
 
         <div className="login-form-wrap">
-          <h1 id="login-heading">Đăng nhập</h1>
+          <h1 id="login-heading">{t("Sign in", "Đăng nhập")}</h1>
           <p className="login-promise">
-            Tái tạo khuôn mặt 3D để lập kế hoạch phẫu thuật ảo
+            {t(
+              "3D facial & craniofacial workspace for virtual surgical planning",
+              "Tái tạo khuôn mặt 3D để lập kế hoạch phẫu thuật ảo",
+            )}
           </p>
 
           <form className="mt-8 space-y-5" noValidate onSubmit={submit}>
@@ -87,7 +98,7 @@ export function LoginPage() {
                 className="min-h-11 text-base aria-[invalid=true]:border-destructive"
               />
             </Field>
-            <Field label="Mật khẩu" id="login-password">
+            <Field label={t("Password", "Mật khẩu")} id="login-password">
               <div className="relative">
                 <Input
                   id="login-password"
@@ -113,7 +124,7 @@ export function LoginPage() {
                   size="icon"
                   disabled={busy}
                   aria-controls="login-password"
-                  aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  aria-label={showPassword ? t("Hide password", "Ẩn mật khẩu") : t("Show password", "Hiện mật khẩu")}
                   className="absolute inset-y-0 end-0 h-full w-11 text-muted-foreground hover:bg-transparent hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0"
                   onClick={() => setShowPassword((visible) => !visible)}
                 >
@@ -131,13 +142,16 @@ export function LoginPage() {
               {busy && (
                 <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
               )}
-              {busy ? "Đang đăng nhập…" : "Đăng nhập"}
+              {busy ? t("Signing in…", "Đang đăng nhập…") : t("Sign in", "Đăng nhập")}
             </Button>
           </form>
         </div>
 
         <p className="login-help">
-          Chưa có tài khoản? Quản trị viên phòng khám sẽ tạo và gửi thông tin đăng nhập cho bạn.
+          {t(
+            "Need an account? Your clinic administrator will create and share your login credentials.",
+            "Chưa có tài khoản? Quản trị viên phòng khám sẽ tạo và gửi thông tin đăng nhập cho bạn.",
+          )}
         </p>
       </section>
       <div className={notice ? "login-toast" : "sr-only"}>
@@ -146,7 +160,7 @@ export function LoginPage() {
             <>
               <AlertCircle size={18} className="mt-0.5 shrink-0 text-destructive" aria-hidden="true" />
               <div>
-                <strong className="block text-sm font-semibold">Không thể đăng nhập</strong>
+                <strong className="block text-sm font-semibold">{t("Unable to sign in", "Không thể đăng nhập")}</strong>
                 <p id="login-notice-message" className="mt-1 text-sm text-muted-foreground">{notice.message}</p>
               </div>
             </>
@@ -157,7 +171,7 @@ export function LoginPage() {
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Đóng thông báo"
+            aria-label={t("Dismiss notice", "Đóng thông báo")}
             className="-my-1 -me-1 h-11 w-11 shrink-0 text-muted-foreground"
             onClick={() => setNotice(null)}
           >

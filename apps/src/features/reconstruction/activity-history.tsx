@@ -37,15 +37,11 @@ import {
 } from "@/shared/ui/alert-dialog";
 import { CreateJob } from "./create-job";
 import { jobProgressText } from "./progress-text";
+import { useLocale } from "@/shared/i18n/locale";
 
 const column = createColumnHelper<Job>();
-const statusFilters = [
-  ["all", "Tất cả"],
-  ["active", "Đang xử lý"],
-  ["succeeded", "Hoàn tất"],
-  ["failed", "Thất bại"],
-] as const;
-type StatusFilter = (typeof statusFilters)[number][0];
+const statusFilterKeys = ["all", "active", "succeeded", "failed"] as const;
+type StatusFilter = (typeof statusFilterKeys)[number];
 
 /** Filter, search and order live in the URL so Back and shared links keep them. */
 export function activitySearch(search: Record<string, unknown>): {
@@ -53,7 +49,7 @@ export function activitySearch(search: Record<string, unknown>): {
   q?: string;
   sort?: "oldest";
 } {
-  const status = statusFilters.find(([value]) => value !== "all" && value === search.status)?.[0];
+  const status = statusFilterKeys.find((value) => value !== "all" && value === search.status);
   const q = typeof search.q === "string" && search.q.trim() ? search.q.slice(0, 200) : undefined;
   return {
     status: status as Exclude<StatusFilter, "all"> | undefined,
@@ -83,13 +79,14 @@ function JobThumb({ job }: { job: Job }) {
 
 /** Progress while running; afterwards how long it took or why it failed. */
 function JobOutcome({ job }: { job: Job }) {
+  const { t } = useLocale();
   const text = jobProgressText(job);
   if (activeJob(job)) {
     return (
       <div className="table-progress">
         <span>{text}</span>
         {job.status === "running" && (
-          <progress max={100} value={progressPercent(job.progress)} aria-label={`Tiến độ ${projectName(job)}`} />
+          <progress max={100} value={progressPercent(job.progress)} aria-label={t(`Progress ${projectName(job)}`, `Tiến độ ${projectName(job)}`)} />
         )}
       </div>
     );
@@ -102,6 +99,13 @@ function JobOutcome({ job }: { job: Job }) {
 }
 
 export function ActivityHistoryPage() {
+  const { locale, t } = useLocale();
+  const statusFilters = useMemo(() => ([
+    ["all", t("All", "Tất cả")],
+    ["active", t("Processing", "Đang xử lý")],
+    ["succeeded", t("Completed", "Hoàn tất")],
+    ["failed", t("Failed", "Thất bại")],
+  ] as const), [t]);
   const search = useSearch({ from: "/_session/_app/history" });
   const navigate = useNavigate({ from: "/history" });
   const filter: StatusFilter = search.status ?? "all";
@@ -124,7 +128,10 @@ export function ActivityHistoryPage() {
         [...selected].map((id) => request(`${jobsPath}/${encodeURIComponent(id)}`, { method: "DELETE" })),
       );
       const failed = results.filter((r) => r.status === "rejected").length;
-      if (failed) throw new Error(`Không xóa được ${failed}/${results.length} phiên (bạn chỉ xóa được phiên do mình tạo).`);
+      if (failed) throw new Error(t(
+        `Could not delete ${failed}/${results.length} cases (you can only delete cases you created).`,
+        `Không xóa được ${failed}/${results.length} phiên (bạn chỉ xóa được phiên do mình tạo).`,
+      ));
     },
     onSettled: async () => {
       setSelected(new Set());
@@ -139,7 +146,7 @@ export function ActivityHistoryPage() {
   });
   const items = useMemo(() => query.data?.items ?? [], [query.data]);
   const counts = useMemo(
-    () => Object.fromEntries(statusFilters.map(([value]) => [value, items.filter((job) => matchesFilter(job, value)).length])),
+    () => Object.fromEntries(statusFilterKeys.map((value) => [value, items.filter((job) => matchesFilter(job, value)).length])),
     [items],
   );
   const rows = useMemo(() => {
@@ -156,11 +163,11 @@ export function ActivityHistoryPage() {
     () => [
       column.display({
         id: "select",
-        header: () => <span className="sr-only">Chọn</span>,
+        header: () => <span className="sr-only">{t("Select", "Chọn")}</span>,
         cell: (info) => (
           <input
             type="checkbox"
-            aria-label={`Chọn ${projectName(info.row.original)}`}
+            aria-label={t(`Select ${projectName(info.row.original)}`, `Chọn ${projectName(info.row.original)}`)}
             checked={selected.has(info.row.original.id)}
             onChange={() => toggle(info.row.original.id)}
           />
@@ -168,7 +175,7 @@ export function ActivityHistoryPage() {
       }),
       column.display({
         id: "job-name",
-        header: () => "Phiên tái tạo",
+        header: () => t("Case", "Phiên tái tạo"),
         cell: (info) => (
           <Link
             to="/reconstructions/$jobId"
@@ -188,12 +195,12 @@ export function ActivityHistoryPage() {
       }),
       column.display({
         id: "status",
-        header: "Trạng thái",
+        header: t("Status", "Trạng thái"),
         cell: (info) => <Status job={info.row.original} />,
       }),
       column.display({
         id: "outcome",
-        header: "Kết quả",
+        header: t("Outcome", "Kết quả"),
         cell: (info) => <JobOutcome job={info.row.original} />,
       }),
       column.display({
@@ -202,10 +209,10 @@ export function ActivityHistoryPage() {
           <button
             type="button"
             className="sort-button"
-            aria-label={oldestFirst ? "Thời gian tạo, cũ nhất trước" : "Thời gian tạo, mới nhất trước"}
+            aria-label={oldestFirst ? t("Created, oldest first", "Thời gian tạo, cũ nhất trước") : t("Created, newest first", "Thời gian tạo, mới nhất trước")}
             onClick={() => updateSearch({ sort: oldestFirst ? undefined : "oldest" })}
           >
-            Thời gian tạo
+            {t("Created", "Thời gian tạo")}
             {oldestFirst ? <ArrowUp size={14} aria-hidden="true" /> : <ArrowDown size={14} aria-hidden="true" />}
           </button>
         ),
@@ -215,7 +222,7 @@ export function ActivityHistoryPage() {
       }),
       column.display({
         id: "open",
-        header: () => <span className="sr-only">Mở</span>,
+        header: () => <span className="sr-only">{t("Open", "Mở")}</span>,
         cell: (info) => {
           const job = info.row.original;
           return (
@@ -224,8 +231,8 @@ export function ActivityHistoryPage() {
                 <Link
                   to="/studio/$jobId"
                   params={{ jobId: job.id }}
-                  aria-label={`Mở mô hình 3D ${projectName(job)}`}
-                  title="Mở mô hình 3D"
+                  aria-label={t(`Open 3D model ${projectName(job)}`, `Mở mô hình 3D ${projectName(job)}`)}
+                  title={t("Open 3D model", "Mở mô hình 3D")}
                   className="open-job"
                 >
                   <Box size={18} aria-hidden="true" />
@@ -234,8 +241,8 @@ export function ActivityHistoryPage() {
               <Link
                 to="/reconstructions/$jobId"
                 params={{ jobId: job.id }}
-                aria-label={`Mở ${projectName(job)}`}
-                title="Xem chi tiết phiên"
+                aria-label={t(`Open ${projectName(job)}`, `Mở ${projectName(job)}`)}
+                title={t("View case details", "Xem chi tiết phiên")}
                 className="open-job"
               >
                 <ArrowUpRight size={19} aria-hidden="true" />
@@ -246,7 +253,7 @@ export function ActivityHistoryPage() {
       }),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selected, oldestFirst],
+    [selected, oldestFirst, locale],
   );
   const table = useReactTable({
     data: rows,
@@ -259,7 +266,7 @@ export function ActivityHistoryPage() {
       <CaseHeader jobs={query.data ? items : undefined} action={<CreateJob />} />
       <section className="surface">
         <div className="section-toolbar">
-          <div className="filter-tabs" role="group" aria-label="Lọc trạng thái">
+          <div className="filter-tabs" role="group" aria-label={t("Filter status", "Lọc trạng thái")}>
             {statusFilters.map(([value, label]) => (
               <button
                 key={value}
@@ -282,8 +289,8 @@ export function ActivityHistoryPage() {
               <Search size={17} aria-hidden="true" />
               <Input
                 type="search"
-                aria-label="Tìm phiên tái tạo"
-                placeholder="Tìm tên dự án, bệnh nhân hoặc video…"
+                aria-label={t("Search cases", "Tìm phiên tái tạo")}
+                placeholder={t("Search project, patient, or file…", "Tìm tên dự án, bệnh nhân hoặc video…")}
                 value={queryText}
                 onChange={(e) => updateSearch({ q: e.target.value || undefined })}
               />
@@ -291,7 +298,7 @@ export function ActivityHistoryPage() {
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Làm mới danh sách"
+              aria-label={t("Refresh list", "Làm mới danh sách")}
               onClick={() => query.refetch()}
               disabled={query.isFetching}
             >
@@ -308,31 +315,31 @@ export function ActivityHistoryPage() {
             <div className="empty-symbol">
               <FolderOpen size={30} />
             </div>
-            <h3>Chưa có phiên tái tạo</h3>
+            <h3>{t("No cases yet", "Chưa có phiên tái tạo")}</h3>
             <Button asChild>
-              <Link to="/studio">Về danh sách ca bệnh</Link>
+              <Link to="/studio">{t("Back to cases", "Về danh sách ca bệnh")}</Link>
             </Button>
           </div>
         ) : (
           <>
             {selected.size > 0 && (
-              <div className="bulk-bar" role="region" aria-label="Thao tác hàng loạt">
-                <span>Đã chọn {selected.size} phiên</span>
-                <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Bỏ chọn</Button>
+              <div className="bulk-bar" role="region" aria-label={t("Bulk actions", "Thao tác hàng loạt")}>
+                <span>{t(`${selected.size} selected`, `Đã chọn ${selected.size} phiên`)}</span>
+                <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>{t("Clear", "Bỏ chọn")}</Button>
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button variant="outline" size="sm" disabled={removeSelected.isPending}>
-                      <Trash2 /> Xóa đã chọn
+                      <Trash2 /> {t("Delete selected", "Xóa đã chọn")}
                     </Button>
                   </AlertDialogTrigger>
                   <AlertDialogContent>
-                    <AlertDialogTitle className="text-xl font-semibold">Xóa {selected.size} phiên đã chọn?</AlertDialogTitle>
+                    <AlertDialogTitle className="text-xl font-semibold">{t(`Delete ${selected.size} selected cases?`, `Xóa ${selected.size} phiên đã chọn?`)}</AlertDialogTitle>
                     <AlertDialogDescription className="text-muted-foreground">
-                      Video và toàn bộ kết quả của các phiên này sẽ bị xóa. Thao tác không thể hoàn tác.
+                      {t("Source files and all outputs for these cases will be deleted. This cannot be undone.", "Video và toàn bộ kết quả của các phiên này sẽ bị xóa. Thao tác không thể hoàn tác.")}
                     </AlertDialogDescription>
                     <div className="flex justify-end gap-2">
-                      <AlertDialogCancel>Giữ lại</AlertDialogCancel>
-                      <AlertDialogAction onClick={() => removeSelected.mutate()}>Xác nhận xóa</AlertDialogAction>
+                      <AlertDialogCancel>{t("Keep", "Giữ lại")}</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => removeSelected.mutate()}>{t("Delete", "Xác nhận xóa")}</AlertDialogAction>
                     </div>
                   </AlertDialogContent>
                 </AlertDialog>
@@ -366,7 +373,7 @@ export function ActivityHistoryPage() {
               </table>
             </div>
             {/* Phones: one card per reconstruction instead of the six-column table. */}
-            <ul className="job-cards" aria-label="Phiên tái tạo">
+            <ul className="job-cards" aria-label={t("Cases", "Phiên tái tạo")}>
               {rows.map((job) => (
                 <li key={job.id}>
                   <Link to="/reconstructions/$jobId" params={{ jobId: job.id }} className="job-card">
@@ -378,7 +385,7 @@ export function ActivityHistoryPage() {
                       <span className="job-card-progress">
                         <span>{jobProgressText(job)}</span>
                         {job.status === "running" && (
-                          <progress max={100} value={progressPercent(job.progress)} aria-label={`Tiến độ ${progressPercent(job.progress)}%`} />
+                          <progress max={100} value={progressPercent(job.progress)} aria-label={t(`Progress ${progressPercent(job.progress)}%`, `Tiến độ ${progressPercent(job.progress)}%`)} />
                         )}
                       </span>
                     ) : (
@@ -391,18 +398,18 @@ export function ActivityHistoryPage() {
             </ul>
             {rows.length === 0 && (
               <div className="empty-state compact">
-                <h3>Không có phiên phù hợp</h3>
-                <p>Thử tên khác hoặc đổi bộ lọc.</p>
+                <h3>{t("No matching cases", "Không có phiên phù hợp")}</h3>
+                <p>{t("Try another search term or filter.", "Thử tên khác hoặc đổi bộ lọc.")}</p>
                 {(queryText || filter !== "all") && (
                   <Button variant="outline" size="sm" onClick={() => updateSearch({ q: undefined, status: undefined })}>
-                    Xóa bộ lọc
+                    {t("Clear filters", "Xóa bộ lọc")}
                   </Button>
                 )}
               </div>
             )}
             <div className="table-footer">
               <span>
-                {rows.length} / {items.length} phiên
+                {t(`${rows.length} / ${items.length} cases`, `${rows.length} / ${items.length} phiên`)}
               </span>
             </div>
           </>

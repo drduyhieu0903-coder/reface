@@ -4,6 +4,7 @@ import { MTLLoader } from "three/addons/loaders/MTLLoader.js";
 import { filePath } from "@/shared/api/jobs";
 import { request } from "@/shared/api/client";
 import { type OutputFile } from "@/shared/api/types";
+import { tx } from "@/shared/i18n/locale";
 
 // All references are matched against the backend's enumerated result basenames.
 // Never allow an MTL reference to cause a browser request to an external URL.
@@ -45,7 +46,10 @@ export async function protectedOBJ(
       object: loader.parse(text),
       materialsApplied: false,
       note: references.length
-        ? "Không có tệp MTL tương ứng trong kết quả; hiển thị hình học trung tính."
+        ? tx(
+            "No matching MTL file found in results; displaying neutral geometry.",
+            "Không có tệp MTL tương ứng trong kết quả; hiển thị hình học trung tính.",
+          )
         : "",
     };
   try {
@@ -77,14 +81,20 @@ export async function protectedOBJ(
     return {
       object: loader.parse(text),
       materialsApplied: true,
-      note: "Vật liệu và texture được tải qua API có xác thực.",
+      note: tx(
+        "Materials and textures loaded via authenticated API.",
+        "Vật liệu và texture được tải qua API có xác thực.",
+      ),
     };
   } catch (error) {
     signal.throwIfAborted();
     return {
       object: loader.parse(text),
       materialsApplied: false,
-      note: `Không tải được vật liệu/texture; hiển thị hình học trung tính. ${error instanceof Error ? error.message : ""}`,
+      note: tx(
+        `Could not load materials/textures; displaying neutral geometry. ${error instanceof Error ? error.message : ""}`,
+        `Không tải được vật liệu/texture; hiển thị hình học trung tính. ${error instanceof Error ? error.message : ""}`,
+      ),
     };
   }
 }

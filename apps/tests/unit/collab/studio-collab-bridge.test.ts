@@ -65,7 +65,7 @@ it("deletes a restored note without dragging it and syncs only that note's delet
   const { run, postMessage } = studio();
   run(`arucoLive = true; arucoApplyRemote(${JSON.stringify({ type: "mark.add", mark: note })})`);
   run("createAnnotation(new THREE.Vector3(1,2,3), null)");
-  const button = document.querySelector<HTMLButtonElement>('button[aria-label="Xóa ghi chú"]')!;
+  const button = document.querySelector<HTMLButtonElement>('button[aria-label="Delete note"]')!;
   expect(button).not.toBeNull();
 
   postMessage.mockClear();
@@ -383,4 +383,35 @@ it("accelerates dense mesh raycasting with BVH matching Three.js Raycaster and d
   expect(res.keptEnd).toBeCloseTo(8, 5);
   expect(res.disposedGeo).toBe(1);
   expect(res.disposedMat).toBe(1);
+});
+
+it("defaults 3D Studio to clean English and switches live between EN and VI", () => {
+  const directory = resolve(process.cwd(), "../api/services/studio_viewer");
+  const html = readFileSync(resolve(directory, "studio.html"), "utf8");
+  expect(html).toContain('<html lang="en">');
+  expect(html).toContain('<span class="tool-label">View</span>');
+  expect(html).toContain("Realistic Bone");
+  expect(html).toContain("Invisalign");
+  expect(html).toContain("'ARUCO_STUDIO_LANG'");
+
+  const { run } = studio();
+  document.body.innerHTML = `<button class="tool-btn"><span class="tool-label">View</span></button><button id="btn-mode-boneIvory">Realistic Bone</button><button class="annotation-delete" aria-label="Delete note" title="Delete note"></button>`;
+  expect(run("window.studioLang")).toBe("en");
+  expect(document.querySelector(".tool-label")?.textContent).toBe("View");
+  expect(document.querySelector("#btn-mode-boneIvory")?.textContent).toBe("Realistic Bone");
+
+  run("window.setStudioLang('vi')");
+  expect(run("window.studioLang")).toBe("vi");
+  expect(document.documentElement.lang).toBe("vi");
+  expect(document.querySelector(".tool-label")?.textContent).toBe("Góc nhìn");
+  expect(document.querySelector("#btn-mode-boneIvory")?.textContent).toBe("Xương thực tế");
+  expect(document.querySelector(".annotation-delete")?.getAttribute("aria-label")).toBe("Xóa ghi chú");
+
+  run("window.setStudioLang('en')");
+  expect(run("window.studioLang")).toBe("en");
+  expect(document.documentElement.lang).toBe("en");
+  expect(document.querySelector(".tool-label")?.textContent).toBe("View");
+  expect(document.querySelector("#btn-mode-boneIvory")?.textContent).toBe("Realistic Bone");
+  expect(document.querySelector(".annotation-delete")?.getAttribute("aria-label")).toBe("Delete note");
+  document.body.innerHTML = "";
 });

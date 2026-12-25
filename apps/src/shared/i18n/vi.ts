@@ -1,19 +1,26 @@
 import type { CanvasRole, Job } from "@/shared/api/types";
+import { tx } from "@/shared/i18n/locale";
 
 export const statusText: Record<Job["status"], string> = {
-  queued: "Đang chờ",
-  running: "Đang xử lý",
-  succeeded: "Hoàn tất",
-  failed: "Thất bại",
-  cancelled: "Đã hủy",
+  get queued() { return tx("Queued", "Đang chờ"); },
+  get running() { return tx("Processing", "Đang xử lý"); },
+  get succeeded() { return tx("Completed", "Hoàn tất"); },
+  get failed() { return tx("Failed", "Thất bại"); },
+  get cancelled() { return tx("Cancelled", "Đã hủy"); },
 };
+
 export const stageText: Record<string, string> = {
-  extracting_frames: "Trích xuất khung hình",
-  detecting_markers: "Phát hiện marker",
-  sfm: "Tái tạo hình học",
-  meshing: "Tạo lưới bề mặt",
-  calibrating: "Hiệu chuẩn kích thước",
-  texturing: "Ánh xạ bề mặt",
-  analysing: "Hoàn thiện kết quả",
+  get extracting_frames() { return tx("Extracting frames", "Trích xuất khung hình"); },
+  get detecting_markers() { return tx("Detecting markers", "Phát hiện marker"); },
+  get sfm() { return tx("Reconstructing geometry", "Tái tạo hình học"); },
+  get meshing() { return tx("Building surface mesh", "Tạo lưới bề mặt"); },
+  get calibrating() { return tx("Calibrating scale", "Hiệu chuẩn kích thước"); },
+  get texturing() { return tx("Mapping texture", "Ánh xạ bề mặt"); },
+  get analysing() { return tx("Finalizing model", "Hoàn thiện kết quả"); },
 };
-export const roleText: Record<CanvasRole, string> = { owner: "Chủ sở hữu", editor: "Có thể sửa", viewer: "Chỉ xem" };
+
+export const roleText: Record<CanvasRole, string> = {
+  get owner() { return tx("Owner", "Chủ sở hữu"); },
+  get editor() { return tx("Can edit", "Có thể sửa"); },
+  get viewer() { return tx("View only", "Chỉ xem"); },
+};

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bell, BellRing, Check } from "lucide-react";
 import { stageText } from "@/shared/i18n/vi";
+import { tx, useLocale } from "@/shared/i18n/locale";
 import type { Job } from "@/shared/api/types";
 import { parseDate, progressFraction, progressPercent, projectName } from "@/shared/lib/utils";
 import { Status } from "@/shared/components/common";
@@ -8,13 +9,13 @@ import { reconstructionStages } from "./progress-text";
 
 /** What each step does, in words a clinician reads at a glance. */
 const stageHint: Record<string, string> = {
-  extracting_frames: "Tách các khung hình rõ nét từ video",
-  detecting_markers: "Tìm bảng marker ArUco trong từng khung",
-  sfm: "Dựng đám mây điểm 3D từ nhiều góc nhìn",
-  meshing: "Nối các điểm thành bề mặt liền",
-  calibrating: "Quy đổi kích thước về milimét thật",
-  texturing: "Phủ màu da từ khung hình lên bề mặt",
-  analysing: "Kiểm tra chất lượng và đóng gói kết quả",
+  get extracting_frames() { return tx("Extracting sharp frames from video", "Tách các khung hình rõ nét từ video"); },
+  get detecting_markers() { return tx("Detecting ArUco marker board in each frame", "Tìm bảng marker ArUco trong từng khung"); },
+  get sfm() { return tx("Building 3D point cloud from multiple views", "Dựng đám mây điểm 3D từ nhiều góc nhìn"); },
+  get meshing() { return tx("Reconstructing a continuous surface mesh", "Nối các điểm thành bề mặt liền"); },
+  get calibrating() { return tx("Scaling geometry to real millimetres", "Quy đổi kích thước về milimét thật"); },
+  get texturing() { return tx("Projecting skin texture onto the surface", "Phủ màu da từ khung hình lên bề mặt"); },
+  get analysing() { return tx("Checking quality and packaging outputs", "Kiểm tra chất lượng và đóng gói kết quả"); },
 };
 
 type RunJob = Pick<Job, "status" | "stage" | "progress" | "queue_position" | "started_at">;
@@ -35,11 +36,11 @@ export function remainingSeconds(elapsed: number, fraction: number) {
 }
 
 function remainingText(seconds: number | null) {
-  if (seconds == null) return "Đang ước tính…";
-  if (seconds < 60) return "Còn dưới 1 phút";
+  if (seconds == null) return tx("Estimating…", "Đang ước tính…");
+  if (seconds < 60) return tx("< 1 min left", "Còn dưới 1 phút");
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `Còn khoảng ${minutes} phút`;
-  return `Còn khoảng ${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`;
+  if (minutes < 60) return tx(`~${minutes} min left`, `Còn khoảng ${minutes} phút`);
+  return tx(`~${Math.floor(minutes / 60)}h ${minutes % 60}m left`, `Còn khoảng ${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`);
 }
 
 function useNow(active: boolean) {
@@ -61,6 +62,7 @@ function segmentFill(index: number, current: number, fraction: number) {
 }
 
 export function RunPanel({ job }: { job: RunJob }) {
+  const { t } = useLocale();
   const running = job.status === "running";
   const current = running ? reconstructionStages.indexOf(job.stage || "") : -1;
   const fraction = progressFraction(job.progress);
@@ -76,18 +78,22 @@ export function RunPanel({ job }: { job: RunJob }) {
           <div className="run-eyebrow">
             <Status job={job} />
             {current >= 0 && (
-              <span className="mono">Bước {current + 1}/{reconstructionStages.length}</span>
+              <span className="mono">{t(`Step ${current + 1}/${reconstructionStages.length}`, `Bước ${current + 1}/${reconstructionStages.length}`)}</span>
             )}
           </div>
           <h2 id="run-title">
-            {running ? stageName || "Đang xử lý" : job.queue_position ? `Đang chờ · vị trí ${job.queue_position} trong hàng đợi` : "Đang chờ bộ xử lý"}
+            {running
+              ? stageName || t("Processing", "Đang xử lý")
+              : job.queue_position
+                ? t(`Queued · position ${job.queue_position} in queue`, `Đang chờ · vị trí ${job.queue_position} trong hàng đợi`)
+                : t("Waiting for processor", "Đang chờ bộ xử lý")}
           </h2>
         </div>
         <div className="run-head-figure">
           <strong className="mono">{progressPercent(job.progress)}<small>%</small></strong>
           {running && (
             <span className="run-time">
-              {elapsed != null && <span className="mono">{clock(elapsed)} đã chạy</span>}
+              {elapsed != null && <span className="mono">{clock(elapsed)} {t("elapsed", "đã chạy")}</span>}
               {elapsed != null && <span>{remainingText(remainingSeconds(elapsed, fraction))}</span>}
             </span>
           )}
@@ -97,11 +103,11 @@ export function RunPanel({ job }: { job: RunJob }) {
       <div
         className="run-segments"
         role="progressbar"
-        aria-label="Tiến trình tái tạo"
+        aria-label={t("Reconstruction progress", "Tiến trình tái tạo")}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={progressPercent(job.progress)}
-        aria-valuetext={current >= 0 ? `${progressPercent(job.progress)}%, bước ${current + 1}/${reconstructionStages.length}` : undefined}
+        aria-valuetext={current >= 0 ? t(`${progressPercent(job.progress)}%, step ${current + 1}/${reconstructionStages.length}`, `${progressPercent(job.progress)}%, bước ${current + 1}/${reconstructionStages.length}`) : undefined}
       >
         {reconstructionStages.map((stage, index) => (
           <span
@@ -113,7 +119,7 @@ export function RunPanel({ job }: { job: RunJob }) {
       </div>
 
       <div className="run-body">
-        <ol className="run-timeline" aria-label="Các bước xử lý">
+        <ol className="run-timeline" aria-label={t("Processing steps", "Các bước xử lý")}>
           {reconstructionStages.map((stage, index) => {
             const state = index < current ? "done" : index === current ? "active" : "pending";
             return (
@@ -126,7 +132,7 @@ export function RunPanel({ job }: { job: RunJob }) {
                   {state === "active" ? (
                     <span className="run-step-note">{stageHint[stage]}</span>
                   ) : state === "done" ? (
-                    <span className="run-step-note">Hoàn tất</span>
+                    <span className="run-step-note">{t("Completed", "Hoàn tất")}</span>
                   ) : null}
                 </div>
               </li>
@@ -137,7 +143,7 @@ export function RunPanel({ job }: { job: RunJob }) {
       </div>
 
       <footer className="run-foot">
-        <p className="hint">Bạn có thể rời trang; máy chủ vẫn tiếp tục xử lý.</p>
+        <p className="hint">{t("You can leave this page; processing continues in the background.", "Bạn có thể rời trang; máy chủ vẫn tiếp tục xử lý.")}</p>
         <NotifyButton />
       </footer>
     </section>
@@ -248,15 +254,16 @@ function PreviewArt({ stage }: { stage: string }) {
 }
 
 function StagePreview({ stage }: { stage: string | null }) {
+  const { t } = useLocale();
   return (
     <figure className="run-preview viewfinder" aria-hidden="true">
-      <span className="run-preview-tag">{stage ? "Minh họa bước hiện tại" : "Chưa bắt đầu"}</span>
+      <span className="run-preview-tag">{stage ? t("Current step", "Minh họa bước hiện tại") : t("Not started", "Chưa bắt đầu")}</span>
       {stage ? (
         <svg viewBox="0 0 200 184" key={stage}>
           <PreviewArt stage={stage} />
         </svg>
       ) : (
-        <div className="run-preview-idle">Đang chờ bộ xử lý nhận ca</div>
+        <div className="run-preview-idle">{t("Waiting for processor to start", "Đang chờ bộ xử lý nhận ca")}</div>
       )}
       {stage && <span className="run-preview-sweep" />}
     </figure>
@@ -270,6 +277,7 @@ function StagePreview({ stage }: { stage: string | null }) {
 const notifyKey = "reconstruction-notify";
 
 function NotifyButton() {
+  const { t } = useLocale();
   const supported = typeof window !== "undefined" && "Notification" in window;
   const [on, setOn] = useState(() => supported && Notification.permission === "granted" && sessionStorage.getItem(notifyKey) === "1");
   if (!supported) return null;
@@ -280,7 +288,7 @@ function NotifyButton() {
       className="run-notify"
       aria-pressed={on}
       disabled={denied}
-      title={denied ? "Trình duyệt đang chặn thông báo" : undefined}
+      title={denied ? t("Browser notifications are blocked", "Trình duyệt đang chặn thông báo") : undefined}
       onClick={async () => {
         if (on) {
           sessionStorage.removeItem(notifyKey);
@@ -295,7 +303,7 @@ function NotifyButton() {
       }}
     >
       {on ? <BellRing size={16} /> : <Bell size={16} />}
-      {on ? "Sẽ báo khi xong" : "Báo tôi khi xong"}
+      {on ? t("Notifying when done", "Sẽ báo khi xong") : t("Notify when done", "Báo tôi khi xong")}
     </button>
   );
 }
@@ -310,7 +318,9 @@ export function useRunWatch(job: (RunJob & Pick<Job, "id" | "project_name" | "cr
   useEffect(() => {
     if (!job || !active) return;
     const original = document.title;
-    document.title = job.status === "running" ? `(${percent}%) ${name}` : `(Đang chờ) ${name}`;
+    document.title = job.status === "running"
+      ? `(${percent}%) ${name}`
+      : `(${tx("Queued", "Đang chờ")}) ${name}`;
     return () => {
       document.title = original;
     };
@@ -322,8 +332,15 @@ export function useRunWatch(job: (RunJob & Pick<Job, "id" | "project_name" | "cr
     previous.current = job.status;
     if (!was || (was !== "running" && was !== "queued") || active) return;
     if (!("Notification" in window) || Notification.permission !== "granted" || sessionStorage.getItem(notifyKey) !== "1") return;
-    new Notification(job.status === "succeeded" ? "Tái tạo hoàn tất" : "Tái tạo đã dừng", {
-      body: job.status === "succeeded" ? `${name} đã sẵn sàng để xem.` : `${name}: ${job.status === "failed" ? "xử lý thất bại" : "đã hủy"}.`,
-    });
+    new Notification(
+      job.status === "succeeded"
+        ? tx("Reconstruction complete", "Tái tạo hoàn tất")
+        : tx("Reconstruction stopped", "Tái tạo đã dừng"),
+      {
+        body: job.status === "succeeded"
+          ? tx(`${name} is ready to review.`, `${name} đã sẵn sàng để xem.`)
+          : tx(`${name}: ${job.status === "failed" ? "processing failed" : "cancelled"}.`, `${name}: ${job.status === "failed" ? "xử lý thất bại" : "đã hủy"}.`),
+      },
+    );
   }, [job?.status]);
 }

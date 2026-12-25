@@ -20,6 +20,7 @@ import { activeJob, jobsPath } from "@/shared/api/jobs";
 import { ApiError, json, request } from "@/shared/api/client";
 import { canvasesPath, type CanvasInfo, type SharedCanvas } from "@/features/studio/api";
 import { roleText } from "@/shared/i18n/vi";
+import { tx, useLocale } from "@/shared/i18n/locale";
 import { type Job, type ModelType } from "@/shared/api/types";
 import { date, progressFraction, progressPercent, projectName, searchText } from "@/shared/lib/utils";
 
@@ -27,11 +28,7 @@ const projectCollator = new Intl.Collator("vi-VN", { numeric: true });
 const viewPreference = "aruco.studio.view";
 const orderPreference = "aruco.studio.order";
 type ProjectView = "grid" | "list";
-const projectOrders = [
-  { value: "newest", label: "Mới nhất" },
-  { value: "oldest", label: "Cũ nhất" },
-  { value: "name", label: "Tên A–Z" },
-];
+const projectOrderKeys = ["newest", "oldest", "name"] as const;
 
 function studioPreference(key: string) {
   try {
@@ -51,7 +48,7 @@ function rememberStudioPreference(key: string, value: string) {
 
 function preferredOrder() {
   const stored = studioPreference(orderPreference);
-  return projectOrders.find(({ value }) => value === stored)?.value ?? "newest";
+  return projectOrderKeys.find((value) => value === stored) ?? "newest";
 }
 
 function preferredView(): ProjectView {
@@ -66,6 +63,7 @@ function newestFirst(a: Job, b: Job) {
 }
 
 export function StudioHomePage() {
+  const { t } = useLocale();
   const navigate = useNavigate();
   const [editingUpload, setEditingUpload] = useState(false);
   const [trackedJobs, setTrackedJobs] = useState(() => new Set<string>());
@@ -121,7 +119,7 @@ export function StudioHomePage() {
           <div className="flex flex-wrap items-center gap-2">
             <CreateJob
               initialMode="meshes"
-              triggerLabel="Tải file 3D"
+              triggerLabel={t("Import 3D Files", "Tải file 3D")}
               triggerVariant="outline"
               onCreated={handleCreated}
             />
@@ -133,7 +131,7 @@ export function StudioHomePage() {
       {!jobs.data ? (
         jobs.isError
           ? <ErrorMessage error={jobs.error} retry={() => jobs.refetch()} />
-          : <Loading text="Đang tải danh sách mô hình…" />
+          : <Loading text={t("Loading models…", "Đang tải danh sách mô hình…")} />
       ) : showProjects ? (
         <StudioProjectGallery
           projects={completed}
@@ -149,12 +147,19 @@ export function StudioHomePage() {
             <div className="studio-upload-heading">
               <div>
                 <h2 id="studio-upload-title">
-                  {completed.length ? "Tái tạo từ video" : "Tạo dự án đầu tiên"}
+                  {completed.length
+                    ? t("Reconstruct from Video", "Tái tạo từ video")
+                    : t("Create your first project", "Tạo dự án đầu tiên")}
                 </h2>
-                <p className="hint mt-1">Tải video quay khuôn mặt từ nhiều góc, có marker ArUco.</p>
+                <p className="hint mt-1">
+                  {t(
+                    "Upload a multi-view facial scan video with ArUco markers.",
+                    "Tải video quay khuôn mặt từ nhiều góc, có marker ArUco.",
+                  )}
+                </p>
               </div>
               {completed.length > 0 && (
-                <Button variant="outline" onClick={() => setEditingUpload(false)}>Xem dự án</Button>
+                <Button variant="outline" onClick={() => setEditingUpload(false)}>{t("View projects", "Xem dự án")}</Button>
               )}
             </div>
             <CreateJob inline onCreated={(job) => {
@@ -190,6 +195,7 @@ function StudioPendingCard({ job, onDismiss, focus, onFocused }: {
   focus: boolean;
   onFocused: () => void;
 }) {
+  const { t } = useLocale();
   const link = useRef<HTMLAnchorElement>(null);
   const title = projectName(job);
   const Icon = pendingIcon[job.status];
@@ -222,7 +228,7 @@ function StudioPendingCard({ job, onDismiss, focus, onFocused }: {
             <p aria-live="polite"><Icon size={14} aria-hidden="true" /><span>{jobProgressText(job)}</span></p>
             {job.status === "running" && (
               <div className="studio-pending-progress">
-                <progress aria-label={`Tiến độ ${title}`} max={1} value={progressFraction(job.progress)} />
+                <progress aria-label={t(`Progress ${title}`, `Tiến độ ${title}`)} max={1} value={progressFraction(job.progress)} />
                 <span>{progressPercent(job.progress)}%</span>
               </div>
             )}
@@ -235,7 +241,7 @@ function StudioPendingCard({ job, onDismiss, focus, onFocused }: {
           variant="ghost"
           size="icon"
           className="studio-pending-dismiss"
-          aria-label={`Ẩn thông báo ${title}`}
+          aria-label={t(`Dismiss notice ${title}`, `Ẩn thông báo ${title}`)}
           onClick={() => onDismiss(job.id)}
         >
           <X aria-hidden="true" />
@@ -246,26 +252,34 @@ function StudioPendingCard({ job, onDismiss, focus, onFocused }: {
 }
 
 const MODEL_TYPE_META: Record<ModelType, {
-  label: string;
-  filterDesc: string;
+  labelEn: string;
+  labelVi: string;
+  filterDescEn: string;
+  filterDescVi: string;
   swatch: string;
   badgeClass: string;
 }> = {
   facial: {
-    label: "Facial Scan",
-    filterDesc: "Màu ảnh thật (UV) / RGB khuôn mặt",
+    labelEn: "Facial Scan",
+    labelVi: "Facial Scan",
+    filterDescEn: "Original photo texture (UV) / RGB face color",
+    filterDescVi: "Màu ảnh thật (UV) / RGB khuôn mặt",
     swatch: "linear-gradient(135deg,#F0C4AE,#C88A72)",
     badgeClass: "border-orange-300/70 bg-orange-50 text-orange-800 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-200",
   },
   ios: {
-    label: "IOS",
-    filterDesc: "Màu Invisalign (nướu đỏ hồng + men răng sáng)",
+    labelEn: "IOS",
+    labelVi: "IOS",
+    filterDescEn: "Invisalign (coral-pink gingiva + bright enamel)",
+    filterDescVi: "Màu Invisalign (nướu đỏ hồng + men răng sáng)",
     swatch: "linear-gradient(135deg,#CC3F42 48%,#F7F3EA 52%)",
     badgeClass: "border-rose-300/70 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200",
   },
   cbct: {
-    label: "CT Conebeam",
-    filterDesc: "Màu Xương Thực Tế (vân xương ngà CT)",
+    labelEn: "CBCT",
+    labelVi: "CT Conebeam",
+    filterDescEn: "Realistic Bone (CT ivory texture)",
+    filterDescVi: "Màu Xương Thực Tế (vân xương ngà CT)",
     swatch: "linear-gradient(135deg,#EFE6D2,#D0BC95)",
     badgeClass: "border-amber-300/80 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200",
   },
@@ -290,6 +304,7 @@ function inferClientModelType(item: {
 }
 
 function ModelTypeBadge({ type }: { type: ModelType }) {
+  const { isEn } = useLocale();
   const meta = MODEL_TYPE_META[type];
   return (
     <span className={`inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-tight ${meta.badgeClass}`}>
@@ -298,7 +313,7 @@ function ModelTypeBadge({ type }: { type: ModelType }) {
         className="inline-block size-2.5 shrink-0 rounded-full border border-black/15"
         style={{ background: meta.swatch }}
       />
-      {meta.label}
+      {isEn ? meta.labelEn : meta.labelVi}
     </span>
   );
 }
@@ -312,6 +327,7 @@ function EditProjectDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { isEn, t } = useLocale();
   const client = useQueryClient();
   const [name, setName] = useState("");
   const [patientName, setPatientName] = useState("");
@@ -328,9 +344,9 @@ function EditProjectDialog({
 
   const save = useMutation({
     mutationFn: async () => {
-      if (!job) throw new Error("Không tìm thấy dự án.");
+      if (!job) throw new Error(t("Project not found.", "Không tìm thấy dự án."));
       const cleanName = name.trim();
-      if (!cleanName) throw new Error("Tên dự án không được để trống.");
+      if (!cleanName) throw new Error(t("Project name cannot be empty.", "Tên dự án không được để trống."));
       const res = await request(`${canvasesPath}/${encodeURIComponent(job.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -378,9 +394,12 @@ function EditProjectDialog({
     >
       <DialogContent>
         <div>
-          <DialogTitle className="text-xl font-semibold">Chỉnh sửa dự án &amp; loại file 3D</DialogTitle>
+          <DialogTitle className="text-xl font-semibold">{t("Edit Project & 3D Modality", "Chỉnh sửa dự án & loại file 3D")}</DialogTitle>
           <DialogDescription className="mt-1 text-sm text-muted-foreground">
-            Cập nhật thông tin và tự động áp bộ lọc màu tương ứng (Facial Scan / IOS / CT Conebeam) trong 3D Studio.
+            {t(
+              "Update details and apply the matching color preset (Facial Scan / IOS / CBCT) in 3D Studio.",
+              "Cập nhật thông tin và tự động áp bộ lọc màu tương ứng (Facial Scan / IOS / CT Conebeam) trong 3D Studio.",
+            )}
           </DialogDescription>
         </div>
         <form
@@ -390,7 +409,7 @@ function EditProjectDialog({
             save.mutate();
           }}
         >
-          <Field label="Tên dự án" id="edit-project-name">
+          <Field label={t("Project name", "Tên dự án")} id="edit-project-name">
             <Input
               id="edit-project-name"
               value={name}
@@ -399,7 +418,7 @@ function EditProjectDialog({
               onChange={(e) => setName(e.target.value)}
             />
           </Field>
-          <Field label="Tên bệnh nhân (tùy chọn)" id="edit-patient-name">
+          <Field label={t("Patient name (optional)", "Tên bệnh nhân (tùy chọn)")} id="edit-patient-name">
             <Input
               id="edit-patient-name"
               value={patientName}
@@ -409,7 +428,7 @@ function EditProjectDialog({
             />
           </Field>
           <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Loại file 3D &amp; bộ lọc màu tương ứng</legend>
+            <legend className="text-sm font-medium">{t("3D modality & default color filter", "Loại file 3D & bộ lọc màu tương ứng")}</legend>
             <div className="grid gap-2">
               {(["facial", "ios", "cbct"] as ModelType[]).map((key) => {
                 const meta = MODEL_TYPE_META[key];
@@ -432,8 +451,8 @@ function EditProjectDialog({
                       style={{ background: meta.swatch }}
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold">{meta.label}</div>
-                      <div className="text-xs text-muted-foreground">{meta.filterDesc}</div>
+                      <div className="text-sm font-semibold">{isEn ? meta.labelEn : meta.labelVi}</div>
+                      <div className="text-xs text-muted-foreground">{isEn ? meta.filterDescEn : meta.filterDescVi}</div>
                     </div>
                     {active && <Check size={16} className="shrink-0 text-primary" aria-hidden="true" />}
                   </button>
@@ -448,15 +467,15 @@ function EditProjectDialog({
               onChange={(e) => setApplyFilter(e.target.checked)}
               className="size-4 accent-primary"
             />
-            <span>Áp ngay bộ lọc màu mặc định tương ứng khi mở Studio</span>
+            <span>{t("Apply matching default color filter in Studio", "Áp ngay bộ lọc màu mặc định tương ứng khi mở Studio")}</span>
           </label>
           {save.isError && <ErrorMessage error={save.error} />}
           <div className="flex flex-wrap justify-end gap-2 pt-1">
             <Button type="button" variant="outline" disabled={save.isPending} onClick={() => onOpenChange(false)}>
-              Hủy
+              {t("Cancel", "Hủy")}
             </Button>
             <Button type="submit" disabled={save.isPending || !name.trim()}>
-              {save.isPending ? "Đang lưu…" : "Lưu & áp màu"}
+              {save.isPending ? t("Saving…", "Đang lưu…") : t("Save & Apply", "Lưu & áp màu")}
             </Button>
           </div>
         </form>
@@ -474,11 +493,12 @@ function DeleteProjectDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useLocale();
   const client = useQueryClient();
   const title = job ? projectName(job) : "";
   const remove = useMutation({
     mutationFn: async () => {
-      if (!job) throw new Error("Không tìm thấy dự án.");
+      if (!job) throw new Error(t("Project not found.", "Không tìm thấy dự án."));
       return request(`${canvasesPath}/${encodeURIComponent(job.id)}`, { method: "DELETE" });
     },
     onSuccess: async () => {
@@ -502,15 +522,17 @@ function DeleteProjectDialog({
       }}
     >
       <AlertDialogContent>
-        <AlertDialogTitle className="text-xl font-semibold">Xóa dự án?</AlertDialogTitle>
+        <AlertDialogTitle className="text-xl font-semibold">{t("Delete project?", "Xóa dự án?")}</AlertDialogTitle>
         <AlertDialogDescription className="break-words text-sm text-muted-foreground">
-          Mô hình, video nguồn còn lưu, ghi chú, lịch sử phiên bản và các liên kết chia sẻ của <strong>{title}</strong> sẽ bị xóa vĩnh viễn.
+          {t("The 3D model, source files, notes, version history, and share links for ", "Mô hình, video nguồn còn lưu, ghi chú, lịch sử phiên bản và các liên kết chia sẻ của ")}
+          <strong>{title}</strong>
+          {t(" will be permanently deleted.", " sẽ bị xóa vĩnh viễn.")}
         </AlertDialogDescription>
         {remove.isError && <ErrorMessage error={remove.error} />}
         <div className="flex flex-wrap justify-end gap-2">
-          <AlertDialogCancel disabled={remove.isPending}>Giữ lại</AlertDialogCancel>
+          <AlertDialogCancel disabled={remove.isPending}>{t("Keep", "Giữ lại")}</AlertDialogCancel>
           <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate()}>
-            {remove.isPending ? "Đang xóa…" : "Xóa dự án"}
+            {remove.isPending ? t("Deleting…", "Đang xóa…") : t("Delete project", "Xóa dự án")}
           </Button>
         </div>
       </AlertDialogContent>
@@ -526,6 +548,12 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
   focusJobId: string | null;
   onFocused: () => void;
 }) {
+  const { isEn, t } = useLocale();
+  const projectOrders = [
+    { value: "newest", label: t("Newest", "Mới nhất") },
+    { value: "oldest", label: t("Oldest", "Cũ nhất") },
+    { value: "name", label: t("Name A–Z", "Tên A–Z") },
+  ] as const;
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | ModelType>("all");
   const [order, setOrder] = useState(preferredOrder);
@@ -539,9 +567,9 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
     typeFilter === "all" || inferClientModelType(item) === typeFilter;
   const matchesJob = (job: Job) => {
     if (!terms.length) return true;
-    const typeLabel = MODEL_TYPE_META[inferClientModelType(job)].label;
+    const meta = MODEL_TYPE_META[inferClientModelType(job)];
     const text = searchText([
-      projectName(job), job.input_filename, job.id, date(job.created_at), typeLabel,
+      projectName(job), job.input_filename, job.id, date(job.created_at), meta.labelEn, meta.labelVi,
     ].join(" "));
     return terms.every((term) => text.includes(term));
   };
@@ -551,8 +579,8 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
   const total = visible.length + visiblePending.length;
   const visibleShared = shared.filter((canvas) => {
     if (!matchesType(canvas)) return false;
-    const typeLabel = MODEL_TYPE_META[inferClientModelType(canvas)].label;
-    const text = searchText(`${projectName(canvas)} ${canvas.owner_name} ${typeLabel}`);
+    const meta = MODEL_TYPE_META[inferClientModelType(canvas)];
+    const text = searchText(`${projectName(canvas)} ${canvas.owner_name} ${meta.labelEn} ${meta.labelVi}`);
     return terms.every((term) => text.includes(term));
   }).sort((a, b) => {
     if (order === "name") return projectCollator.compare(projectName(a), projectName(b));
@@ -578,8 +606,9 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
   }
 
   function changeOrder(value: string) {
-    setOrder(value);
-    rememberStudioPreference(orderPreference, value);
+    const next = projectOrders.find((item) => item.value === value)?.value ?? "newest";
+    setOrder(next);
+    rememberStudioPreference(orderPreference, next);
   }
 
   return (
@@ -590,8 +619,8 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
           <Input
             ref={searchInput}
             type="search"
-            aria-label="Tìm dự án"
-            placeholder="Tìm dự án…"
+            aria-label={t("Search projects", "Tìm dự án")}
+            placeholder={t("Search projects…", "Tìm dự án…")}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             onKeyDown={(event) => {
@@ -602,7 +631,7 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
             }}
           />
           <span className="studio-gallery-results" role="status">
-            {query && `${total + visibleShared.length} kết quả`}
+            {query && t(`${total + visibleShared.length} results`, `${total + visibleShared.length} kết quả`)}
           </span>
           {search && (
             <Button
@@ -610,7 +639,7 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
               variant="ghost"
               size="icon"
               className="studio-gallery-clear"
-              aria-label="Xóa nội dung tìm kiếm"
+              aria-label={t("Clear search", "Xóa nội dung tìm kiếm")}
               onClick={clearSearch}
             >
               <X aria-hidden="true" />
@@ -620,7 +649,7 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
         <div className="studio-gallery-controls">
           <Select.Root value={order} onValueChange={changeOrder}>
             <Select.Trigger asChild>
-              <Button variant="outline" className="studio-sort-trigger" aria-label="Sắp xếp dự án">
+              <Button variant="outline" className="studio-sort-trigger" aria-label={t("Sort projects", "Sắp xếp dự án")}>
                 <Select.Value />
                 <Select.Icon asChild><ChevronDown className="studio-sort-chevron" aria-hidden="true" /></Select.Icon>
               </Button>
@@ -638,23 +667,23 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
               </Select.Content>
             </Select.Portal>
           </Select.Root>
-          <div className="studio-view-controls" role="group" aria-label="Kiểu hiển thị">
-            <button type="button" aria-label="Dạng lưới" title="Dạng lưới" aria-pressed={view === "grid"} onClick={() => changeView("grid")}>
+          <div className="studio-view-controls" role="group" aria-label={t("View mode", "Kiểu hiển thị")}>
+            <button type="button" aria-label={t("Grid view", "Dạng lưới")} title={t("Grid view", "Dạng lưới")} aria-pressed={view === "grid"} onClick={() => changeView("grid")}>
               <LayoutGrid size={17} aria-hidden="true" />
             </button>
-            <button type="button" aria-label="Dạng danh sách" title="Dạng danh sách" aria-pressed={view === "list"} onClick={() => changeView("list")}>
+            <button type="button" aria-label={t("List view", "Dạng danh sách")} title={t("List view", "Dạng danh sách")} aria-pressed={view === "list"} onClick={() => changeView("list")}>
               <List size={18} aria-hidden="true" />
             </button>
           </div>
         </div>
       </div>
-      <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo loại file 3D">
+      <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label={t("Filter by 3D modality", "Lọc theo loại file 3D")}>
         {(
           [
-            { key: "all", label: "Tất cả" },
+            { key: "all", label: t("All", "Tất cả") },
             { key: "facial", label: "Facial Scan" },
             { key: "ios", label: "IOS" },
-            { key: "cbct", label: "CT Conebeam" },
+            { key: "cbct", label: isEn ? "CBCT" : "CT Conebeam" },
           ] as const
         ).map(({ key, label }) => {
           const active = typeFilter === key;
@@ -685,11 +714,11 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
       </div>
       {view === "list" && total > 0 && (
         <div className="studio-project-columns" aria-hidden="true">
-          <span>Dự án</span><span>Loại file</span><span>Ngày tạo</span><span className="text-right">Thao tác</span>
+          <span>{t("Project", "Dự án")}</span><span>{t("Type", "Loại file")}</span><span>{t("Created", "Ngày tạo")}</span><span className="text-right">{t("Actions", "Thao tác")}</span>
         </div>
       )}
       {total ? (
-        <ul className={view === "grid" ? "studio-project-grid" : "studio-project-list"} aria-label="Dự án">
+        <ul className={view === "grid" ? "studio-project-grid" : "studio-project-list"} aria-label={t("Projects", "Dự án")}>
           {visiblePending.map((job) => (
             <StudioPendingCard key={job.id} job={job} onDismiss={onDismiss} focus={focusJobId === job.id} onFocused={onFocused} />
           ))}
@@ -712,8 +741,8 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
                           variant="outline"
                           size="icon"
                           className="h-8 w-8"
-                          aria-label={`Sửa ${title}`}
-                          title="Chỉnh sửa tên & loại file 3D"
+                          aria-label={t(`Edit ${title}`, `Sửa ${title}`)}
+                          title={t("Edit name & 3D modality", "Chỉnh sửa tên & loại file 3D")}
                           onClick={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
@@ -727,8 +756,8 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
                           variant="outline"
                           size="icon"
                           className="h-8 w-8 text-destructive hover:bg-destructive-muted hover:text-destructive"
-                          aria-label={`Xóa ${title}`}
-                          title="Xóa dự án"
+                          aria-label={t(`Delete ${title}`, `Xóa ${title}`)}
+                          title={t("Delete project", "Xóa dự án")}
                           onClick={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
@@ -748,17 +777,17 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
       ) : visibleShared.length === 0 ? (
         <div className="surface studio-gallery-empty">
           <div>
-            <h2>Không tìm thấy dự án</h2>
-            <p>Thử tìm theo tên, ngày tạo hoặc đổi bộ lọc loại file.</p>
+            <h2>{t("No projects found", "Không tìm thấy dự án")}</h2>
+            <p>{t("Try another search term, date, or modality filter.", "Thử tìm theo tên, ngày tạo hoặc đổi bộ lọc loại file.")}</p>
           </div>
           <Button variant="outline" size="sm" onClick={() => { clearSearch(); setTypeFilter("all"); }}>
-            Xóa bộ lọc
+            {t("Clear filters", "Xóa bộ lọc")}
           </Button>
         </div>
       ) : null}
       {shared.length > 0 && (
-        <section aria-label="Được chia sẻ với tôi" className="mt-6">
-          <h2 className="mb-4">Được chia sẻ với tôi</h2>
+        <section aria-label={t("Shared with me", "Được chia sẻ với tôi")} className="mt-6">
+          <h2 className="mb-4">{t("Shared with me", "Được chia sẻ với tôi")}</h2>
           <ul className={view === "grid" ? "studio-project-grid" : "studio-project-list"}>
             {visibleShared.map((canvas) => (
               <li key={canvas.id} className="studio-project-item">
@@ -794,6 +823,7 @@ function StudioProjectCard({ id, title, createdAt, previewSrc, meta, modelType, 
   modelType: ModelType;
   actions?: React.ReactNode;
 }) {
+  const { t } = useLocale();
   const [previewState, setPreviewState] = useState<"loading" | "ready" | "missing">("loading");
   const label = title;
   const dateId = `studio-project-date-${id}`;
@@ -812,7 +842,7 @@ function StudioProjectCard({ id, title, createdAt, previewSrc, meta, modelType, 
           {previewState === "missing" ? (
             <span className="studio-project-placeholder">
               <Box size={28} aria-hidden="true" />
-              <span id={missingPreviewId}>Chưa có ảnh xem trước</span>
+              <span id={missingPreviewId}>{t("No preview image", "Chưa có ảnh xem trước")}</span>
             </span>
           ) : (
             <img
@@ -845,6 +875,7 @@ function StudioProjectCard({ id, title, createdAt, previewSrc, meta, modelType, 
 }
 
 export function StudioProjectPage() {
+  const { t } = useLocale();
   const auth = useAuth();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -875,7 +906,7 @@ export function StudioProjectPage() {
     <div className="studio-project">
       <Link to="/studio" className="back-link">
         <ArrowLeft size={16} aria-hidden="true" />
-        Tất cả dự án
+        {t("All projects", "Tất cả dự án")}
       </Link>
       {unavailable ? <CanvasUnavailable /> : project.isError ? (
         project.error instanceof ApiError && project.error.status === 404
@@ -894,21 +925,23 @@ export function StudioProjectPage() {
                   }
                 }}>
                   <AlertDialogTrigger asChild>
-                    <Button variant="outline" aria-label="Xóa dự án" title="Xóa dự án"
+                    <Button variant="outline" aria-label={t("Delete project", "Xóa dự án")} title={t("Delete project", "Xóa dự án")}
                       className="text-destructive hover:bg-destructive-muted hover:text-destructive max-sm:w-10 max-sm:px-0">
-                      <Trash2 aria-hidden="true" /> <span className="hidden sm:inline">Xóa dự án</span>
+                      <Trash2 aria-hidden="true" /> <span className="hidden sm:inline">{t("Delete project", "Xóa dự án")}</span>
                     </Button>
                   </AlertDialogTrigger>
                   <AlertDialogContent>
-                    <AlertDialogTitle className="text-xl font-semibold">Xóa dự án?</AlertDialogTitle>
+                    <AlertDialogTitle className="text-xl font-semibold">{t("Delete project?", "Xóa dự án?")}</AlertDialogTitle>
                     <AlertDialogDescription className="break-words text-sm text-muted-foreground">
-                      Mô hình, video nguồn còn lưu, ghi chú, lịch sử phiên bản và các liên kết chia sẻ của <strong>{title}</strong> sẽ bị xóa vĩnh viễn.
+                      {t("The 3D model, source files, notes, version history, and share links for ", "Mô hình, video nguồn còn lưu, ghi chú, lịch sử phiên bản và các liên kết chia sẻ của ")}
+                      <strong>{title}</strong>
+                      {t(" will be permanently deleted.", " sẽ bị xóa vĩnh viễn.")}
                     </AlertDialogDescription>
                     {remove.isError && <ErrorMessage error={remove.error} />}
                     <div className="flex flex-wrap justify-end gap-2">
-                      <AlertDialogCancel disabled={remove.isPending}>Giữ lại</AlertDialogCancel>
+                      <AlertDialogCancel disabled={remove.isPending}>{t("Keep", "Giữ lại")}</AlertDialogCancel>
                       <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate()}>
-                        {remove.isPending ? "Đang xóa…" : "Xóa dự án"}
+                        {remove.isPending ? t("Deleting…", "Đang xóa…") : t("Delete project", "Xóa dự án")}
                       </Button>
                     </div>
                   </AlertDialogContent>
@@ -924,15 +957,15 @@ export function StudioProjectPage() {
           ) : (
             <section className="surface p-6">
               <Status job={job} />
-              <p className="hint mt-3">Studio mở được khi phiên tái tạo hoàn tất.</p>
+              <p className="hint mt-3">{t("Studio opens once reconstruction finishes.", "Studio mở được khi phiên tái tạo hoàn tất.")}</p>
               <Link to="/reconstructions/$jobId" params={{ jobId }} className="back-link mt-4 mb-0">
-                Xem chi tiết phiên <ArrowUpRight size={16} aria-hidden="true" />
+                {t("View case details", "Xem chi tiết phiên")} <ArrowUpRight size={16} aria-hidden="true" />
               </Link>
             </section>
           )}
         </>
       ) : (
-        <Loading text="Đang tải dự án…" />
+        <Loading text={t("Loading project…", "Đang tải dự án…")} />
       )}
     </div>
   );

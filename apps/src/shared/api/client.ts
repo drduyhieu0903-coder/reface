@@ -1,4 +1,5 @@
 // Shared HTTP client: cookie auth, CSRF, abort-on-session-change, upload progress.
+import { tx } from "@/shared/i18n/locale";
 let csrfToken: string | null = null;
 export function setCsrfToken(value: string | null) {
   csrfToken = value;
@@ -80,7 +81,7 @@ export async function request(
       String(error.code || "http_error"),
       String(
         error.message ||
-          `Yêu cầu thất bại (${response.status}). Vui lòng thử lại sau.`,
+          tx(`Request failed (${response.status}). Please try again.`, `Yêu cầu thất bại (${response.status}). Vui lòng thử lại sau.`),
       ),
       error.detail || body.detail,
     );
@@ -153,7 +154,7 @@ export function uploadJson<T>(
     xhr.onabort = aborted;
     xhr.onerror = () => {
       release();
-      reject(new TypeError("Mất kết nối khi tải video. Kiểm tra mạng rồi thử lại."));
+      reject(new TypeError(tx("Connection lost during upload. Check your network and try again.", "Mất kết nối khi tải video. Kiểm tra mạng rồi thử lại.")));
     };
     xhr.onload = () => {
       release();
@@ -170,7 +171,7 @@ export function uploadJson<T>(
       reject(new ApiError(
         xhr.status,
         String(error.code || "http_error"),
-        String(error.message || `Yêu cầu thất bại (${xhr.status}). Vui lòng thử lại sau.`),
+        String(error.message || tx(`Request failed (${xhr.status}). Please try again.`, `Yêu cầu thất bại (${xhr.status}). Vui lòng thử lại sau.`)),
         error.detail || parsed.detail,
       ));
     };

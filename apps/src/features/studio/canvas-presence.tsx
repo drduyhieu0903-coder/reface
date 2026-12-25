@@ -1,4 +1,5 @@
 import { roleText } from "@/shared/i18n/vi";
+import { useLocale } from "@/shared/i18n/locale";
 import type { Peer } from "@/features/collab";
 
 type PresencePeer = Peer & { email?: string };
@@ -9,7 +10,8 @@ function initial(peer: PresencePeer): string {
 }
 
 export function CanvasPresence({ peers, you }: { peers: PresencePeer[]; you: string | null }) {
-  return <div className="flex items-center gap-1" aria-label="Người đang mở canvas">
+  const { t } = useLocale();
+  return <div className="flex items-center gap-1" aria-label={t("Active viewers", "Người đang mở canvas")}>
     {peers.slice(0, 5).map(peer => <span key={peer.conn} title={`${peer.name} · ${roleText[peer.role]}`}
       aria-current={peer.conn === you ? "true" : undefined}
       className="inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold text-white"

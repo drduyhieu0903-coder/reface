@@ -13,9 +13,11 @@ import {
 } from "@/shared/components/common";
 import { Input } from "@/shared/ui/input";
 import { Button } from "@/shared/ui/button";
+import { useLocale } from "@/shared/i18n/locale";
 type MarkerSettings = { dictionary: string; id: number; size: number; dpi: number };
 
 export function MarkersPage() {
+  const { t } = useLocale();
   const [dictionary, setDictionary] = useState("DICT_4X4_50");
   const [id, setId] = useState(0);
   const [size, setSize] = useState(30);
@@ -65,12 +67,12 @@ export function MarkersPage() {
   }
   return (
     <>
-      <PageHeader title="Marker" />
+      <PageHeader title={t("Markers", "Marker")} />
       <div className="analysis-layout">
         <section className="surface p-6">
-          <h2>Tạo marker ArUco</h2>
+          <h2>{t("Generate ArUco Marker", "Tạo marker ArUco")}</h2>
           <form className="space-y-5 mt-6" onSubmit={submit}>
-            <Field label="Từ điển" id="marker-dictionary">
+            <Field label={t("Dictionary", "Từ điển")} id="marker-dictionary">
               <select
                 id="marker-dictionary"
                 value={dictionary}
@@ -89,7 +91,7 @@ export function MarkersPage() {
               </select>
             </Field>
             <div className="form-grid">
-              <Field label="ID marker" id="marker-id" hint="Giới hạn theo từ điển, ví dụ DICT_4X4_50 dùng 0–49.">
+              <Field label={t("Marker ID", "ID marker")} id="marker-id" hint={t("Depends on dictionary, e.g., DICT_4X4_50 uses 0–49.", "Giới hạn theo từ điển, ví dụ DICT_4X4_50 dùng 0–49.")}>
                 <Input
                   id="marker-id"
                   type="number"
@@ -100,7 +102,7 @@ export function MarkersPage() {
                   onChange={(e) => setId(Number(e.target.value))}
                 />
               </Field>
-              <Field label="Kích thước (mm)" id="marker-size">
+              <Field label={t("Size (mm)", "Kích thước (mm)")} id="marker-size">
                 <Input
                   id="marker-size"
                   type="number"
@@ -113,7 +115,7 @@ export function MarkersPage() {
                 />
               </Field>
             </div>
-            <Field label="Độ phân giải (DPI)" id="marker-dpi">
+            <Field label={t("Resolution (DPI)", "Độ phân giải (DPI)")} id="marker-dpi">
               <Input
                 id="marker-dpi"
                 type="number"
@@ -131,23 +133,26 @@ export function MarkersPage() {
               ) : (
                 <ScanLine />
               )}
-              {generate.isPending ? "Đang tạo marker…" : "Tạo marker"}
+              {generate.isPending ? t("Generating…", "Đang tạo marker…") : t("Generate marker", "Tạo marker")}
             </Button>
           </form>
           <p role="status" className="sr-only">
-            {preview && `Đã tạo marker ID ${preview.settings.id}, ${preview.settings.size} mm, ${preview.settings.dpi} DPI.`}
+            {preview && t(
+              `Generated marker ID ${preview.settings.id}, ${preview.settings.size} mm, ${preview.settings.dpi} DPI.`,
+              `Đã tạo marker ID ${preview.settings.id}, ${preview.settings.size} mm, ${preview.settings.dpi} DPI.`,
+            )}
           </p>
           {!preview && (
             <div className="marker-empty viewfinder is-dashed" aria-hidden="true">
               <ScanLine size={26} />
-              <span>Ảnh marker sẽ hiện ở đây sau khi tạo</span>
+              <span>{t("Marker preview will appear here", "Ảnh marker sẽ hiện ở đây sau khi tạo")}</span>
             </div>
           )}
           {preview && (
             <section className="marker-preview" aria-labelledby="marker-preview-title">
               <h3 id="marker-preview-title" className="marker-preview-heading">
                 <CircleCheck size={18} aria-hidden="true" />
-                Marker đã tạo
+                {t("Generated marker", "Marker đã tạo")}
               </h3>
               <div className="marker-preview-body">
                 <figure className="marker-preview-figure">
@@ -163,29 +168,29 @@ export function MarkersPage() {
                 </figure>
                 <dl className="marker-preview-meta">
                   <div className="marker-preview-dictionary">
-                    <dt>Từ điển</dt>
+                    <dt>{t("Dictionary", "Từ điển")}</dt>
                     <dd>{preview.settings.dictionary}</dd>
                   </div>
-                  <div><dt>ID marker</dt><dd>{preview.settings.id}</dd></div>
-                  <div><dt>Kích thước</dt><dd>{preview.settings.size} mm</dd></div>
-                  <div><dt>Độ phân giải</dt><dd>{preview.settings.dpi} DPI</dd></div>
+                  <div><dt>{t("Marker ID", "ID marker")}</dt><dd>{preview.settings.id}</dd></div>
+                  <div><dt>{t("Size", "Kích thước")}</dt><dd>{preview.settings.size} mm</dd></div>
+                  <div><dt>{t("Resolution", "Độ phân giải")}</dt><dd>{preview.settings.dpi} DPI</dd></div>
                 </dl>
               </div>
               <div className="marker-preview-footer">
                 <Button onClick={() => saveBlob(preview.blob, preview.name)}>
                   <Download aria-hidden="true" />
-                  Tải PNG
+                  {t("Download PNG", "Tải PNG")}
                 </Button>
               </div>
             </section>
           )}
         </section>
         <section className="surface p-6">
-          <h2>Cách dùng marker</h2>
+          <h2>{t("How to use markers", "Cách dùng marker")}</h2>
           <ol className="marker-steps">
-            <li><strong>In</strong><span>In marker ở đúng kích thước đã chọn, không co giãn trang.</span></li>
-            <li><strong>Đặt</strong><span>Dán bảng cạnh khuôn mặt, phẳng và không bị che.</span></li>
-            <li><strong>Quay</strong><span>Quay chậm quanh mặt, giữ marker trong khung hình.</span></li>
+            <li><strong>{t("Print", "In")}</strong><span>{t("Print at exact scale with no page resizing.", "In marker ở đúng kích thước đã chọn, không co giãn trang.")}</span></li>
+            <li><strong>{t("Place", "Đặt")}</strong><span>{t("Mount flat beside the face without obstructing it.", "Dán bảng cạnh khuôn mặt, phẳng và không bị che.")}</span></li>
+            <li><strong>{t("Record", "Quay")}</strong><span>{t("Move slowly around the face while keeping the marker in frame.", "Quay chậm quanh mặt, giữ marker trong khung hình.")}</span></li>
           </ol>
           {sheets.isLoading ? (
             <Loading />
@@ -204,13 +209,13 @@ export function MarkersPage() {
                     path={`/api/v1/markers/sheets/${encodeURIComponent(sheet.name)}`}
                     name={sheet.name}
                   >
-                    Tải PDF
+                    {t("Download PDF", "Tải PDF")}
                   </DownloadButton>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="hint mt-4">Chưa có tờ A4 in sẵn. Dùng ảnh marker đã tạo ở bên trái.</p>
+            <p className="hint mt-4">{t("No pre-built A4 sheets available. Use the marker generator on the left.", "Chưa có tờ A4 in sẵn. Dùng ảnh marker đã tạo ở bên trái.")}</p>
           )}
         </section>
       </div>

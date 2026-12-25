@@ -10,12 +10,21 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Dia
 import { Input } from "@/shared/ui/input";
 import { json } from "@/shared/api/client";
 import { type Role, type User } from "@/shared/api/types";
+import { tx, useLocale } from "@/shared/i18n/locale";
 
-export const roleLabels: Record<Role, string> = { admin: "Quản trị viên", doctor: "Bác sĩ", patient: "Bệnh nhân" };
+export const roleLabels: Record<Role, string> = {
+  get admin() { return tx("Admin", "Quản trị viên"); },
+  get doctor() { return tx("Doctor", "Bác sĩ"); },
+  get patient() { return tx("Patient", "Bệnh nhân"); },
+};
 const roles: Role[] = ["admin", "doctor", "patient"];
-function RoleOptions() { return roles.map((role) => <option key={role} value={role}>{roleLabels[role]}</option>); }
+function RoleOptions() {
+  useLocale();
+  return roles.map((role) => <option key={role} value={role}>{roleLabels[role]}</option>);
+}
 function UserRoleForm({ user }: { user: User }) {
   const auth = useAuth();
+  const { t } = useLocale();
   const client = useQueryClient();
   const [role, setRole] = useState(user.role);
   const [busy, setBusy] = useState(false);
@@ -35,14 +44,15 @@ function UserRoleForm({ user }: { user: User }) {
     finally { setBusy(false); }
   }
   return <form onSubmit={submit} className="role-form">
-    <label className="sr-only" htmlFor={`role-${user.id}`}>Vai trò của {user.email}</label>
+    <label className="sr-only" htmlFor={`role-${user.id}`}>{t(`Role for ${user.email}`, `Vai trò của ${user.email}`)}</label>
     <select id={`role-${user.id}`} value={role} disabled={busy} onChange={(event) => { setRole(event.target.value as Role); setSaved(false); }}><RoleOptions /></select>
-    <Button size="sm" variant="outline" disabled={busy || role === user.role} type="submit">{busy ? "Đang lưu…" : "Lưu vai trò"}</Button>
-    {saved && <span role="status" className="success-note">Đã lưu</span>}
+    <Button size="sm" variant="outline" disabled={busy || role === user.role} type="submit">{busy ? t("Saving…", "Đang lưu…") : t("Save role", "Lưu vai trò")}</Button>
+    {saved && <span role="status" className="success-note">{t("Saved", "Đã lưu")}</span>}
     {!!error && <ErrorMessage error={error} />}
   </form>;
 }
 function AdminUserManagement() {
+  const { isEn, t } = useLocale();
   const client = useQueryClient();
   const [offset, setOffset] = useState(0);
   const limit = 50;
@@ -69,14 +79,14 @@ function AdminUserManagement() {
     event.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError(new Error("Vui lòng nhập tên tài khoản."));
+      setError(new Error(t("Please enter a user name.", "Vui lòng nhập tên tài khoản.")));
       return;
     }
     setShowPassword(false);
     setBusy(true); setError(undefined); setCreated("");
     try {
       const user = await json<User>("/api/admin/users", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: trimmedName, email: email.trim(), password, role }) });
-      setCreated(`Đã tạo tài khoản ${user.email}.`);
+      setCreated(t(`Created account ${user.email}.`, `Đã tạo tài khoản ${user.email}.`));
       closeCreateDialog();
       void client.invalidateQueries({ queryKey: adminKeys.users });
     } catch (value) { setError(value); }
@@ -89,22 +99,22 @@ function AdminUserManagement() {
       else closeCreateDialog();
     }}>
       <PageHeader
-        title="Quản lý tài khoản"
-        action={<DialogTrigger asChild><Button disabled={busy}><UserPlus aria-hidden="true" />Tạo tài khoản</Button></DialogTrigger>}
+        title={t("User Management", "Quản lý tài khoản")}
+        action={<DialogTrigger asChild><Button disabled={busy}><UserPlus aria-hidden="true" />{t("Create account", "Tạo tài khoản")}</Button></DialogTrigger>}
       />
       <DialogContent className="max-w-md gap-0 overscroll-contain">
         <div className="pr-8">
-          <DialogTitle className="text-xl font-semibold">Tạo tài khoản</DialogTitle>
-          <DialogDescription className="hint mt-2">Người dùng có thể đăng nhập ngay sau khi tạo tài khoản.</DialogDescription>
+          <DialogTitle className="text-xl font-semibold">{t("Create account", "Tạo tài khoản")}</DialogTitle>
+          <DialogDescription className="hint mt-2">{t("Users can sign in immediately after their account is created.", "Người dùng có thể đăng nhập ngay sau khi tạo tài khoản.")}</DialogDescription>
         </div>
         <form className="admin-create-form" onSubmit={create}>
-          <Field label="Tên" id="new-name">
+          <Field label={t("Name", "Tên")} id="new-name">
             <Input id="new-name" autoComplete="off" maxLength={120} required disabled={busy} value={name} onChange={(event) => setName(event.target.value)} />
           </Field>
-          <Field label="Email tài khoản" id="new-email">
+          <Field label={t("Account email", "Email tài khoản")} id="new-email">
             <Input id="new-email" type="email" autoComplete="off" maxLength={320} required disabled={busy} value={email} onChange={(event) => setEmail(event.target.value)} />
           </Field>
-          <Field label="Mật khẩu ban đầu" id="new-password" hint="Ít nhất 12 ký tự.">
+          <Field label={t("Initial password", "Mật khẩu ban đầu")} id="new-password" hint={t("At least 12 characters.", "Ít nhất 12 ký tự.")}>
             <div className="admin-password">
               <Input
                 id="new-password"
@@ -124,44 +134,45 @@ function AdminUserManagement() {
                 className="admin-password-toggle"
                 type="button"
                 aria-controls="new-password"
-                aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                aria-label={showPassword ? t("Hide password", "Ẩn mật khẩu") : t("Show password", "Hiện mật khẩu")}
                 disabled={busy}
                 onClick={() => setShowPassword((visible) => !visible)}
               >
                 {showPassword ? <EyeOff size={16} absoluteStrokeWidth aria-hidden="true" /> : <Eye size={16} absoluteStrokeWidth aria-hidden="true" />}
-                {showPassword ? "Ẩn" : "Hiện"}
+                {showPassword ? t("Hide", "Ẩn") : t("Show", "Hiện")}
               </button>
             </div>
           </Field>
-          <Field label="Vai trò" id="new-role">
+          <Field label={t("Role", "Vai trò")} id="new-role">
             <select id="new-role" disabled={busy} value={role} onChange={(event) => setRole(event.target.value as Role)}><RoleOptions /></select>
           </Field>
           {!!error && <ErrorMessage error={error} />}
           <div className="admin-create-actions">
-            <DialogClose asChild><Button variant="outline" type="button" disabled={busy}>Hủy</Button></DialogClose>
-            <Button type="submit" disabled={busy}>{busy ? "Đang tạo…" : "Tạo tài khoản"}</Button>
+            <DialogClose asChild><Button variant="outline" type="button" disabled={busy}>{t("Cancel", "Hủy")}</Button></DialogClose>
+            <Button type="submit" disabled={busy}>{busy ? t("Creating…", "Đang tạo…") : t("Create account", "Tạo tài khoản")}</Button>
           </div>
         </form>
       </DialogContent>
     </Dialog>
     {created && <p role="status" className="success-note admin-create-feedback mb-4"><CheckCircle2 size={17} aria-hidden="true" /><span>{created}</span></p>}
     <section className="surface p-6" aria-labelledby="users-heading">
-      <h2 id="users-heading">Danh sách người dùng</h2>
-      <p className="hint mt-3">Đổi vai trò sẽ thu hồi các phiên đăng nhập của tài khoản đó, kể cả phiên của bạn. Không thể hạ vai trò quản trị viên cuối cùng.</p>
+      <h2 id="users-heading">{t("Users", "Danh sách người dùng")}</h2>
+      <p className="hint mt-3">{t("Changing a role revokes active sessions for that account, including your own. The last administrator cannot be demoted.", "Đổi vai trò sẽ thu hồi các phiên đăng nhập của tài khoản đó, kể cả phiên của bạn. Không thể hạ vai trò quản trị viên cuối cùng.")}</p>
       {users.isPending && <Loading />}
       {users.isError && <ErrorMessage error={users.error} retry={() => void users.refetch()} />}
       {users.data && <>
-        <div className="table-scroll mt-6"><table className="users-table"><thead><tr><th>Tên</th><th>Email</th><th>Trạng thái</th><th>Ngày tạo</th><th>Vai trò</th></tr></thead><tbody>
-          {users.data.items.map((user) => <tr key={user.id}><td className="user-name">{user.name || "—"}</td><td>{user.email}</td><td>{user.is_active ? "Hoạt động" : "Đã khóa"}</td><td>{new Date(user.created_at).toLocaleDateString("vi-VN")}</td><td><UserRoleForm key={`${user.id}-${user.role}`} user={user} /></td></tr>)}
+        <div className="table-scroll mt-6"><table className="users-table"><thead><tr><th>{t("Name", "Tên")}</th><th>Email</th><th>{t("Status", "Trạng thái")}</th><th>{t("Created", "Ngày tạo")}</th><th>{t("Role", "Vai trò")}</th></tr></thead><tbody>
+          {users.data.items.map((user) => <tr key={user.id}><td className="user-name">{user.name || "—"}</td><td>{user.email}</td><td>{user.is_active ? t("Active", "Hoạt động") : t("Locked", "Đã khóa")}</td><td>{new Date(user.created_at).toLocaleDateString(isEn ? "en-GB" : "vi-VN")}</td><td><UserRoleForm key={`${user.id}-${user.role}`} user={user} /></td></tr>)}
         </tbody></table></div>
-        {!users.data.items.length && <p className="hint mt-6">Chưa có tài khoản trong trang này.</p>}
-        <div className="flex flex-wrap items-center justify-between gap-3 mt-6"><span className="hint">{users.data.total} tài khoản · Trang {Math.floor(offset / limit) + 1}</span><div className="flex gap-3"><Button variant="outline" disabled={offset === 0 || users.isFetching} onClick={() => setOffset(Math.max(0, offset - limit))}>Trang trước</Button><Button variant="outline" disabled={offset + limit >= users.data.total || users.isFetching} onClick={() => setOffset(offset + limit)}>Trang sau</Button></div></div>
+        {!users.data.items.length && <p className="hint mt-6">{t("No accounts on this page.", "Chưa có tài khoản trong trang này.")}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-3 mt-6"><span className="hint">{t(`${users.data.total} accounts · Page ${Math.floor(offset / limit) + 1}`, `${users.data.total} tài khoản · Trang ${Math.floor(offset / limit) + 1}`)}</span><div className="flex gap-3"><Button variant="outline" disabled={offset === 0 || users.isFetching} onClick={() => setOffset(Math.max(0, offset - limit))}>{t("Previous", "Trang trước")}</Button><Button variant="outline" disabled={offset + limit >= users.data.total || users.isFetching} onClick={() => setOffset(offset + limit)}>{t("Next", "Trang sau")}</Button></div></div>
       </>}
     </section>
   </>;
 }
 export function AdminUsersPage() {
   const { user } = useAuth();
-  if (user?.role !== "admin") return <section className="empty-state" role="alert"><h1>Không có quyền truy cập</h1><p>Chỉ quản trị viên được quản lý tài khoản.</p><Link to="/studio">Quay về danh sách ca bệnh</Link></section>;
+  const { t } = useLocale();
+  if (user?.role !== "admin") return <section className="empty-state" role="alert"><h1>{t("Access denied", "Không có quyền truy cập")}</h1><p>{t("Only administrators can manage accounts.", "Chỉ quản trị viên được quản lý tài khoản.")}</p><Link to="/studio">{t("Back to cases", "Quay về danh sách ca bệnh")}</Link></section>;
   return <AdminUserManagement />;
 }

@@ -10,6 +10,7 @@ import { filePath } from "@/shared/api/jobs";
 import { type OutputFile } from "@/shared/api/types";
 import { measurePoints, type MeasurementMode } from "@/features/viewer3d/measurements";
 import { Loading, ErrorMessage } from "@/shared/components/common";
+import { useLocale } from "@/shared/i18n/locale";
 // Render parameters of the original "Three.js Photorealistic Studio" viewer
 // (61edf04 app_3d.render_studio_viewer), so results look the same as there.
 // That viewer ran three r128, whose legacy lighting scaled every light by PI;
@@ -42,6 +43,7 @@ export function MeshViewer({
   files: OutputFile[];
   localSource?: { name: string; blob: Blob };
 }) {
+  const { t } = useLocale();
   // Job results list only textured OBJ meshes; STL/PLY stay downloadable in
   // the files tab. Local studio sources may still be derived STL/PLY.
   const modelPattern = localSource ? /\.(obj|stl|ply)$/i : /\.obj$/i;
@@ -168,7 +170,7 @@ export function MeshViewer({
         scene.add(object);
         const box = new THREE.Box3().setFromObject(object);
         if (box.isEmpty())
-          throw new Error("Tệp không chứa hình học có thể hiển thị.");
+          throw new Error(t("This file contains no displayable 3D geometry.", "Tệp không chứa hình học có thể hiển thị."));
         const center = box.getCenter(new THREE.Vector3());
         object.position.sub(center);
         const size = box.getSize(new THREE.Vector3());
@@ -210,7 +212,10 @@ export function MeshViewer({
         });
         renderer.domElement.setAttribute(
           "aria-label",
-          "Mô hình 3D: kéo để xoay, cuộn để thu phóng; bật thước đo để chọn hai điểm.",
+          t(
+            "3D model: drag to orbit, scroll to zoom; enable ruler to pick points.",
+            "Mô hình 3D: kéo để xoay, cuộn để thu phóng; bật thước đo để chọn hai điểm.",
+          ),
         );
         renderer.domElement.setAttribute("role", "img");
         container.append(renderer.domElement);
@@ -421,8 +426,8 @@ export function MeshViewer({
     return (
       <div className="empty-state">
         <Box size={32} />
-        <h3>Chưa có tệp mô hình 3D</h3>
-        <p>Các kết quả khác vẫn có thể tải ở mục Tệp kết quả.</p>
+        <h3>{t("No 3D model file", "Chưa có tệp mô hình 3D")}</h3>
+        <p>{t("Other outputs can still be downloaded under Output files.", "Các kết quả khác vẫn có thể tải ở mục Tệp kết quả.")}</p>
       </div>
     );
   return (
@@ -434,7 +439,7 @@ export function MeshViewer({
         />
         {loading && (
           <div className="viewer-overlay">
-            <Loading text="Đang tải hình học 3D…" />
+            <Loading text={t("Loading 3D geometry…", "Đang tải hình học 3D…")} />
           </div>
         )}
         {!!error && (
@@ -446,14 +451,14 @@ export function MeshViewer({
           <div
             className="viewer-rail"
             role="toolbar"
-            aria-label="Công cụ mô hình"
+            aria-label={t("Model tools", "Công cụ mô hình")}
             aria-orientation="vertical"
           >
             <button
               type="button"
               className="viewer-tool"
-              aria-label="Đặt lại góc nhìn"
-              data-tip="Đặt lại góc nhìn"
+              aria-label={t("Reset view", "Đặt lại góc nhìn")}
+              data-tip={t("Reset view", "Đặt lại góc nhìn")}
               onClick={() => actions.current?.reset()}
             >
               <RotateCcw />
@@ -461,9 +466,9 @@ export function MeshViewer({
             <button
               type="button"
               className="viewer-tool"
-              aria-label="Lưới"
+              aria-label={t("Wireframe", "Lưới")}
               aria-pressed={wireframe}
-              data-tip={wireframe ? "Tắt khung lưới" : "Hiện khung lưới"}
+              data-tip={wireframe ? t("Hide wireframe", "Tắt khung lưới") : t("Show wireframe", "Hiện khung lưới")}
               onClick={() => {
                 setWireframe((v) => !v);
                 actions.current?.wire(!wireframe);
@@ -474,9 +479,9 @@ export function MeshViewer({
             <button
               type="button"
               className="viewer-tool"
-              aria-label="Đo"
+              aria-label={t("Measure", "Đo")}
               aria-pressed={measuring}
-              data-tip={measuring ? "Thoát chế độ đo" : "Đo trên mô hình"}
+              data-tip={measuring ? t("Exit measure mode", "Thoát chế độ đo") : t("Measure on model", "Đo trên mô hình")}
               onClick={() => {
                 setMeasuring((v) => !v);
                 actions.current?.clear();
@@ -489,7 +494,7 @@ export function MeshViewer({
         {measuring ? (
           <div className="viewer-measure">
             <label className="sr-only" htmlFor="measurement-mode">
-              Công cụ đo
+              {t("Measurement tool", "Công cụ đo")}
             </label>
             <select
               id="measurement-mode"
@@ -499,9 +504,9 @@ export function MeshViewer({
                 actions.current?.clear();
               }}
             >
-              <option value="distance">Khoảng cách hai điểm</option>
-              <option value="polyline">Thước kép: thẳng / đường gấp khúc</option>
-              <option value="area">Diện tích đa giác chiếu (ước lượng)</option>
+              <option value="distance">{t("Two-point distance", "Khoảng cách hai điểm")}</option>
+              <option value="polyline">{t("Dual ruler: direct / polyline", "Thước kép: thẳng / đường gấp khúc")}</option>
+              <option value="area">{t("Projected polygon area (est.)", "Diện tích đa giác chiếu (ước lượng)")}</option>
             </select>
             <div role="status" className="measurement-result">
               {measurement !== null ? (
@@ -509,12 +514,14 @@ export function MeshViewer({
                   <div className="readout">
                     <strong>
                       {area === null
-                        ? "Cần ít nhất 3 điểm"
+                        ? t("Need at least 3 points", "Cần ít nhất 3 điểm")
                         : `${area.toFixed(2)} mm²`}
                     </strong>
                     <span>
-                      {pointCount} điểm · đa giác chiếu, không phải diện tích
-                      bề mặt giải phẫu
+                      {t(
+                        `${pointCount} points · projected polygon, not true surface area`,
+                        `${pointCount} điểm · đa giác chiếu, không phải diện tích bề mặt giải phẫu`,
+                      )}
                     </span>
                   </div>
                 ) : (
@@ -523,22 +530,23 @@ export function MeshViewer({
                       <strong>{measurement.toFixed(2)} mm</strong>
                       <span>
                         {mode === "distance"
-                          ? "Đường thẳng · chọn lại để đo mới"
-                          : "Đường thẳng"}
+                          ? t("Direct · pick again for a new measurement", "Đường thẳng · chọn lại để đo mới")
+                          : t("Direct", "Đường thẳng")}
                       </span>
                     </div>
                     {mode === "polyline" && polyline !== null && (
                       <div className="readout">
                         <strong>{polyline.toFixed(2)} mm</strong>
-                        <span>Đường gấp khúc · {pointCount} điểm</span>
+                        <span>{t(`Polyline · ${pointCount} points`, `Đường gấp khúc · ${pointCount} điểm`)}</span>
                       </div>
                     )}
                   </>
                 )
               ) : (
                 <span>
-                  Chọn {pointCount === 0 ? "điểm đầu tiên" : "điểm thứ hai"}{" "}
-                  trên bề mặt mô hình.
+                  {pointCount === 0
+                    ? t("Click the first point on the model surface.", "Chọn điểm đầu tiên trên bề mặt mô hình.")
+                    : t("Click the second point on the model surface.", "Chọn điểm thứ hai trên bề mặt mô hình.")}
                 </span>
               )}
             </div>
@@ -550,7 +558,7 @@ export function MeshViewer({
                 onClick={() => actions.current?.clear()}
               >
                 <Eraser />
-                Xóa điểm
+                {t("Clear points", "Xóa điểm")}
               </button>
             </div>
           </div>
@@ -558,17 +566,17 @@ export function MeshViewer({
           !loading &&
           !error && (
             <div className="viewer-caption" aria-hidden="true">
-              Kéo để xoay · Cuộn để phóng · Chuột phải để di chuyển
+              {t("Drag to orbit · Scroll to zoom · Right-click to pan", "Kéo để xoay · Cuộn để phóng · Chuột phải để di chuyển")}
             </div>
           )
         )}
       </div>
       {measuring && mode !== "distance" && (
         <p className="clinical-note mt-3">
-          Chọn lần lượt các điểm trên mô hình (tối đa 64). Đường gấp khúc nối
-          các điểm bằng đoạn thẳng, không tính đường ngắn nhất trên bề mặt. Diện
-          tích là ước lượng chiếu của đa giác có thứ tự, không tự nhận diện vùng
-          vạt và không dùng cho quyết định phẫu thuật.
+          {t(
+            "Select points sequentially on the model (max 64). Polyline connects points with straight segments rather than geodesic paths. Area is an ordered projected polygon estimate and is not intended for surgical decisions.",
+            "Chọn lần lượt các điểm trên mô hình (tối đa 64). Đường gấp khúc nối các điểm bằng đoạn thẳng, không tính đường ngắn nhất trên bề mặt. Diện tích là ước lượng chiếu của đa giác có thứ tự, không tự nhận diện vùng vạt và không dùng cho quyết định phẫu thuật.",
+          )}
         </p>
       )}
     </div>

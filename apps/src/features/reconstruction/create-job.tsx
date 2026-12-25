@@ -16,6 +16,7 @@ import { json, uploadJson, type UploadProgress } from "@/shared/api/client";
 import { jobsPath } from "@/shared/api/jobs";
 import { type Job, type JobDetail, type Options, type Capabilities } from "@/shared/api/types";
 import { bytes } from "@/shared/lib/utils";
+import { tx, useLocale } from "@/shared/i18n/locale";
 
 type UploadOptions = Pick<Options, "engine" | "preset">;
 type CreateMode = "video" | "meshes";
@@ -38,20 +39,23 @@ function inferMeshModelType(files: File[], projectName: string): Exclude<MeshMod
   return "cbct";
 }
 
-const MODEL_TYPE_META: Record<Exclude<MeshModelType, "auto">, { label: string; colorDesc: string; swatch: string }> = {
+const MODEL_TYPE_META: Record<Exclude<MeshModelType, "auto">, { label: string; colorDescEn: string; colorDescVi: string; swatch: string }> = {
   facial: {
     label: "Facial Scan",
-    colorDesc: "Màu ảnh thật / RGB gốc của khuôn mặt",
+    colorDescEn: "Original photo texture (UV) / RGB face color",
+    colorDescVi: "Màu ảnh thật / RGB gốc của khuôn mặt",
     swatch: "linear-gradient(135deg,#F0C4AE,#C88A72)",
   },
   cbct: {
-    label: "CTCB / CT",
-    colorDesc: "Mặc định: Màu Xương Thực Tế (vân xương ngà CT)",
+    label: "CBCT / CT",
+    colorDescEn: "Default: Realistic Bone (CT ivory texture)",
+    colorDescVi: "Mặc định: Màu Xương Thực Tế (vân xương ngà CT)",
     swatch: "linear-gradient(135deg,#EFE6D2,#D0BC95)",
   },
   ios: {
-    label: "IOS (Trong miệng)",
-    colorDesc: "Mặc định: Màu Invisalign (nướu đỏ hồng + men răng sáng)",
+    label: "IOS (Intraoral)",
+    colorDescEn: "Default: Invisalign (coral-pink gingiva + bright enamel)",
+    colorDescVi: "Mặc định: Màu Invisalign (nướu đỏ hồng + men răng sáng)",
     swatch: "linear-gradient(135deg,#CC3F42 48%,#F7F3EA 52%)",
   },
 };
@@ -90,7 +94,7 @@ function fileBadge(name: string): string {
 export function CreateJob({
   inline = false,
   initialMode = "video",
-  triggerLabel = "Tạo dự án",
+  triggerLabel,
   triggerVariant = "default",
   onCreated,
 }: {
@@ -100,6 +104,8 @@ export function CreateJob({
   triggerVariant?: "default" | "outline";
   onCreated?: (job: Job) => void;
 } = {}) {
+  const { isEn, t } = useLocale();
+  const effectiveTriggerLabel = triggerLabel ?? t("New Project", "Tạo dự án");
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<CreateMode>(initialMode);
   const [projectName, setProjectName] = useState("");
@@ -169,7 +175,7 @@ export function CreateJob({
         }
       }
 
-      if (!file) throw new Error("Chọn video trước khi tạo phiên.");
+      if (!file) throw new Error(t("Select a video before starting.", "Chọn video trước khi tạo phiên."));
       const body = new FormData();
       body.append("project_name", projectName.trim());
       if (patientName.trim()) body.append("patient_name", patientName.trim());
@@ -239,7 +245,10 @@ export function CreateJob({
     const added = Array.from(incoming);
     const bad = added.find((f) => !allowedMeshRe.test(f.name));
     if (bad) {
-      setValidation(new Error(`Định dạng không hỗ trợ: ${bad.name}. Chỉ nhận STL, PLY, OBJ, MTL, PNG, JPG, WEBP.`));
+      setValidation(new Error(t(
+        `Unsupported format: ${bad.name}. Only STL, PLY, OBJ, MTL, PNG, JPG, WEBP are accepted.`,
+        `Định dạng không hỗ trợ: ${bad.name}. Chỉ nhận STL, PLY, OBJ, MTL, PNG, JPG, WEBP.`,
+      )));
       return;
     }
     setMeshFiles((prev) => {
@@ -250,7 +259,10 @@ export function CreateJob({
         }
       }
       if (next.length > maxMeshFiles) {
-        setValidation(new Error(`Chỉ cho phép tối đa ${maxMeshFiles} tệp mỗi lần.`));
+        setValidation(new Error(t(
+          `Up to ${maxMeshFiles} files are allowed per import.`,
+          `Chỉ cho phép tối đa ${maxMeshFiles} tệp mỗi lần.`,
+        )));
         return next.slice(0, maxMeshFiles);
       }
       return next;
@@ -274,25 +286,25 @@ export function CreateJob({
     setValidation(undefined);
     setCancelled(false);
     try {
-      if (!projectName.trim()) throw new Error("Nhập tên dự án.");
+      if (!projectName.trim()) throw new Error(t("Enter a project name.", "Nhập tên dự án."));
       if (mode === "meshes") {
-        if (meshFiles.length === 0) throw new Error("Vui lòng chọn ít nhất một tệp 3D (STL, PLY hoặc OBJ).");
+        if (meshFiles.length === 0) throw new Error(t("Please select at least one 3D file (STL, PLY, or OBJ).", "Vui lòng chọn ít nhất một tệp 3D (STL, PLY hoặc OBJ)."));
         if (!meshFiles.some((f) => primaryMeshRe.test(f.name))) {
-          throw new Error("Cần ít nhất một tệp lưới 3D chính (.stl, .ply hoặc .obj).");
+          throw new Error(t("At least one primary 3D mesh (.stl, .ply, or .obj) is required.", "Cần ít nhất một tệp lưới 3D chính (.stl, .ply hoặc .obj)."));
         }
         const totalSize = meshFiles.reduce((sum, f) => sum + f.size, 0);
         if (totalSize > maxMeshBytes) {
-          throw new Error("Tổng dung lượng các tệp 3D vượt 200 MB.");
+          throw new Error(t("Total 3D file size exceeds 200 MB.", "Tổng dung lượng các tệp 3D vượt 200 MB."));
         }
         mutation.mutate();
         return;
       }
-      if (!file) throw new Error("Vui lòng chọn video.");
+      if (!file) throw new Error(t("Please select a video.", "Vui lòng chọn video."));
       if (!uploadName(file))
-        throw new Error("Chỉ hỗ trợ video MP4, MOV hoặc AVI.");
+        throw new Error(t("Only MP4, MOV, or AVI videos are supported.", "Chỉ hỗ trợ video MP4, MOV hoặc AVI."));
       if (file.size > 1024 * 1024 * 1024)
         throw new Error(
-          "Video vượt 1 GB. Kiểm tra giới hạn upload trên máy chủ.",
+          t("Video exceeds 1 GB. Check server upload limits.", "Video vượt 1 GB. Kiểm tra giới hạn upload trên máy chủ."),
         );
       mutation.mutate();
     } catch (e) {
@@ -310,7 +322,7 @@ export function CreateJob({
 
   const form = (
     <form onSubmit={submit} className="reconstruction-form">
-      <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-muted/50 p-1" role="tablist" aria-label="Nguồn dữ liệu 3D">
+      <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-muted/50 p-1" role="tablist" aria-label={t("3D data source", "Nguồn dữ liệu 3D")}>
         <button
           type="button"
           role="tab"
@@ -324,7 +336,7 @@ export function CreateJob({
           }`}
         >
           <Camera className="size-4" aria-hidden="true" />
-          Từ video ArUco
+          {t("From ArUco Video", "Từ video ArUco")}
         </button>
         <button
           type="button"
@@ -339,13 +351,13 @@ export function CreateJob({
           }`}
         >
           <Box className="size-4" aria-hidden="true" />
-          Tải file 3D (STL / PLY / OBJ)
+          {t("Import 3D Files (STL / PLY / OBJ)", "Tải file 3D (STL / PLY / OBJ)")}
         </button>
       </div>
 
       <fieldset disabled={mutation.isPending} className="reconstruction-fields">
         <div className="form-grid">
-          <Field label="Tên dự án" id="project-name">
+          <Field label={t("Project name", "Tên dự án")} id="project-name">
             <Input
               id="project-name"
               value={projectName}
@@ -354,7 +366,7 @@ export function CreateJob({
               onChange={(e) => setProjectName(e.target.value)}
             />
           </Field>
-          <Field label="Tên bệnh nhân (tùy chọn)" id="patient-name">
+          <Field label={t("Patient name (optional)", "Tên bệnh nhân (tùy chọn)")} id="patient-name">
             <Input
               id="patient-name"
               value={patientName}
@@ -369,7 +381,7 @@ export function CreateJob({
           <>
             <div className="field">
               <label htmlFor="video" className="text-sm font-medium" id="video-label">
-                Video quét khuôn mặt
+                {t("Facial scan video", "Video quét khuôn mặt")}
               </label>
               <div className="reconstruction-file">
                 {/* Touch devices: record straight from the back camera. */}
@@ -380,12 +392,12 @@ export function CreateJob({
                   className="sr-only"
                   accept="video/*"
                   capture="environment"
-                  aria-label="Quay video"
+                  aria-label={t("Record video", "Quay video")}
                   onChange={(e) => chooseFile(e.target.files?.[0])}
                 />
                 <label htmlFor="video-record" className="reconstruction-file-record">
                   <Camera aria-hidden="true" />
-                  Quay video
+                  {t("Record video", "Quay video")}
                 </label>
                 <input
                   ref={videoInput}
@@ -402,18 +414,18 @@ export function CreateJob({
                   <span className="reconstruction-file-copy">
                     {file && <strong title={file.name}>{file.name}</strong>}
                     <span id="video-hint" className="hint">
-                      {file ? bytes(file.size) : "MP4, MOV hoặc AVI. Tối đa 1 GB."}
+                      {file ? bytes(file.size) : t("MP4, MOV, or AVI. Max 1 GB.", "MP4, MOV hoặc AVI. Tối đa 1 GB.")}
                     </span>
                   </span>
                   <span className="reconstruction-file-action">
-                    {file ? "Đổi video" : "Chọn video"}
-                    {!file && <span className="touch-only"> có sẵn</span>}
+                    {file ? t("Change video", "Đổi video") : t("Choose video", "Chọn video")}
+                    {!file && <span className="touch-only">{t(" from device", " có sẵn")}</span>}
                   </span>
                 </label>
               </div>
             </div>
             <div className="form-grid">
-              <Field label="Bộ xử lý" id="engine">
+              <Field label={t("Processor", "Bộ xử lý")} id="engine">
                 <select
                   id="engine"
                   value={options.engine}
@@ -423,11 +435,11 @@ export function CreateJob({
                 >
                   <option value="cpu">CPU</option>
                   <option value="gpu" disabled={!gpu?.available}>
-                    GPU NVIDIA CUDA{!gpu?.available ? " (không khả dụng)" : ""}
+                    GPU NVIDIA CUDA{!gpu?.available ? t(" (unavailable)", " (không khả dụng)") : ""}
                   </option>
                 </select>
               </Field>
-              <Field label="Mức xử lý" id="preset">
+              <Field label={t("Quality preset", "Mức xử lý")} id="preset">
                 <select
                   id="preset"
                   value={options.preset}
@@ -435,21 +447,21 @@ export function CreateJob({
                     patch({ preset: e.target.value as Options["preset"] })
                   }
                 >
-                  <option value="fast">Nhanh</option>
-                  <option value="balanced">Cân bằng</option>
-                  <option value="deep">Chuyên sâu (khuyến nghị)</option>
-                  <option value="max">Tối đa 4K (chậm hơn)</option>
+                  <option value="fast">{t("Fast", "Nhanh")}</option>
+                  <option value="balanced">{t("Balanced", "Cân bằng")}</option>
+                  <option value="deep">{t("Deep (recommended)", "Chuyên sâu (khuyến nghị)")}</option>
+                  <option value="max">{t("Max 4K (slower)", "Tối đa 4K (chậm hơn)")}</option>
                 </select>
               </Field>
             </div>
             {cpu?.reason && !cpu.available && (
               <p role="alert" className="text-destructive text-sm">
-                CPU chưa sẵn sàng: {cpu.reason}
+                {t(`CPU unavailable: ${cpu.reason}`, `CPU chưa sẵn sàng: ${cpu.reason}`)}
               </p>
             )}
             {capabilities.isError && (
               <p className="hint">
-                Chưa xác định được GPU. Chỉ cho phép chọn CPU.
+                {t("Could not detect GPU. Only CPU is available.", "Chưa xác định được GPU. Chỉ cho phép chọn CPU.")}
               </p>
             )}
           </>
@@ -457,7 +469,7 @@ export function CreateJob({
           <>
             <div className="field">
               <label htmlFor="mesh-files" className="text-sm font-medium" id="mesh-files-label">
-                Tệp 3D (CBCT, Facial Scan, IOS)
+                {t("3D Files (CBCT, Facial Scan, IOS)", "Tệp 3D (CBCT, Facial Scan, IOS)")}
               </label>
               <input
                 ref={meshInput}
@@ -477,20 +489,23 @@ export function CreateJob({
                 <span className="reconstruction-file-copy">
                   <strong>
                     {meshFiles.length > 0
-                      ? `Đã chọn ${meshFiles.length} tệp (${bytes(totalMeshBytes)})`
-                      : "Chọn một hoặc nhiều tệp 3D"}
+                      ? t(`${meshFiles.length} files selected (${bytes(totalMeshBytes)})`, `Đã chọn ${meshFiles.length} tệp (${bytes(totalMeshBytes)})`)
+                      : t("Select one or more 3D files", "Chọn một hoặc nhiều tệp 3D")}
                   </strong>
                   <span id="mesh-files-hint" className="hint">
-                    Hỗ trợ STL, PLY, OBJ kèm MTL / texture (PNG, JPG, WEBP). Tối đa {maxMeshFiles} tệp, tổng 200 MB.
+                    {t(
+                      `Supports STL, PLY, OBJ with MTL / textures (PNG, JPG, WEBP). Up to ${maxMeshFiles} files, 200 MB total.`,
+                      `Hỗ trợ STL, PLY, OBJ kèm MTL / texture (PNG, JPG, WEBP). Tối đa ${maxMeshFiles} tệp, tổng 200 MB.`,
+                    )}
                   </span>
                 </span>
                 <span className="reconstruction-file-action inline-flex items-center gap-1">
                   <Upload className="size-3.5" aria-hidden="true" />
-                  {meshFiles.length > 0 ? "Thêm tệp" : "Chọn tệp"}
+                  {meshFiles.length > 0 ? t("Add files", "Thêm tệp") : t("Choose files", "Chọn tệp")}
                 </span>
               </label>
               {meshFiles.length > 0 && (
-                <ul className="mt-2 max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-border bg-muted/30 p-2" aria-label="Danh sách tệp 3D đã chọn">
+                <ul className="mt-2 max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-border bg-muted/30 p-2" aria-label={t("Selected 3D files", "Danh sách tệp 3D đã chọn")}>
                   {meshFiles.map((f, idx) => (
                     <li
                       key={`${f.name}-${f.size}-${idx}`}
@@ -506,7 +521,7 @@ export function CreateJob({
                       <button
                         type="button"
                         onClick={() => removeMeshFile(idx)}
-                        aria-label={`Xóa ${f.name}`}
+                        aria-label={t(`Remove ${f.name}`, `Xóa ${f.name}`)}
                         className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-destructive"
                       >
                         <X className="size-3.5" aria-hidden="true" />
@@ -518,17 +533,17 @@ export function CreateJob({
             </div>
             <div className="field">
               <label htmlFor="mesh-model-type" className="text-sm font-medium">
-                Loại dữ liệu 3D (màu mặc định khi mở Studio)
+                {t("3D Modality (default color in Studio)", "Loại dữ liệu 3D (màu mặc định khi mở Studio)")}
               </label>
               <select
                 id="mesh-model-type"
                 value={meshModelType}
                 onChange={(e) => setMeshModelType(e.target.value as MeshModelType)}
               >
-                <option value="auto">Tự động phát hiện theo tên / tệp</option>
-                <option value="facial">Facial Scan — Màu ảnh thật / da mặt</option>
-                <option value="cbct">CTCB / CT — Màu Xương Thực Tế</option>
-                <option value="ios">IOS (Trong miệng) — Màu răng &amp; nướu Invisalign</option>
+                <option value="auto">{t("Auto-detect from file name / type", "Tự động phát hiện theo tên / tệp")}</option>
+                <option value="facial">{t("Facial Scan — Original photo / skin texture", "Facial Scan — Màu ảnh thật / da mặt")}</option>
+                <option value="cbct">{t("CBCT / CT — Realistic Bone", "CTCB / CT — Màu Xương Thực Tế")}</option>
+                <option value="ios">{t("IOS (Intraoral) — Invisalign teeth & gingiva", "IOS (Trong miệng) — Màu răng & nướu Invisalign")}</option>
               </select>
               <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
                 <span
@@ -537,42 +552,47 @@ export function CreateJob({
                   style={{ background: resolvedMeta.swatch }}
                 />
                 <span>
-                  {meshModelType === "auto" ? `Tự nhận diện: ${resolvedMeta.label} · ` : `${resolvedMeta.label} · `}
-                  <strong className="font-medium text-foreground">{resolvedMeta.colorDesc}</strong>
+                  {meshModelType === "auto"
+                    ? `${t("Detected", "Tự nhận diện")}: ${resolvedMeta.label} · `
+                    : `${resolvedMeta.label} · `}
+                  <strong className="font-medium text-foreground">{isEn ? resolvedMeta.colorDescEn : resolvedMeta.colorDescVi}</strong>
                 </span>
               </div>
             </div>
             <div className="form-grid">
-              <Field label="Đơn vị kích thước" id="mesh-unit">
+              <Field label={t("Scale unit", "Đơn vị kích thước")} id="mesh-unit">
                 <select
                   id="mesh-unit"
                   value={meshUnit}
                   onChange={(e) => setMeshUnit(e.target.value as MeshUnit)}
                 >
-                  <option value="auto">Tự động nhận diện (mm / m)</option>
-                  <option value="mm">Milimét (mm — CBCT / IOS)</option>
-                  <option value="cm">Centimét (cm)</option>
-                  <option value="m">Mét (m — iOS / Scaniverse)</option>
+                  <option value="auto">{t("Auto-detect (mm / m)", "Tự động nhận diện (mm / m)")}</option>
+                  <option value="mm">{t("Millimetres (mm — CBCT / IOS)", "Milimét (mm — CBCT / IOS)")}</option>
+                  <option value="cm">{t("Centimetres (cm)", "Centimét (cm)")}</option>
+                  <option value="m">{t("Metres (m — iOS / Scaniverse)", "Mét (m — iOS / Scaniverse)")}</option>
                 </select>
               </Field>
-              <Field label="Chuẩn hóa hướng xoay" id="mesh-orientation">
+              <Field label={t("Orientation normalization", "Chuẩn hóa hướng xoay")} id="mesh-orientation">
                 <select
                   id="mesh-orientation"
                   value={meshOrientation}
                   onChange={(e) => setMeshOrientation(e.target.value as MeshOrientation)}
                 >
-                  <option value="auto">Tự động chuẩn hóa Trên/Dưới · Trái/Phải · Trước</option>
-                  <option value="dicom_lps">CBCT / DICOM chuẩn LPS (Z-lên, mặt -Y)</option>
-                  <option value="dicom_ras">3DSlicer / NIfTI chuẩn RAS (Z-lên, mặt +Y)</option>
-                  <option value="opencv">Camera / OpenCV (Y-xuống, mặt -Z)</option>
-                  <option value="yup_back_z">Y-lên, mặt hướng -Z (quay 180°)</option>
-                  <option value="zup_front_x">Z-lên, mặt hướng +X</option>
-                  <option value="none">Giữ nguyên trục gốc (không xoay)</option>
+                  <option value="auto">{t("Auto-align Up/Down · Left/Right · Front", "Tự động chuẩn hóa Trên/Dưới · Trái/Phải · Trước")}</option>
+                  <option value="dicom_lps">{t("CBCT / DICOM LPS (Z-up, front -Y)", "CBCT / DICOM chuẩn LPS (Z-lên, mặt -Y)")}</option>
+                  <option value="dicom_ras">{t("3DSlicer / NIfTI RAS (Z-up, front +Y)", "3DSlicer / NIfTI chuẩn RAS (Z-lên, mặt +Y)")}</option>
+                  <option value="opencv">{t("Camera / OpenCV (Y-down, front -Z)", "Camera / OpenCV (Y-xuống, mặt -Z)")}</option>
+                  <option value="yup_back_z">{t("Y-up, front -Z (rotate 180°)", "Y-lên, mặt hướng -Z (quay 180°)")}</option>
+                  <option value="zup_front_x">{t("Z-up, front +X", "Z-lên, mặt hướng +X")}</option>
+                  <option value="none">{t("Keep original axes (no rotation)", "Giữ nguyên trục gốc (không xoay)")}</option>
                 </select>
               </Field>
             </div>
             <p className="hint">
-              Có thể chọn lần lượt từ nhiều thư mục (ví dụ: xương CBCT .stl + cung răng IOS .ply + da mặt .obj/.png). Mô hình được xoay cứng theo chuẩn Trên/Dưới/Trái/Phải/Trước (không lật gương), giữ đồng trục giữa các lớp; lưới quá nặng (&gt; 65.000 mặt) sẽ tự động tối ưu QEM để vẽ phác họa mượt 60 FPS.
+              {t(
+                "You can pick files from multiple folders (e.g., CBCT bone .stl + IOS arch .ply + face .obj/.png). Models are rigidly oriented (no mirroring) while preserving co-registration; dense meshes (> 65,000 faces) are automatically QEM-decimated for smooth 60 FPS sketching.",
+                "Có thể chọn lần lượt từ nhiều thư mục (ví dụ: xương CBCT .stl + cung răng IOS .ply + da mặt .obj/.png). Mô hình được xoay cứng theo chuẩn Trên/Dưới/Trái/Phải/Trước (không lật gương), giữ đồng trục giữa các lớp; lưới quá nặng (> 65.000 mặt) sẽ tự động tối ưu QEM để vẽ phác họa mượt 60 FPS.",
+              )}
             </p>
           </>
         )}
@@ -582,20 +602,22 @@ export function CreateJob({
       )}
       {cancelled && (
         <p className="hint" role="status">
-          {mode === "meshes" ? "Đã hủy tải tệp 3D." : 'Đã hủy tải video. Bấm "Tái tạo" để tải lại.'}
+          {mode === "meshes"
+            ? t("3D file upload cancelled.", "Đã hủy tải tệp 3D.")
+            : t('Video upload cancelled. Click "Reconstruct" to try again.', 'Đã hủy tải video. Bấm "Tái tạo" để tải lại.')}
         </p>
       )}
       {progress ? (
         <UploadStatus
           progress={progress}
-          label={mode === "meshes" ? "tệp 3D" : "video"}
-          processingLabel={mode === "meshes" ? "Đang gộp và chuẩn bị 3D Studio…" : "Máy chủ đang nhận video…"}
+          label={mode === "meshes" ? t("3D files", "tệp 3D") : "video"}
+          processingLabel={mode === "meshes" ? t("Merging and preparing 3D Studio…", "Đang gộp và chuẩn bị 3D Studio…") : t("Server is receiving video…", "Máy chủ đang nhận video…")}
           onCancel={() => uploading.current?.abort()}
         />
       ) : (
         <div className="reconstruction-form-actions">
           <Button type="submit" disabled={mutation.isPending || engineUnavailable}>
-            {mode === "meshes" ? "Mở trong 3D Studio" : "Tái tạo"}
+            {mode === "meshes" ? t("Open in 3D Studio", "Mở trong 3D Studio") : t("Reconstruct", "Tái tạo")}
           </Button>
         </div>
       )}
@@ -619,18 +641,18 @@ export function CreateJob({
       <DialogTrigger asChild>
         <Button variant={triggerVariant} className="h-10">
           {initialMode === "meshes" ? <Upload aria-hidden="true" /> : <Plus aria-hidden="true" />}
-          {triggerLabel}
+          {effectiveTriggerLabel}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <div>
           <DialogTitle className="text-2xl font-semibold">
-            {mode === "meshes" ? "Nhập dữ liệu 3D hội chẩn" : "Tái tạo từ video"}
+            {mode === "meshes" ? t("Import 3D Models", "Nhập dữ liệu 3D hội chẩn") : t("Reconstruct from Video", "Tái tạo từ video")}
           </DialogTitle>
           <DialogDescription className="mt-2 text-muted-foreground">
             {mode === "meshes"
-              ? "Tải trực tiếp STL, PLY, OBJ từ CBCT, Facial Scan hoặc IOS để mở ngay trong 3D Studio."
-              : "Dùng video quay nhiều góc với marker ArUco."}
+              ? t("Upload STL, PLY, or OBJ files from CBCT, Facial Scan, or IOS directly into 3D Studio.", "Tải trực tiếp STL, PLY, OBJ từ CBCT, Facial Scan hoặc IOS để mở ngay trong 3D Studio.")
+              : t("Use a multi-view video recorded with ArUco markers.", "Dùng video quay nhiều góc với marker ArUco.")}
           </DialogDescription>
         </div>
         {form}
@@ -650,19 +672,20 @@ function UploadStatus({
   processingLabel: string;
   onCancel(): void;
 }) {
+  const { t } = useLocale();
   const total = Math.max(progress.total, 1);
   const percent = Math.min(100, Math.floor((progress.loaded / total) * 100));
   const sent = progress.loaded >= progress.total && progress.total > 0;
   return (
     <div className="upload-status" role="status" aria-live="polite">
       <div className="upload-status-line">
-        <strong>{sent ? processingLabel : `Đang tải ${label} lên · ${percent}%`}</strong>
+        <strong>{sent ? processingLabel : t(`Uploading ${label} · ${percent}%`, `Đang tải ${label} lên · ${percent}%`)}</strong>
         <span className="hint">{bytes(progress.loaded)} / {bytes(progress.total)}</span>
       </div>
-      <progress value={progress.loaded} max={total} aria-label={`Tiến độ tải ${label}`} />
-      <p className="hint">Giữ trang này mở và không khóa màn hình cho tới khi tải xong.</p>
+      <progress value={progress.loaded} max={total} aria-label={t(`Upload progress ${label}`, `Tiến độ tải ${label}`)} />
+      <p className="hint">{t("Keep this tab open and unlocked until the upload finishes.", "Giữ trang này mở và không khóa màn hình cho tới khi tải xong.")}</p>
       <div className="reconstruction-form-actions">
-        <Button type="button" variant="outline" onClick={onCancel} disabled={sent}>Hủy tải</Button>
+        <Button type="button" variant="outline" onClick={onCancel} disabled={sent}>{t("Cancel upload", "Hủy tải")}</Button>
       </div>
     </div>
   );

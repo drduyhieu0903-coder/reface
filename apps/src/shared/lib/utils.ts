@@ -1,6 +1,7 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import type { Job } from "@/shared/api/types";
+import { tx } from "@/shared/i18n/locale";
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
@@ -55,7 +56,7 @@ const projectDay = new Intl.DateTimeFormat("en-GB", {
 
 export function projectName(job: Pick<Job, "id" | "project_name" | "created_at">) {
   return job.project_name?.trim()
-    || `Bản quét ${parseDate(job.created_at) ? `${projectDay.format(parseDate(job.created_at)!)} · ` : ""}${job.id.slice(0, 8).toUpperCase()}`;
+    || `${tx("Scan", "Bản quét")} ${parseDate(job.created_at) ? `${projectDay.format(parseDate(job.created_at)!)} · ` : ""}${job.id.slice(0, 8).toUpperCase()}`;
 }
 
 /** Accent-insensitive text for Vietnamese search: "nguyen" finds "Nguyễn". */
@@ -71,15 +72,17 @@ export function matchesSearch(query: string, fields: (string | null | undefined)
   return terms.every((term) => text.includes(term));
 }
 
-/** Wall time between two timestamps: "45 giây", "12 phút", "1 giờ 5 phút"; null when unknown. */
+/** Wall time between two timestamps: "45s", "12 min", "1h 5m" (or Vietnamese when locale is "vi"); null when unknown. */
 export function duration(start: string | null | undefined, end: string | null | undefined) {
   const from = parseDate(start);
   const to = parseDate(end);
   if (!from || !to || to < from) return null;
   const seconds = Math.round((to.getTime() - from.getTime()) / 1000);
-  if (seconds < 60) return `${seconds} giây`;
+  if (seconds < 60) return tx(`${seconds}s`, `${seconds} giây`);
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} phút`;
+  if (minutes < 60) return tx(`${minutes} min`, `${minutes} phút`);
   const hours = Math.floor(minutes / 60);
-  return minutes % 60 ? `${hours} giờ ${minutes % 60} phút` : `${hours} giờ`;
+  return minutes % 60
+    ? tx(`${hours}h ${minutes % 60}m`, `${hours} giờ ${minutes % 60} phút`)
+    : tx(`${hours}h`, `${hours} giờ`);
 }

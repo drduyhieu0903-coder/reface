@@ -8,6 +8,7 @@ import { jobsPath, activeJob } from "@/shared/api/jobs";
 import { type JobDetail, type OutputFile } from "@/shared/api/types";
 import { RunPanel, useRunWatch } from "./run-panel";
 import { bytes, date, engineLabel, projectName } from "@/shared/lib/utils";
+import { translateApiError, useLocale } from "@/shared/i18n/locale";
 import {
   PageHeader,
   Loading,
@@ -28,6 +29,7 @@ import {
 // three.js is heavy: load it only when a finished case opens.
 const MeshViewer = lazy(() => import("@/features/viewer3d").then((m) => ({ default: m.MeshViewer })));
 export function JobDetailPage() {
+  const { locale, t } = useLocale();
   const { jobId } = useParams({ strict: false }) as { jobId: string };
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -74,28 +76,31 @@ export function JobDetailPage() {
     <div className="job-detail">
       <Link to="/history" className="back-link">
         <ArrowLeft size={16} />
-        Hoạt động xử lý
+        {t("Activity", "Hoạt động xử lý")}
       </Link>
       <PageHeader
         title={projectName(job)}
-        description={`Tạo lúc ${date(job.created_at)}`}
+        description={t(`Created ${date(job.created_at)}`, `Tạo lúc ${date(job.created_at)}`)}
         action={
           <div className="flex flex-wrap gap-2">
             {job.can_delete && activeJob(job) && <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button variant="outline" disabled={cancel.isPending || remove.isPending}>
                   <Ban />
-                  Hủy xử lý
+                  {t("Cancel", "Hủy xử lý")}
                 </Button>
               </AlertDialogTrigger>
               <AlertDialogContent>
-                <AlertDialogTitle className="text-xl font-semibold">Hủy xử lý phiên này?</AlertDialogTitle>
+                <AlertDialogTitle className="text-xl font-semibold">{t("Cancel this case?", "Hủy xử lý phiên này?")}</AlertDialogTitle>
                 <AlertDialogDescription className="text-muted-foreground">
-                  Tác vụ sẽ dừng lại nhưng phiên và video {job.input_filename} vẫn được giữ trong danh sách.
+                  {t(
+                    `Processing will stop, while the case and source file ${job.input_filename} remain in your list.`,
+                    `Tác vụ sẽ dừng lại nhưng phiên và video ${job.input_filename} vẫn được giữ trong danh sách.`,
+                  )}
                 </AlertDialogDescription>
                 <div className="flex justify-end gap-2">
-                  <AlertDialogCancel>Tiếp tục xử lý</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => cancel.mutate()}>Hủy xử lý</AlertDialogAction>
+                  <AlertDialogCancel>{t("Keep running", "Tiếp tục xử lý")}</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => cancel.mutate()}>{t("Cancel", "Hủy xử lý")}</AlertDialogAction>
                 </div>
               </AlertDialogContent>
             </AlertDialog>}
@@ -103,26 +108,28 @@ export function JobDetailPage() {
               <AlertDialogTrigger asChild>
                 <Button variant={activeJob(job) ? "ghost" : "outline"} className={activeJob(job) ? "text-destructive" : undefined} disabled={remove.isPending}>
                   <Trash2 />
-                  Xóa phiên
+                  {t("Delete case", "Xóa phiên")}
                 </Button>
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogTitle className="text-xl font-semibold">
                   {activeJob(job)
-                    ? "Hủy xử lý và xóa phiên?"
-                    : "Xóa vĩnh viễn phiên này?"}
+                    ? t("Cancel and delete case?", "Hủy xử lý và xóa phiên?")
+                    : t("Delete this case permanently?", "Xóa vĩnh viễn phiên này?")}
                 </AlertDialogTitle>
                 <AlertDialogDescription className="text-muted-foreground">
                   {activeJob(job)
-                    ? "Tác vụ đang chờ hoặc đang chạy sẽ bị dừng. "
+                    ? t("Any queued or running job will stop. ", "Tác vụ đang chờ hoặc đang chạy sẽ bị dừng. ")
                     : ""}
-                  Video và toàn bộ kết quả của {job.input_filename} sẽ bị xóa.
-                  Thao tác không thể hoàn tác.
+                  {t(
+                    `The source file and all outputs for ${job.input_filename} will be deleted. This cannot be undone.`,
+                    `Video và toàn bộ kết quả của ${job.input_filename} sẽ bị xóa. Thao tác không thể hoàn tác.`,
+                  )}
                 </AlertDialogDescription>
                 <div className="flex justify-end gap-2">
-                  <AlertDialogCancel>Giữ lại</AlertDialogCancel>
+                  <AlertDialogCancel>{t("Keep", "Giữ lại")}</AlertDialogCancel>
                   <AlertDialogAction onClick={() => remove.mutate()}>
-                    Xác nhận xóa
+                    {t("Delete", "Xác nhận xóa")}
                   </AlertDialogAction>
                 </div>
               </AlertDialogContent>
@@ -132,60 +139,60 @@ export function JobDetailPage() {
       />
       {job.status !== "succeeded" && <dl className="case-meta">
         {job.patient_name && (
-          <div><dt>Bệnh nhân</dt><dd>{job.patient_name}</dd></div>
+          <div><dt>{t("Patient", "Bệnh nhân")}</dt><dd>{job.patient_name}</dd></div>
         )}
-        <div><dt>Video nguồn</dt><dd>{job.input_filename}</dd></div>
-        <div><dt>Cấu hình</dt><dd className="mono">{engineLabel(job.options)}</dd></div>
-        <div><dt>Mã phiên</dt><dd className="mono">{job.id}</dd></div>
+        <div><dt>{t("Source", "Video nguồn")}</dt><dd>{job.input_filename}</dd></div>
+        <div><dt>{t("Config", "Cấu hình")}</dt><dd className="mono">{engineLabel(job.options)}</dd></div>
+        <div><dt>{t("Case ID", "Mã phiên")}</dt><dd className="mono">{job.id}</dd></div>
       </dl>}
       {remove.isError && <ErrorMessage error={remove.error} />}
       {cancel.isError && <ErrorMessage error={cancel.error} />}
       {!activeJob(job) && job.status !== "succeeded" && <div className="job-status-band">
         <Status job={job} />
-        {job.finished_at && <span>Hoàn thành lúc {date(job.finished_at)}</span>}
+        {job.finished_at && <span>{t(`Finished ${date(job.finished_at)}`, `Hoàn thành lúc ${date(job.finished_at)}`)}</span>}
       </div>}
       {activeJob(job) && <RunPanel job={job} />}
       {job.error && (
         <div className="mb-6">
-          <ErrorMessage error={new Error(job.error.message)} />
+          <ErrorMessage error={new Error(translateApiError(job.error.code, job.error.message, locale))} />
           <details className="technical-error">
-            <summary>Chi tiết kỹ thuật · {job.error.code}</summary>
+            <summary>{t("Technical details", "Chi tiết kỹ thuật")} · {job.error.code}</summary>
             <pre>{JSON.stringify(job.error.detail, null, 2)}</pre>
           </details>
         </div>
       )}
       {job.status === "cancelled" && (
         <p className="clinical-note">
-          Phiên này đã bị hủy; không có kết quả hoàn chỉnh.
+          {t("This case was cancelled; no final output is available.", "Phiên này đã bị hủy; không có kết quả hoàn chỉnh.")}
         </p>
       )}
       {job.status === "succeeded" && (
         <div className="case-layout">
-          <section className="case-viewport" aria-label="Mô hình 3D">
+          <section className="case-viewport" aria-label={t("3D Model", "Mô hình 3D")}>
             {files.isLoading ? (
-              <div className="case-viewport-state"><Loading text="Đang tải mô hình…" /></div>
+              <div className="case-viewport-state"><Loading text={t("Loading model…", "Đang tải mô hình…")} /></div>
             ) : files.isError ? (
               <div className="case-viewport-state"><ErrorMessage error={files.error} retry={() => files.refetch()} /></div>
             ) : files.data?.items.length ? (
-              <Suspense fallback={<div className="case-viewport-state"><Loading text="Đang mở trình xem 3D…" /></div>}>
+              <Suspense fallback={<div className="case-viewport-state"><Loading text={t("Opening 3D viewer…", "Đang mở trình xem 3D…")} /></div>}>
                 <MeshViewer jobId={jobId} files={files.data.items} />
               </Suspense>
             ) : (
-              <div className="case-viewport-state"><p>Không có mô hình để hiển thị.</p></div>
+              <div className="case-viewport-state"><p>{t("No model available to display.", "Không có mô hình để hiển thị.")}</p></div>
             )}
           </section>
-          <aside className="case-rail" aria-label="Thông tin ca">
+          <aside className="case-rail" aria-label={t("Case info", "Thông tin ca")}>
             <div className="case-rail-status">
               <Status job={job} />
               {job.finished_at && <span className="hint">{date(job.finished_at)}</span>}
             </div>
             <dl className="case-facts">
               {job.patient_name && (
-                <div><dt>Bệnh nhân</dt><dd>{job.patient_name}</dd></div>
+                <div><dt>{t("Patient", "Bệnh nhân")}</dt><dd>{job.patient_name}</dd></div>
               )}
-              <div><dt>Video nguồn</dt><dd>{job.input_filename}</dd></div>
-              <div><dt>Cấu hình</dt><dd className="mono">{engineLabel(job.options)}</dd></div>
-              <div><dt>Mã phiên</dt><dd className="mono">{job.id}</dd></div>
+              <div><dt>{t("Source", "Video nguồn")}</dt><dd>{job.input_filename}</dd></div>
+              <div><dt>{t("Config", "Cấu hình")}</dt><dd className="mono">{engineLabel(job.options)}</dd></div>
+              <div><dt>{t("Case ID", "Mã phiên")}</dt><dd className="mono">{job.id}</dd></div>
             </dl>
             <div className="case-rail-actions">
               <DownloadButton
@@ -193,16 +200,16 @@ export function JobDetailPage() {
                 name={`aruco_${jobId.slice(0, 8)}.zip`}
                 variant="default"
               >
-                Tải kết quả ZIP
+                {t("Download ZIP", "Tải kết quả ZIP")}
               </DownloadButton>
               <Button asChild variant="outline">
                 <Link to="/studio/$jobId" params={{ jobId }}>
-                  Mở trong 3D Studio <ArrowUpRight aria-hidden="true" />
+                  {t("Open in 3D Studio", "Mở trong 3D Studio")} <ArrowUpRight aria-hidden="true" />
                 </Link>
               </Button>
             </div>
             <div className="case-files">
-              <h2>Tệp kết quả</h2>
+              <h2>{t("Output files", "Tệp kết quả")}</h2>
               {files.isLoading ? (
                 <Loading />
               ) : files.data?.items.length ? (
@@ -218,13 +225,13 @@ export function JobDetailPage() {
                         path={`${jobsPath}/${jobId}/files/${encodeURIComponent(file.name)}`}
                         name={file.name}
                       >
-                        Tải xuống
+                        {t("Download", "Tải xuống")}
                       </DownloadButton>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="hint">Không có tệp kết quả.</p>
+                <p className="hint">{t("No output files.", "Không có tệp kết quả.")}</p>
               )}
             </div>
           </aside>
@@ -234,15 +241,15 @@ export function JobDetailPage() {
         <section className="surface case-recovery">
           <div className="viewfinder case-recovery-frame is-dashed" aria-hidden="true"><FileBox size={28} /></div>
           <div>
-            <h2>Cách quay lại video để thử lần nữa</h2>
+            <h2>{t("How to record again for best results", "Cách quay lại video để thử lần nữa")}</h2>
             <ul>
-              <li>Quay ở nơi đủ sáng, tránh ngược sáng và bóng đổ lên mặt.</li>
-              <li>Đặt bảng marker cạnh khuôn mặt, luôn nằm trọn trong khung hình.</li>
-              <li>Di chuyển camera chậm, quanh mặt từ trái sang phải.</li>
+              <li>{t("Record in bright, even light; avoid backlight and harsh facial shadows.", "Quay ở nơi đủ sáng, tránh ngược sáng và bóng đổ lên mặt.")}</li>
+              <li>{t("Place the marker board beside the face and keep it fully inside the frame.", "Đặt bảng marker cạnh khuôn mặt, luôn nằm trọn trong khung hình.")}</li>
+              <li>{t("Move the camera slowly from left to right around the face.", "Di chuyển camera chậm, quanh mặt từ trái sang phải.")}</li>
             </ul>
             <div className="case-recovery-actions">
-              <Button asChild><Link to="/studio">Tải video khác</Link></Button>
-              <Button asChild variant="outline"><Link to="/markers">Xem hướng dẫn in marker</Link></Button>
+              <Button asChild><Link to="/studio">{t("Upload another video", "Tải video khác")}</Link></Button>
+              <Button asChild variant="outline"><Link to="/markers">{t("Marker print guide", "Xem hướng dẫn in marker")}</Link></Button>
             </div>
           </div>
         </section>
@@ -250,9 +257,9 @@ export function JobDetailPage() {
       {job.status === "cancelled" && (
         <div className="surface empty-state">
           <FileBox size={30} />
-          <h3>Chưa có kết quả để hiển thị</h3>
-          <p>Phiên đã bị hủy. Tải một video mới để tạo lại.</p>
-          <Button asChild><Link to="/studio">Về danh sách ca bệnh</Link></Button>
+          <h3>{t("No results to display", "Chưa có kết quả để hiển thị")}</h3>
+          <p>{t("This case was cancelled. Upload a new video to run again.", "Phiên đã bị hủy. Tải một video mới để tạo lại.")}</p>
+          <Button asChild><Link to="/studio">{t("Back to cases", "Về danh sách ca bệnh")}</Link></Button>
         </div>
       )}
     </div>

@@ -1,6 +1,6 @@
 
     <!DOCTYPE html>
-    <html>
+    <html lang="en">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -1317,101 +1317,101 @@
         
         <!-- TOOLBAR -->
         <div class="toolbar">
-            <button class="tool-btn active" id="t-view" onclick="selectTool('view')" title="Xoay góc nhìn">
+            <button class="tool-btn active" id="t-view" onclick="selectTool('view')" title="Rotate view">
                 <i aria-hidden="true" class="material-icons">3d_rotation</i>
-                <span class="tool-label">Góc nhìn</span>
+                <span class="tool-label">View</span>
             </button>
-            <button class="tool-btn" id="t-lighting" onclick="toggleLightingPanel()" title="Chỉnh ánh sáng và màu da">
+            <button class="tool-btn" id="t-lighting" onclick="toggleLightingPanel()" title="Adjust lighting and color">
                 <i aria-hidden="true" class="material-icons">tune</i>
-                <span class="tool-label">Ánh sáng</span>
+                <span class="tool-label">Lighting</span>
             </button>
-            <button class="tool-btn" id="t-crop" onclick="toggleCropPanel()" title="Cắt mô hình theo khung">
+            <button class="tool-btn" id="t-crop" onclick="toggleCropPanel()" title="Crop model with 3D box">
                 <i aria-hidden="true" class="material-icons">crop</i>
-                <span class="tool-label">Cắt gọt</span>
+                <span class="tool-label">Crop</span>
             </button>
-            <button class="tool-btn" id="t-heal" onclick="toggleHealPanel()" title="Vá bề mặt da">
+            <button class="tool-btn" id="t-heal" onclick="toggleHealPanel()" title="Heal surface texture">
                 <i aria-hidden="true" class="material-icons">healing</i>
-                <span class="tool-label">Vá da</span>
+                <span class="tool-label">Heal</span>
             </button>
-            <button class="tool-btn" id="t-refine" onclick="toggleRefinePanel()" title="Làm mịn và tăng mật độ lưới">
+            <button class="tool-btn" id="t-refine" onclick="toggleRefinePanel()" title="Smooth and refine mesh density">
                 <i aria-hidden="true" class="material-icons">auto_awesome</i>
-                <span class="tool-label">Làm mịn</span>
+                <span class="tool-label">Smooth</span>
             </button>
-            <button class="tool-btn" id="t-fullscreen" onclick="toggleFullScreen()" title="Toàn màn hình">
+            <button class="tool-btn" id="t-fullscreen" onclick="toggleFullScreen()" title="Fullscreen">
                 <i aria-hidden="true" class="material-icons" id="fullscreen-icon">fullscreen</i>
-                <span class="tool-label">Toàn màn hình</span>
+                <span class="tool-label">Fullscreen</span>
             </button>
             <div class="divider"></div>
-            <button class="tool-btn" id="t-brush" onclick="selectTool('brush')" title="Vẽ trên mô hình">
+            <button class="tool-btn" id="t-brush" onclick="selectTool('brush')" title="Draw on model">
                 <i aria-hidden="true" class="material-icons">brush</i>
-                <span class="tool-label">Cọ vẽ</span>
+                <span class="tool-label">Brush</span>
             </button>
-            <button class="tool-btn" id="t-eraser" onclick="selectTool('eraser')" title="Tẩy nét vẽ">
+            <button class="tool-btn" id="t-eraser" onclick="selectTool('eraser')" title="Erase strokes">
                 <i aria-hidden="true" class="material-icons">auto_fix_high</i>
-                <span class="tool-label">Tẩy xóa</span>
+                <span class="tool-label">Eraser</span>
             </button>
-            <button class="tool-btn" id="t-line" onclick="selectTool('line')" title="Vẽ đường trên bề mặt">
+            <button class="tool-btn" id="t-line" onclick="selectTool('line')" title="Draw surface line">
                 <i aria-hidden="true" class="material-icons">timeline</i>
-                <span class="tool-label">Vẽ đường</span>
+                <span class="tool-label">Line</span>
             </button>
-            <button class="tool-btn" id="t-annotation" onclick="selectTool('annotation')" title="Thêm ghi chú">
+            <button class="tool-btn" id="t-annotation" onclick="selectTool('annotation')" title="Add note">
                 <i aria-hidden="true" class="material-icons">pin_drop</i>
-                <span class="tool-label">Ghi chú</span>
+                <span class="tool-label">Note</span>
             </button>
             <div class="divider"></div>
-            <button class="tool-btn" id="t-direct-distance" onclick="selectTool('direct-distance')" title="Đo khoảng cách thẳng giữa hai điểm">
+            <button class="tool-btn" id="t-direct-distance" onclick="selectTool('direct-distance')" title="Measure straight distance between two points">
                 <i aria-hidden="true" class="material-icons">straighten</i>
-                <span class="tool-label">Đo thẳng</span>
+                <span class="tool-label">Distance</span>
             </button>
-            <button class="tool-btn" id="t-distance" onclick="selectTool('distance')" title="Đo khoảng cách dọc bề mặt da">
+            <button class="tool-btn" id="t-distance" onclick="selectTool('distance')" title="Measure distance along surface contour">
                 <i aria-hidden="true" class="material-icons">gesture</i>
-                <span class="tool-label">Theo da</span>
+                <span class="tool-label">Surface</span>
             </button>
-            <button class="tool-btn" id="t-angle" onclick="selectTool('angle')" title="Đo góc giữa ba điểm">
+            <button class="tool-btn" id="t-angle" onclick="selectTool('angle')" title="Measure angle between three points">
                 <i aria-hidden="true" class="material-icons">architecture</i>
-                <span class="tool-label">Đo góc</span>
+                <span class="tool-label">Angle</span>
             </button>
             <div class="divider"></div>
-            <button class="tool-btn" id="t-undo" onclick="undo()" title="Hoàn tác thao tác vừa làm">
+            <button class="tool-btn" id="t-undo" onclick="undo()" title="Undo last action">
                 <i aria-hidden="true" class="material-icons">undo</i>
-                <span class="tool-label">Hoàn tác</span>
+                <span class="tool-label">Undo</span>
             </button>
-            <button class="tool-btn" id="t-clear" onclick="clearAll()" title="Xóa tất cả đánh dấu">
+            <button class="tool-btn" id="t-clear" onclick="clearAll()" title="Clear all marks">
                 <i aria-hidden="true" class="material-icons">delete_outline</i>
-                <span class="tool-label">Xóa hết</span>
+                <span class="tool-label">Clear</span>
             </button>
         </div>
 
         <!-- LIGHTING & DISPLAY STUDIO PANEL -->
         <div class="lighting-panel" id="lighting-panel">
-            <div class="panel-header" style="color: #7199FF; border-color: rgba(113, 153, 255, 0.4); cursor:move;" title="Kéo để di chuyển | Nhấp đúp để thu nhỏ">
-                <span style="pointer-events:none;">Ánh sáng và màu da</span>
+            <div class="panel-header" style="color: #7199FF; border-color: rgba(113, 153, 255, 0.4); cursor:move;" title="Drag to move | Double-click to minimize">
+                <span style="pointer-events:none;">Lighting &amp; Color</span>
                 <div style="display:flex; align-items:center; gap:6px;">
-                    <button type="button" class="minimize-panel-btn" onclick="toggleMinimizePanel('lighting-panel')" title="Thu nhỏ / Phóng to (Double-click)">−</button>
-                    <button type="button" class="close-panel-btn" onclick="toggleLightingPanel()" title="Đóng">×</button>
+                    <button type="button" class="minimize-panel-btn" onclick="toggleMinimizePanel('lighting-panel')" title="Minimize / Expand (Double-click)">−</button>
+                    <button type="button" class="close-panel-btn" onclick="toggleLightingPanel()" title="Close">×</button>
                 </div>
             </div>
             <!-- Brightness -->
             <div class="setting-row">
-                <span class="setting-label">Độ sáng</span>
+                <span class="setting-label">Brightness</span>
                 <input type="range" id="light-brightness" class="slider" min="0.2" max="2.2" step="0.05" value="1.0" oninput="updateLightingSettings()">
                 <span class="value-display" id="val-brightness">1.0</span>
             </div>
             <!-- Contrast -->
             <div class="setting-row">
-                <span class="setting-label">Độ tương phản</span>
+                <span class="setting-label">Contrast</span>
                 <input type="range" id="light-contrast" class="slider" min="0.3" max="2.0" step="0.05" value="1.0" oninput="updateLightingSettings()">
                 <span class="value-display" id="val-contrast">1.0</span>
             </div>
             <!-- Shininess / Glossiness -->
             <div class="setting-row">
-                <span class="setting-label">Độ bóng da</span>
+                <span class="setting-label">Glossiness</span>
                 <input type="range" id="light-shininess" class="slider" min="0" max="30" step="1" value="0" oninput="updateLightingSettings()">
                 <span class="value-display" id="val-shininess">0</span>
             </div>
             <!-- Surface Smoothing -->
             <div class="setting-row">
-                <span class="setting-label">Làm mịn bề mặt</span>
+                <span class="setting-label">Surface Smooth</span>
                 <label class="switch">
                     <input type="checkbox" id="light-smooth" checked onchange="toggleSurfaceSmoothing()">
                     <span class="toggle-slider"></span>
@@ -1419,61 +1419,61 @@
             </div>
             <!-- Light Temperature -->
             <div>
-                <div class="setting-label" style="margin-bottom: 6px; font-size: 11.5px; color: #A0BCFF;">Tông ánh sáng</div>
+                <div class="setting-label" style="margin-bottom: 6px; font-size: 11.5px; color: #A0BCFF;">Lighting Tone</div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-                    <button class="light-preset-btn active" id="btn-light-daylight" onclick="setLightPreset('daylight')">Trắng Chuẩn</button>
-                    <button class="light-preset-btn" id="btn-light-warm" onclick="setLightPreset('warm')">Da Ấm Tự Nhiên</button>
-                    <button class="light-preset-btn" id="btn-light-cool" onclick="setLightPreset('cool')">Trắng Lạnh</button>
-                    <button class="light-preset-btn" id="btn-light-surgical" onclick="setLightPreset('surgical')">Đèn Mổ</button>
+                    <button class="light-preset-btn active" id="btn-light-daylight" onclick="setLightPreset('daylight')">Daylight</button>
+                    <button class="light-preset-btn" id="btn-light-warm" onclick="setLightPreset('warm')">Warm Skin</button>
+                    <button class="light-preset-btn" id="btn-light-cool" onclick="setLightPreset('cool')">Cool White</button>
+                    <button class="light-preset-btn" id="btn-light-surgical" onclick="setLightPreset('surgical')">Surgical</button>
                 </div>
             </div>
             <!-- Material Render Mode -->
             <div style="margin-top: 4px;">
-                <div class="setting-label" style="margin-bottom: 6px; font-size: 11.5px; color: #C8FF3E;">Hiển thị mô hình</div>
+                <div class="setting-label" style="margin-bottom: 6px; font-size: 11.5px; color: #C8FF3E;">Display Mode</div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-                    <button class="mat-mode-btn active" id="btn-mode-texture" onclick="setRenderMode('texture')">Ảnh Thật (UV)</button>
-                    <button class="mat-mode-btn" id="btn-mode-vertexColor" onclick="setRenderMode('vertexColor')" title="Hiển thị màu quét quang học thật từ file PLY/OBJ (Facial Scan / IOS)">Màu Quét (RGB)</button>
-                    <button class="mat-mode-btn" id="btn-mode-clay" onclick="setRenderMode('clay')">Đơn Sắc CAD</button>
-                    <button class="mat-mode-btn" id="btn-mode-wire" onclick="setRenderMode('wireframe')">Khung Dây</button>
+                    <button class="mat-mode-btn active" id="btn-mode-texture" onclick="setRenderMode('texture')">Photo (UV)</button>
+                    <button class="mat-mode-btn" id="btn-mode-vertexColor" onclick="setRenderMode('vertexColor')" title="Show original vertex color scan from PLY/OBJ (Facial Scan / IOS)">Scan (RGB)</button>
+                    <button class="mat-mode-btn" id="btn-mode-clay" onclick="setRenderMode('clay')">CAD Clay</button>
+                    <button class="mat-mode-btn" id="btn-mode-wire" onclick="setRenderMode('wireframe')">Wireframe</button>
                 </div>
             </div>
             <!-- CBCT Bone Color Presets -->
             <div style="margin-top: 6px;">
-                <div class="setting-label" style="margin-bottom: 5px; font-size: 11px; color: #E8D5A8;">Màu xương CBCT</div>
+                <div class="setting-label" style="margin-bottom: 5px; font-size: 11px; color: #E8D5A8;">CBCT Bone Color</div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
-                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneIvory" onclick="setRenderMode('boneIvory')" title="Màu xương giải phẫu tự nhiên có vân khoáng và độ sâu hốc răng giống mẫu CT thực tế"><span class="mat-swatch" style="background:linear-gradient(135deg,#EFE6D2,#D0BC95);"></span>Xương Thực Tế</button>
-                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneCortical" onclick="setRenderMode('boneCortical')" title="Màu xương vỏ ấm có vân nổi giải phẫu, dễ quan sát đường cắt xương"><span class="mat-swatch" style="background:linear-gradient(135deg,#E6CFA9,#BFA070);"></span>Xương Vỏ Ấm</button>
-                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneRadiology" onclick="setRenderMode('boneRadiology')" title="Tông X-Quang tương phản cao kèm viền vỏ sáng, đọc cấu trúc xoang & bờ hàm"><span class="mat-swatch" style="background:linear-gradient(135deg,#DFE5EC,#9BA6B4);"></span>X-Quang CT</button>
-                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneSurgical" onclick="setRenderMode('boneSurgical')" title="Vàng xương 3D có vân mịn, tương phản mạnh với nét vẽ phác hoạ tím/xanh"><span class="mat-swatch" style="background:linear-gradient(135deg,#E2C68F,#B99556);"></span>Vàng Xương 3D</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneIvory" onclick="setRenderMode('boneIvory')" title="Natural anatomical bone color with mineral grain and socket depth"><span class="mat-swatch" style="background:linear-gradient(135deg,#EFE6D2,#D0BC95);"></span>Realistic Bone</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneCortical" onclick="setRenderMode('boneCortical')" title="Warm cortical bone tone for clear osteotomy planning"><span class="mat-swatch" style="background:linear-gradient(135deg,#E6CFA9,#BFA070);"></span>Warm Cortical</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneRadiology" onclick="setRenderMode('boneRadiology')" title="High-contrast X-ray tone with bright cortical edges"><span class="mat-swatch" style="background:linear-gradient(135deg,#DFE5EC,#9BA6B4);"></span>CT X-Ray</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneSurgical" onclick="setRenderMode('boneSurgical')" title="Fine-textured 3D gold bone for high contrast with surgical lines"><span class="mat-swatch" style="background:linear-gradient(135deg,#E2C68F,#B99556);"></span>3D Bone Gold</button>
                 </div>
             </div>
             <!-- IOS Intraoral Tooth & Gingiva Color Presets -->
             <div style="margin-top: 6px;">
-                <div class="setting-label" style="margin-bottom: 5px; font-size: 11px; color: #F5B8B4;">Màu răng &amp; nướu IOS</div>
+                <div class="setting-label" style="margin-bottom: 5px; font-size: 11px; color: #F5B8B4;">IOS Tooth &amp; Gum</div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
-                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothInvisalign" onclick="setRenderMode('toothInvisalign')" title="Nướu đỏ hồng mạch máu tự nhiên + men răng ngà sáng phân tách rõ chuẩn Invisalign"><span class="mat-swatch" style="background:linear-gradient(135deg,#CC3F42 48%,#F7F3EA 52%);"></span>Invisalign</button>
-                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothItero" onclick="setRenderMode('toothItero')" title="Nướu đỏ san hô lâm sàng + men răng A2 ấm bóng chuẩn máy quét iTero"><span class="mat-swatch" style="background:linear-gradient(135deg,#B83534 48%,#EDE2CA 52%);"></span>iTero Lâm Sàng</button>
-                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothA2" onclick="setRenderMode('toothA2')" title="Màu men răng tự nhiên chuẩn Vita A2 kèm độ bóng men"><span class="mat-swatch" style="background:#EAE1C9;"></span>Men Răng A2</button>
-                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothStone" onclick="setRenderMode('toothStone')" title="Màu mẫu thạch cao xanh chỉnh nha/Exocad, dễ đọc khớp cắn"><span class="mat-swatch" style="background:#9DBAD1;"></span>Thạch Cao Xanh</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothInvisalign" onclick="setRenderMode('toothInvisalign')" title="Vascular rosy gingiva with crisp bright enamel, Invisalign style"><span class="mat-swatch" style="background:linear-gradient(135deg,#CC3F42 48%,#F7F3EA 52%);"></span>Invisalign</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothItero" onclick="setRenderMode('toothItero')" title="Clinical coral gingiva with warm glossy A2 enamel, iTero style"><span class="mat-swatch" style="background:linear-gradient(135deg,#B83534 48%,#EDE2CA 52%);"></span>iTero Clinical</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothA2" onclick="setRenderMode('toothA2')" title="Natural Vita A2 enamel shade with realistic gloss"><span class="mat-swatch" style="background:#EAE1C9;"></span>Enamel A2</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothStone" onclick="setRenderMode('toothStone')" title="Blue orthodontic plaster cast style for occlusion reading"><span class="mat-swatch" style="background:#9DBAD1;"></span>Ortho Stone</button>
                 </div>
                 <div id="ios-color-controls" style="display:none; margin-top:6px; padding:6px 8px; border-radius:8px; background:rgba(204,63,66,0.10); border:1px solid rgba(204,63,66,0.30);">
                     <div class="setting-row" style="margin:0;">
-                        <span class="setting-label" style="font-size:10.5px; color:#F7C8C8;" title="Kéo tăng nếu nướu lan lên rãnh răng hàm; kéo giảm nếu muốn viền nướu ôm cao hơn">Tách nướu / răng</span>
+                        <span class="setting-label" style="font-size:10.5px; color:#F7C8C8;" title="Increase if pink spreads onto molar grooves; decrease to raise the gumline">Gum / Tooth Split</span>
                         <input type="range" id="ios-color-thresh" class="slider" min="0.00" max="0.24" step="0.005" value="0.060" oninput="updateIosColorThresh(this.value)">
                         <span class="value-display" id="val-ios-color-thresh">0.06</span>
                     </div>
                 </div>
                 <div id="ios-gum-controls" style="display:none; margin-top:6px; padding:6px 8px; border-radius:8px; background:rgba(226,143,138,0.10); border:1px solid rgba(226,143,138,0.28);">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:4px; margin-bottom:5px;">
-                        <span style="font-size:10.5px; color:#F5C6C2; font-weight:600;">Phân vùng nướu / răng</span>
+                        <span style="font-size:10.5px; color:#F5C6C2; font-weight:600;">Gum / Tooth Region</span>
                         <div style="display:flex; gap:3px;">
-                            <button type="button" class="light-preset-btn active" id="btn-ios-arch-0" onclick="setIosArch(0)" style="padding:2px 6px; font-size:10px; min-height:24px;">Hàm dưới</button>
-                            <button type="button" class="light-preset-btn" id="btn-ios-arch-1" onclick="setIosArch(1)" style="padding:2px 6px; font-size:10px; min-height:24px;">Hàm trên</button>
-                            <button type="button" class="light-preset-btn" id="btn-ios-arch-2" onclick="setIosArch(2)" style="padding:2px 6px; font-size:10px; min-height:24px;">2 Hàm</button>
+                            <button type="button" class="light-preset-btn active" id="btn-ios-arch-0" onclick="setIosArch(0)" style="padding:2px 6px; font-size:10px; min-height:24px;">Lower</button>
+                            <button type="button" class="light-preset-btn" id="btn-ios-arch-1" onclick="setIosArch(1)" style="padding:2px 6px; font-size:10px; min-height:24px;">Upper</button>
+                            <button type="button" class="light-preset-btn" id="btn-ios-arch-2" onclick="setIosArch(2)" style="padding:2px 6px; font-size:10px; min-height:24px;">Full Bite</button>
                         </div>
                     </div>
                     <div class="setting-row" style="margin:0;">
-                        <span class="setting-label" style="font-size:10.5px;">Viền nướu</span>
+                        <span class="setting-label" style="font-size:10.5px;">Gumline</span>
                         <input type="range" id="ios-gum-level" class="slider" min="0.20" max="0.80" step="0.02" value="0.48" oninput="updateIosGumLevel(this.value)">
                         <span class="value-display" id="val-ios-gum-level">48%</span>
                     </div>
@@ -1482,52 +1482,52 @@
                         <!-- Photographic Skin Tone & Color Tuning -->
             <div style="margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(113, 153, 255, 0.35);">
                 <div class="setting-label" style="margin-bottom: 6px; font-size: 11.5px; color: #A0BCFF; font-weight:700; display:flex; align-items:center; gap:4px;">
-                    <i class="material-icons" style="font-size:15px; color:#A0BCFF;">palette</i> Tinh Chỉnh Màu Sắc & Tông Da
+                    <i class="material-icons" style="font-size:15px; color:#A0BCFF;">palette</i> Color &amp; Skin Tone Tuning
                 </div>
 
                 <!-- Saturation / Color Richness -->
                 <div class="setting-row">
-                    <span class="setting-label" title="Tăng độ tươi/hồng hào cho da, khắc phục da nhợt nhạt từ video 4K HDR">Độ bão hòa</span>
+                    <span class="setting-label" title="Boost skin vibrancy to fix washed-out 4K HDR video">Saturation</span>
                     <input type="range" id="color-saturation" class="slider" min="0.0" max="2.5" step="0.05" value="1.0" oninput="applyTextureColorTuning()">
                     <span class="value-display" id="val-color-saturation">1.00x</span>
                 </div>
 
                 <!-- Texture Exposure / Brightness -->
                 <div class="setting-row">
-                    <span class="setting-label" title="Chỉnh độ phơi sáng trực tiếp của bề mặt da">Phơi sáng da</span>
+                    <span class="setting-label" title="Adjust direct exposure of the skin texture">Exposure</span>
                     <input type="range" id="color-exposure" class="slider" min="0.5" max="1.8" step="0.02" value="1.0" oninput="applyTextureColorTuning()">
                     <span class="value-display" id="val-color-exposure">1.00x</span>
                 </div>
 
                 <!-- Texture Contrast -->
                 <div class="setting-row">
-                    <span class="setting-label" title="Độ tương phản vân da và nếp gấp giải phẫu">Tương phản vân da</span>
+                    <span class="setting-label" title="Adjust skin texture and anatomical crease contrast">Texture Contrast</span>
                     <input type="range" id="color-contrast" class="slider" min="0.5" max="1.8" step="0.02" value="1.0" oninput="applyTextureColorTuning()">
                     <span class="value-display" id="val-color-contrast">1.00x</span>
                 </div>
 
                 <!-- Skin Warmth / Temperature -->
                 <div class="setting-row">
-                    <span class="setting-label" title="Kéo sang phải để da hồng hào ấm áp (+), kéo sang trái để làm dịu sắc đỏ (-)">Độ ấm của da</span>
+                    <span class="setting-label" title="Move right for warmer rosy tone (+), left to cool down red (-)">Warmth</span>
                     <input type="range" id="color-warmth" class="slider" min="-50" max="50" step="1" value="0" oninput="applyTextureColorTuning()">
                     <span class="value-display" id="val-color-warmth">0</span>
                 </div>
 
                 <!-- Tint / Rosy Balance -->
                 <div class="setting-row">
-                    <span class="setting-label" title="Cân bằng sắc tố Hồng - Lục, khử ánh vàng chanh của video iPhone 4K">Sắc hồng</span>
+                    <span class="setting-label" title="Balance magenta/green tint to neutralize yellow cast from iPhone 4K video">Rosy Tint</span>
                     <input type="range" id="color-tint" class="slider" min="-50" max="50" step="1" value="0" oninput="applyTextureColorTuning()">
                     <span class="value-display" id="val-color-tint">0</span>
                 </div>
 
                 <!-- Quick Presets -->
                 <div style="margin-top: 6px;">
-                    <div class="setting-label" style="margin-bottom: 5px; font-size: 11px; color: #A0BCFF;">Cấu Hình Màu Nhanh (1-Click Presets):</div>
+                    <div class="setting-label" style="margin-bottom: 5px; font-size: 11px; color: #A0BCFF;">Quick Color Presets:</div>
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
-                        <button type="button" class="light-preset-btn" onclick="setColorPreset('baby')" title="Khôi phục da em bé hồng hào tự nhiên, đặc trị video 4K HDR nhợt nhạt">Da Bé Hồng Hào</button>
-                        <button type="button" class="light-preset-btn" onclick="setColorPreset('warm')" title="Tông ấm tự nhiên cho da châu Á">Da Tông Ấm</button>
-                        <button type="button" class="light-preset-btn" onclick="setColorPreset('vivid')" title="Tăng tương phản và độ tươi nét cao">Tươi Tắn & Nét</button>
-                        <button type="button" class="light-preset-btn" onclick="setColorPreset('neutral')" title="Khôi phục màu gốc ban đầu">Khôi Phục Gốc</button>
+                        <button type="button" class="light-preset-btn" onclick="setColorPreset('baby')" title="Restore natural rosy skin tone from pale 4K HDR video">Rosy Natural</button>
+                        <button type="button" class="light-preset-btn" onclick="setColorPreset('warm')" title="Natural warm skin tone">Warm Tone</button>
+                        <button type="button" class="light-preset-btn" onclick="setColorPreset('vivid')" title="Boost contrast and clarity">Vivid &amp; Crisp</button>
+                        <button type="button" class="light-preset-btn" onclick="setColorPreset('neutral')" title="Restore original color">Original</button>
                     </div>
                 </div>
             </div>
@@ -1535,51 +1535,51 @@
             <!-- Reset button -->
             <div style="margin-top: 8px; text-align: center;">
                 <button onclick="resetLightingSettings()" style="width: 100%; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #E2E6EF; border-radius: 8px; padding: 6px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: all 0.2s;">
-                    Khôi Phục Mặc Định Chuẩn Y Khoa
+                    Reset Clinical Defaults
                 </button>
             </div>
         </div>
         <!-- 3D CROP & RIM REMOVAL STUDIO PANEL -->
         <div class="crop-panel" id="crop-panel">
-            <div class="panel-header" style="color: #7199FF; border-color: rgba(113, 153, 255, 0.4); display:flex; align-items:center; justify-content:space-between; cursor:move;" title="Kéo để di chuyển | Nhấp đúp để thu nhỏ">
+            <div class="panel-header" style="color: #7199FF; border-color: rgba(113, 153, 255, 0.4); display:flex; align-items:center; justify-content:space-between; cursor:move;" title="Drag to move | Double-click to minimize">
                 <span style="font-weight:700; font-size:12.5px; display:flex; align-items:center; gap:6px; pointer-events:none;">
-                    Cắt gọt
+                    Crop
                 </span>
                 <div style="display:flex; align-items:center; gap:6px;">
-                    <button type="button" class="minimize-panel-btn" onclick="toggleMinimizePanel('crop-panel')" title="Thu nhỏ / Phóng to (Double-click)">−</button>
-                    <button type="button" class="close-panel-btn" onclick="toggleCropPanel()" title="Đóng">×</button>
+                    <button type="button" class="minimize-panel-btn" onclick="toggleMinimizePanel('crop-panel')" title="Minimize / Expand (Double-click)">−</button>
+                    <button type="button" class="close-panel-btn" onclick="toggleCropPanel()" title="Close">×</button>
                 </div>
             </div>
             <!-- Quick Instructions -->
             <div style="font-size: 11px; color: #9EA1A9; line-height: 1.4; background: rgba(0,0,0,0.3); padding: 5px 8px; border-radius: 6px; border-left: 3px solid #7199FF;">
-                <b>Kéo trực tiếp 6 tay cầm 3D</b> trên mô hình để cắt gọt, hoặc tinh chỉnh số đo milimét các trục bên dưới:
+                <b>Drag the 6 3D handles</b> on the model to crop, or fine-tune millimeter bounds below:
             </div>
             <!-- Real-time Metric Bounding Box Info -->
             <div style="background: rgba(20, 24, 33, 0.85); border: 1px solid rgba(113, 153, 255, 0.4); border-radius: 8px; padding: 7px 9px; font-size: 11px;">
                 <div style="display:flex; justify-content:space-between; color:#A0BCFF; font-weight:700; margin-bottom:4px;">
-                    <span>Kích Thước Hộp Cắt 3D:</span>
+                    <span>3D Crop Box Size:</span>
                     <span id="crop-box-vol">0 cm³</span>
                 </div>
                 <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; color:#E2E6EF; font-size:10.5px; text-align:center;">
                     <div style="background:rgba(255, 122, 89,0.18); border:1px solid rgba(255, 122, 89,0.45); border-radius:4px; padding:3px 2px;">
-                        <span style="color:#FF7A59; font-weight:700;">Rộng (X)</span><br><b id="val-box-w">0 mm</b>
+                        <span style="color:#FF7A59; font-weight:700;">Width (X)</span><br><b id="val-box-w">0 mm</b>
                     </div>
                     <div style="background:rgba(200, 255, 62,0.18); border:1px solid rgba(200, 255, 62,0.45); border-radius:4px; padding:3px 2px;">
-                        <span style="color:#C8FF3E; font-weight:700;">Cao (Y)</span><br><b id="val-box-h">0 mm</b>
+                        <span style="color:#C8FF3E; font-weight:700;">Height (Y)</span><br><b id="val-box-h">0 mm</b>
                     </div>
                     <div style="background:rgba(113, 153, 255,0.18); border:1px solid rgba(113, 153, 255,0.45); border-radius:4px; padding:3px 2px;">
-                        <span style="color:#A0BCFF; font-weight:700;">Sâu (Z)</span><br><b id="val-box-d">0 mm</b>
+                        <span style="color:#A0BCFF; font-weight:700;">Depth (Z)</span><br><b id="val-box-d">0 mm</b>
                     </div>
                 </div>
             </div>
             <!-- Quick Presets -->
             <div>
-                <div class="setting-label" style="margin-bottom: 4px; font-size: 11px; color: #A0BCFF;">Cấu Hình Cắt Nhanh (Presets)</div>
+                <div class="setting-label" style="margin-bottom: 4px; font-size: 11px; color: #A0BCFF;">Crop Presets</div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px;">
-                    <button type="button" class="light-preset-btn" onclick="applyCropPreset('tight_face')">Mặt Chuẩn VSP</button>
-                    <button type="button" class="light-preset-btn" onclick="applyCropPreset('neck_back')">Cắt Cổ & Gáy</button>
-                    <button type="button" class="light-preset-btn" onclick="applyCropPreset('nasolabial')">Vùng Mũi - Môi</button>
-                    <button type="button" class="light-preset-btn" onclick="applyCropPreset('full')">Toàn Bộ 100%</button>
+                    <button type="button" class="light-preset-btn" onclick="applyCropPreset('tight_face')">Standard VSP</button>
+                    <button type="button" class="light-preset-btn" onclick="applyCropPreset('neck_back')">Trim Neck</button>
+                    <button type="button" class="light-preset-btn" onclick="applyCropPreset('nasolabial')">Nose &amp; Lips</button>
+                    <button type="button" class="light-preset-btn" onclick="applyCropPreset('full')">Full 100%</button>
                 </div>
             </div>
             <!-- 6-Plane Controls Grouped by Axis -->
@@ -1587,16 +1587,16 @@
                 <!-- TRỤC X: Trái - Phải -->
                 <div style="background:rgba(255, 122, 89,0.08); border:1px solid rgba(255, 122, 89,0.3); border-radius:6px; padding:5px 7px;">
                     <div style="color:#FF7A59; font-weight:700; font-size:10.5px; margin-bottom:2px; display:flex; justify-content:space-between;">
-                        <span>🔴 TRỤC X (TRÁI ↔ PHẢI)</span>
+                        <span>🔴 X AXIS (LEFT ↔ RIGHT)</span>
                         <span id="crop-x-range-display">0 ~ 0 mm</span>
                     </div>
                     <div class="setting-row" style="padding:1px 0;">
-                        <span class="setting-label" style="font-size:10.5px;">← X-Min (Trái)</span>
+                        <span class="setting-label" style="font-size:10.5px;">← X-Min (Left)</span>
                         <input type="range" id="crop-x-min" class="slider" min="-150" max="0" step="0.5" value="-100" oninput="onCropGizmoSliderChange()">
                         <span class="value-display" id="val-crop-x-min">-0 mm</span>
                     </div>
                     <div class="setting-row" style="padding:1px 0;">
-                        <span class="setting-label" style="font-size:10.5px;">X-Max (Phải) →</span>
+                        <span class="setting-label" style="font-size:10.5px;">X-Max (Right) →</span>
                         <input type="range" id="crop-x-max" class="slider" min="0" max="150" step="0.5" value="100" oninput="onCropGizmoSliderChange()">
                         <span class="value-display" id="val-crop-x-max">+0 mm</span>
                     </div>
@@ -1604,16 +1604,16 @@
                 <!-- TRỤC Y: Cổ - Đỉnh Trán -->
                 <div style="background:rgba(200, 255, 62,0.08); border:1px solid rgba(200, 255, 62,0.3); border-radius:6px; padding:5px 7px;">
                     <div style="color:#C8FF3E; font-weight:700; font-size:10.5px; margin-bottom:2px; display:flex; justify-content:space-between;">
-                        <span>🟢 TRỤC Y (CẰM/CỔ ↔ ĐỈNH TRÁN)</span>
+                        <span>🟢 Y AXIS (NECK ↔ TOP)</span>
                         <span id="crop-y-range-display">0 ~ 0 mm</span>
                     </div>
                     <div class="setting-row" style="padding:1px 0;">
-                        <span class="setting-label" style="font-size:10.5px;">↓ Y-Min (Cổ / Cằm)</span>
+                        <span class="setting-label" style="font-size:10.5px;">↓ Y-Min (Neck / Chin)</span>
                         <input type="range" id="crop-y-min" class="slider" min="-150" max="0" step="0.5" value="-100" oninput="onCropGizmoSliderChange()">
                         <span class="value-display" id="val-crop-y-min">-0 mm</span>
                     </div>
                     <div class="setting-row" style="padding:1px 0;">
-                        <span class="setting-label" style="font-size:10.5px;">Y-Max (Đỉnh Trán) ↑</span>
+                        <span class="setting-label" style="font-size:10.5px;">Y-Max (Forehead) ↑</span>
                         <input type="range" id="crop-y-max" class="slider" min="0" max="150" step="0.5" value="100" oninput="onCropGizmoSliderChange()">
                         <span class="value-display" id="val-crop-y-max">+0 mm</span>
                     </div>
@@ -1621,16 +1621,16 @@
                 <!-- TRỤC Z: Sau Gáy - Đỉnh Mũi -->
                 <div style="background:rgba(113, 153, 255,0.08); border:1px solid rgba(113, 153, 255,0.3); border-radius:6px; padding:5px 7px;">
                     <div style="color:#A0BCFF; font-weight:700; font-size:10.5px; margin-bottom:2px; display:flex; justify-content:space-between;">
-                        <span>🔵 TRỤC Z (GÁY ↔ ĐỈNH MŨI)</span>
+                        <span>🔵 Z AXIS (BACK ↔ NOSE)</span>
                         <span id="crop-z-range-display">0 ~ 0 mm</span>
                     </div>
                     <div class="setting-row" style="padding:1px 0;">
-                        <span class="setting-label" style="font-size:10.5px;">↙ Z-Min (Gáy / Sau)</span>
+                        <span class="setting-label" style="font-size:10.5px;">↙ Z-Min (Back)</span>
                         <input type="range" id="crop-z-min" class="slider" min="-150" max="0" step="0.5" value="-100" oninput="onCropGizmoSliderChange()">
                         <span class="value-display" id="val-crop-z-min">-0 mm</span>
                     </div>
                     <div class="setting-row" style="padding:1px 0;">
-                        <span class="setting-label" style="font-size:10.5px;">Z-Max (Mũi / Trước) ↗</span>
+                        <span class="setting-label" style="font-size:10.5px;">Z-Max (Front / Nose) ↗</span>
                         <input type="range" id="crop-z-max" class="slider" min="0" max="150" step="0.5" value="100" oninput="onCropGizmoSliderChange()">
                         <span class="value-display" id="val-crop-z-max">+0 mm</span>
                     </div>
@@ -1639,47 +1639,47 @@
             <!-- Display & Peeling Options -->
             <div style="background:rgba(0,0,0,0.25); border-radius:6px; padding:5px 7px; font-size:10.5px; display:flex; flex-direction:column; gap:3px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span>Hiện Khung Hộp 3D</span>
+                    <span>Show 3D Crop Box</span>
                     <input type="checkbox" id="crop-show-box" checked onchange="toggleCropBoxVisibility(this.checked)">
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span>Hiện 6 Tay Cầm Kéo 3D</span>
+                    <span>Show 6 Drag Handles</span>
                     <input type="checkbox" id="crop-show-handles" checked onchange="toggleCropHandlesVisibility(this.checked)">
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span>Cắt Xem Trước Trực Tiếp</span>
+                    <span>Live Crop Preview</span>
                     <input type="checkbox" id="crop-live-preview" checked onchange="toggleCropLivePreview(this.checked)">
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span>Bóc Tách Viền Rìa Rác</span>
+                    <span>Peel Rough Rim</span>
                     <select id="crop-peel-loops" style="background:#252932; color:#fff; border:1px solid #3B404A; border-radius:4px; padding:1px 3px; font-size:10.5px;" onchange="onCropGizmoSliderChange()">
-                        <option value="0">0 (Không bóc)</option>
-                        <option value="1">1 vòng (Xóa nhẹ)</option>
-                        <option value="2" selected>2 vòng (Chuẩn VSP)</option>
-                        <option value="3">3 vòng (Làm sạch sâu)</option>
+                        <option value="0">0 (No peel)</option>
+                        <option value="1">1 loop (Light)</option>
+                        <option value="2" selected>2 loops (VSP)</option>
+                        <option value="3">3 loops (Deep)</option>
                     </select>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span>Cắt Phẳng Mịn (Anti-Jagged)</span>
-                    <input type="checkbox" id="crop-anti-jagged" checked title="Cắt phẳng giải phẫu chính xác, triệt tiêu hoàn toàn đường cắt răng cưa">
+                    <span>Smooth Cut (Anti-Jagged)</span>
+                    <input type="checkbox" id="crop-anti-jagged" checked title="Exact anatomical plane cut to eliminate jagged edges">
                 </div>
             </div>
 <!-- Action Buttons -->
             <div style="display:flex; flex-direction:column; gap:5px; margin-top:3px;">
                 <button type="button" onclick="executeGeometryCrop()" style="width:100%; background:#2349F0; border:1px solid #A0BCFF; color:#ffffff; border-radius:7px; padding:8px 10px; font-size:11.5px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px; box-shadow:0 2px 8px rgba(217,119,6,0.5);">
-                    <i class="material-icons" style="font-size:17px;">content_cut</i> Áp Dụng Cắt Hình Học (Apply)
+                    <i class="material-icons" style="font-size:17px;">content_cut</i> Apply Geometry Crop
                 </button>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px;">
                     <button type="button" onclick="invertCropSelection()" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:#D0D4DC; border-radius:6px; padding:5px; font-size:10.5px; font-weight:600; cursor:pointer;">
-                        Đảo Ngược
+                        Invert
                     </button>
                     <button type="button" onclick="restoreOriginalFullMesh()" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:#D0D4DC; border-radius:6px; padding:5px; font-size:10.5px; font-weight:600; cursor:pointer;">
-                        ↩️ Khôi Phục Gốc
+                        ↩️ Restore Original
                     </button>
                 </div>
                 <div style="display:grid; grid-template-columns:1fr; gap:5px;">
                     <button type="button" onclick="downloadCurrentCroppedOBJ()" style="background:rgba(200, 255, 62,0.2); border:1px solid #C8FF3E; color:#C8FF3E; border-radius:6px; padding:5px; font-size:11px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
-                        <i class="material-icons" style="font-size:16px;">download</i> Tải Về File (.OBJ)
+                        <i class="material-icons" style="font-size:16px;">download</i> Download (.OBJ)
                     </button>
                 </div>
             </div>
@@ -1687,30 +1687,30 @@
         </div>
         <!-- 3D PHOTOSHOP HEALING BRUSH STUDIO PANEL -->
         <div class="heal-panel" id="heal-panel">
-            <div class="panel-header" style="color: #7199FF; border-color: rgba(113, 153, 255, 0.4); display:flex; align-items:center; justify-content:space-between; cursor:move;" title="Kéo để di chuyển | Nhấp đúp để thu nhỏ">
+            <div class="panel-header" style="color: #7199FF; border-color: rgba(113, 153, 255, 0.4); display:flex; align-items:center; justify-content:space-between; cursor:move;" title="Drag to move | Double-click to minimize">
                 <span style="font-weight:700; font-size:12px; display:flex; align-items:center; gap:5px; pointer-events:none;">
-                    Vá da
+                    Heal
                 </span>
                 <div style="display:flex; align-items:center; gap:6px;">
-                    <button type="button" class="minimize-panel-btn" onclick="toggleMinimizePanel('heal-panel')" title="Thu nhỏ / Phóng to (Double-click)">−</button>
-                    <button type="button" class="close-panel-btn" onclick="toggleHealPanel()" title="Đóng">×</button>
+                    <button type="button" class="minimize-panel-btn" onclick="toggleMinimizePanel('heal-panel')" title="Minimize / Expand (Double-click)">−</button>
+                    <button type="button" class="close-panel-btn" onclick="toggleHealPanel()" title="Close">×</button>
                 </div>
             </div>
             <!-- Healing Mode Selector (4 modes) -->
             <div>
-                <div class="setting-label" style="margin-bottom: 6px; font-size: 11px; color: #A0BCFF; text-transform:uppercase; letter-spacing:0.5px;">Chế độ vá</div>
+                <div class="setting-label" style="margin-bottom: 6px; font-size: 11px; color: #A0BCFF; text-transform:uppercase; letter-spacing:0.5px;">Heal Mode</div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-                    <button class="heal-mode-btn active" id="btn-heal-spot" onclick="setHealMode('spot')" title="Vá điểm tự động: Tự động phân tích viền, tái tạo ánh sáng và vân da tự nhiên (Content-Aware)">
-                        Vá điểm
+                    <button class="heal-mode-btn active" id="btn-heal-spot" onclick="setHealMode('spot')" title="Auto spot healing: analyzes rim and reconstructs natural lighting and skin texture">
+                        Spot Heal
                     </button>
-                    <button class="heal-mode-btn" id="btn-heal-sample" onclick="setHealMode('sample')" title="Healing Brush chuẩn: Giữ Alt + Click chọn vùng da lành, quét cọ để cấy vân da mẫu sang">
-                        Vá từ mẫu
+                    <button class="heal-mode-btn" id="btn-heal-sample" onclick="setHealMode('sample')" title="Healing Brush: hold Alt + Click a clean source area, then brush over defects">
+                        Sample Heal
                     </button>
-                    <button class="heal-mode-btn" id="btn-heal-blur" onclick="setHealMode('blur')" title="Làm mềm các ranh giới gồ ghề, xóa răng cưa và viền nham nhở">
-                        Làm Mịn Viền
+                    <button class="heal-mode-btn" id="btn-heal-blur" onclick="setHealMode('blur')" title="Soften rough edges and jagged borders">
+                        Smooth Edge
                     </button>
-                    <button class="heal-mode-btn" id="btn-heal-weld" onclick="setHealMode('weld')" title="Thư giãn các đỉnh 3D lồi lõm hoặc gờ trán, làm phẳng bề mặt lưới giải phẫu">
-                        Hàn Lưới 3D
+                    <button class="heal-mode-btn" id="btn-heal-weld" onclick="setHealMode('weld')" title="Relax uneven 3D vertices and flatten mesh bumps">
+                        Relax Mesh
                     </button>
                 </div>
             </div>
@@ -1718,106 +1718,106 @@
             <div id="heal-sample-card" style="display: none; background: rgba(37, 41, 50, 0.6); border: 1px solid rgba(113, 153, 255, 0.4); border-radius: 8px; padding: 8px 10px;">
                 <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 6px;">
                     <span style="font-size: 11px; color: #E2E6EF; font-weight:600; display:flex; align-items:center; gap:5px;">
-                        Vùng Da Mẫu (Source):
+                        Source Area:
                     </span>
                     <button type="button" onclick="activateSourceSampler()" style="background: rgba(113, 153, 255, 0.3); border: 1px solid #2349F0; color: #A0BCFF; border-radius: 6px; padding: 3px 8px; font-size: 10.5px; font-weight: 600; cursor: pointer;">
-                        Lấy Mẫu (Alt+Click)
+                        Sample (Alt+Click)
                     </button>
                 </div>
                 <div style="display:flex; align-items:center; gap:10px;">
                     <canvas id="heal-source-preview" width="36" height="36" style="border-radius:6px; border:1.5px solid #7199FF; background:#0B1E67; box-shadow:0 2px 6px rgba(0,0,0,0.5);"></canvas>
                     <div style="font-size: 10.5px; color: #9EA1A9; line-height: 1.35;" id="heal-source-status">
-                        Giữ phím <b>Alt</b> và click lên vùng da đẹp bất kỳ trên mặt 3D để ghim nguồn mẫu.
+                        Hold <b>Alt</b> and click on a clean area of the 3D surface to set the source sample.
                     </div>
                 </div>
             </div>
             <!-- Brush Size (Radius) Slider -->
             <div class="setting-row" style="padding: 3px 0;">
-                <span class="setting-label" style="font-size: 11.5px; color: #E2E6EF;">⭕ Cỡ Cọ (Size):</span>
+                <span class="setting-label" style="font-size: 11.5px; color: #E2E6EF;">⭕ Brush Size:</span>
                 <input type="range" id="heal-radius" class="slider" min="5" max="55" step="1" value="18" oninput="onHealParamChange()" style="flex:1; margin: 0 10px;">
                 <span class="value-display" id="val-heal-radius" style="min-width: 45px; text-align:right; font-weight:700; color:#7199FF;">18 mm</span>
             </div>
             <!-- Hardness Slider (Photoshop Hardness) -->
             <div class="setting-row" style="padding: 3px 0;">
-                <span class="setting-label" style="font-size: 11.5px; color: #E2E6EF;">Độ Cứng Biên (Hardness):</span>
+                <span class="setting-label" style="font-size: 11.5px; color: #E2E6EF;">Hardness:</span>
                 <input type="range" id="heal-hardness" class="slider" min="0" max="100" step="5" value="35" oninput="onHealParamChange()" style="flex:1; margin: 0 10px;">
                 <span class="value-display" id="val-heal-hardness" style="min-width: 45px; text-align:right; font-weight:700; color:#7199FF;">35%</span>
             </div>
             <!-- Strength / Flow Slider -->
             <div class="setting-row" style="padding: 3px 0;">
-                <span class="setting-label" style="font-size: 11.5px; color: #E2E6EF;">Lực Chữa Lành (Flow):</span>
+                <span class="setting-label" style="font-size: 11.5px; color: #E2E6EF;">Flow:</span>
                 <input type="range" id="heal-strength" class="slider" min="10" max="100" step="5" value="85" oninput="onHealParamChange()" style="flex:1; margin: 0 10px;">
                 <span class="value-display" id="val-heal-strength" style="min-width: 45px; text-align:right; font-weight:700; color:#7199FF;">85%</span>
             </div>
             <!-- Action Buttons: Undo & Reset -->
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px;">
                 <button type="button" id="btn-heal-undo" onclick="undoHeal()" style="background: rgba(255, 122, 89, 0.2); border: 1px solid rgba(255, 122, 89, 0.4); color: #D0D4DC; border-radius: 8px; padding: 7px; font-size: 11px; font-weight: 600; cursor: pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
-                    <i class="material-icons" style="font-size:15px;">undo</i> Hoàn Tác (Ctrl+Z)
+                    <i class="material-icons" style="font-size:15px;">undo</i> Undo (Ctrl+Z)
                 </button>
                 <button type="button" onclick="resetHealModifications()" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: #D0D4DC; border-radius: 8px; padding: 7px; font-size: 11px; font-weight: 600; cursor: pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
-                    <i class="material-icons" style="font-size:15px;">restart_alt</i> Khôi Phục Gốc
+                    <i class="material-icons" style="font-size:15px;">restart_alt</i> Reset Original
                 </button>
             </div>
 
             <!-- Export / Download Section -->
             <div style="margin-top: 5px; border-top: 1px dashed rgba(113, 153, 255, 0.3); padding-top: 7px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
                 <button type="button" onclick="downloadHealedTexture()" style="background: rgba(200, 255, 62, 0.25); border: 1px solid #C8FF3E; color: #C8FF3E; border-radius: 8px; padding: 7px; font-size: 11px; font-weight: 600; cursor: pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
-                    <i class="material-icons" style="font-size:15px;">image</i> Tải Texture (.png)
+                    <i class="material-icons" style="font-size:15px;">image</i> Texture (.png)
                 </button>
                 <button type="button" onclick="downloadHealedOBJ()" style="background: rgba(113, 153, 255, 0.25); border: 1px solid #7199FF; color: #E2E6EF; border-radius: 8px; padding: 7px; font-size: 11px; font-weight: 600; cursor: pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
-                    <i class="material-icons" style="font-size:15px;">view_in_ar</i> Tải File (.OBJ)
+                    <i class="material-icons" style="font-size:15px;">view_in_ar</i> Model (.OBJ)
                 </button>
             </div>
         </div>
         <!-- 3D DENSE MESH REFINE STUDIO PANEL -->
         <div class="refine-panel" id="refine-panel">
-            <div class="panel-header" style="color: #7199FF; border-color: rgba(113, 153, 255, 0.4); display:flex; align-items:center; justify-content:space-between; cursor:move;" title="Kéo để di chuyển | Nhấp đúp để thu nhỏ">
+            <div class="panel-header" style="color: #7199FF; border-color: rgba(113, 153, 255, 0.4); display:flex; align-items:center; justify-content:space-between; cursor:move;" title="Drag to move | Double-click to minimize">
                 <span style="font-weight:700; font-size:12px; display:flex; align-items:center; gap:5px; pointer-events:none;">
-                    Làm mịn lưới
+                    Smooth Mesh
                 </span>
                 <div style="display:flex; align-items:center; gap:6px;">
-                    <button type="button" class="minimize-panel-btn" onclick="toggleMinimizePanel('refine-panel')" title="Thu nhỏ / Phóng to (Double-click)">−</button>
-                    <button type="button" class="close-panel-btn" onclick="toggleRefinePanel()" title="Đóng">×</button>
+                    <button type="button" class="minimize-panel-btn" onclick="toggleMinimizePanel('refine-panel')" title="Minimize / Expand (Double-click)">−</button>
+                    <button type="button" class="close-panel-btn" onclick="toggleRefinePanel()" title="Close">×</button>
                 </div>
             </div>
             <!-- Mesh Statistics Card -->
             <div style="background: rgba(0,0,0,0.4); border-radius: 8px; padding: 7px 9px; border: 1px solid rgba(113, 153, 255, 0.25); display: flex; flex-direction: column; gap: 4px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; font-size:10.5px;">
-                    <span style="color:#9EA1A9;">Mật độ tam giác:</span>
+                    <span style="color:#9EA1A9;">Triangle Count:</span>
                     <span id="refine-poly-count" style="color:#7199FF; font-weight:700; font-family:monospace;">--</span>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; font-size:10.5px;">
-                    <span style="color:#9EA1A9;">Trạng thái lưới:</span>
-                    <span id="refine-poly-state" style="color:#C8FF3E; font-weight:600;">Lưới gốc (Original)</span>
+                    <span style="color:#9EA1A9;">Mesh State:</span>
+                    <span id="refine-poly-state" style="color:#C8FF3E; font-weight:600;">Original Mesh</span>
                 </div>
             </div>
             <!-- Refinement Level Selector -->
             <div>
-                <div class="setting-label" style="margin-bottom: 6px; font-size: 11px; color: #A0BCFF; text-transform:uppercase; letter-spacing:0.5px;">Cấp Độ Làm Dày Lưới:</div>
+                <div class="setting-label" style="margin-bottom: 6px; font-size: 11px; color: #A0BCFF; text-transform:uppercase; letter-spacing:0.5px;">Subdivision Level:</div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-                    <button class="refine-level-btn active" id="btn-refine-4x" onclick="setRefineLevel(1)" title="Tăng gấp 4 lần số tam giác (~60k-100k poly), siêu mượt và nhẹ nhàng">
-                        Chuẩn Y Khoa (4x)
+                    <button class="refine-level-btn active" id="btn-refine-4x" onclick="setRefineLevel(1)" title="4x triangle density (~60k-100k poly), smooth and responsive">
+                        Clinical (4x)
                     </button>
-                    <button class="refine-level-btn" id="btn-refine-16x" onclick="setRefineLevel(2)" title="Tăng gấp 16 lần số tam giác (~200k-400k poly), siêu chi tiết 4K">
-                        Siêu Nét 4K (16x)
+                    <button class="refine-level-btn" id="btn-refine-16x" onclick="setRefineLevel(2)" title="16x triangle density (~200k-400k poly), ultra-fine 4K">
+                        Ultra HD (16x)
                     </button>
                 </div>
             </div>
             <!-- Curvature Smoothness Slider -->
             <div class="setting-row" style="margin-top: 1px; padding: 2px 0;">
-                <span class="setting-label" style="font-size: 11px; color:#D0D4DC;">Độ Uốn Cong Bề Mặt:</span>
+                <span class="setting-label" style="font-size: 11px; color:#D0D4DC;">Curvature Smoothness:</span>
                 <input type="range" id="refine-curvature" class="slider" min="0" max="100" step="5" value="65" oninput="updateRefineCurvatureDisplay(this.value)">
                 <span class="value-display" id="refine-curvature-val" style="min-width: 32px; font-size: 11px;">65%</span>
             </div>
             <!-- Visual Inspection Modes -->
             <div>
-                <div class="setting-label" style="margin-bottom: 6px; font-size: 11px; color: #A0BCFF; text-transform:uppercase; letter-spacing:0.5px;">Chế Độ Kiểm Tra Trực Quan:</div>
+                <div class="setting-label" style="margin-bottom: 6px; font-size: 11px; color: #A0BCFF; text-transform:uppercase; letter-spacing:0.5px;">Inspection Mode:</div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-                    <button type="button" class="refine-level-btn" id="btn-refine-wireframe" onclick="toggleRefineWireframe()" title="Bật/Tắt hiển thị khung dây tam giác để thấy mật độ đa giác">
-                        Khung Dây
+                    <button type="button" class="refine-level-btn" id="btn-refine-wireframe" onclick="toggleRefineWireframe()" title="Toggle wireframe overlay to inspect triangle density">
+                        Wireframe
                     </button>
-                    <button type="button" class="refine-level-btn" id="btn-refine-clay" onclick="toggleRefineClay()" title="Bật/Tắt đổ bóng điêu khắc đất sét để kiểm tra độ lượn sóng giải phẫu">
-                        Đất Sét (Clay)
+                    <button type="button" class="refine-level-btn" id="btn-refine-clay" onclick="toggleRefineClay()" title="Toggle clay shading to inspect surface smoothness">
+                        Clay
                     </button>
                 </div>
             </div>
@@ -1825,7 +1825,7 @@
             <div style="background: rgba(113, 153, 255, 0.12); border: 1px solid rgba(113, 153, 255, 0.35); border-radius: 8px; padding: 7px 9px; display: flex; flex-direction: column; gap: 4px; margin-top: 2px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <span style="font-size: 11px; font-weight: 700; color: #7199FF; display:flex; align-items:center; gap:4px;">
-                        <i class="material-icons" style="font-size:15px; color:#7199FF;">auto_fix_high</i> Độ Nét Vân Da & Khử Rỗ Hạt
+                        <i class="material-icons" style="font-size:15px; color:#7199FF;">auto_fix_high</i> Texture Clarity &amp; Denoise
                     </span>
                     <label class="switch" style="transform: scale(0.85); margin:0;">
                         <input type="checkbox" id="refine-auto-sharpen" class="refine-auto-sharpen-sync" checked onchange="toggleRefineAutoSharpen()">
@@ -1833,70 +1833,70 @@
                     </label>
                 </div>
                 <div style="font-size: 10px; color: #D0D4DC; line-height: 1.35;">
-                    <b>Lọc Viền Thông Minh (Edge Coring)</b>: Tăng rõ nét mắt, môi, đường khe hở nhưng giữ da mịn màng, <b>tuyệt đối không bị rỗ chấm hạt</b>.
+                    <b>Smart Edge Coring</b>: Enhances eyes, lips, and creases while keeping skin smooth with <b>no grain artifacts</b>.
                 </div>
                 <!-- Thanh trượt độ nét -->
                 <div class="setting-row" style="margin: 0; padding: 1px 0;">
-                    <span class="setting-label" style="font-size: 10.5px; color:#E2E6EF;">Độ Nét:</span>
+                    <span class="setting-label" style="font-size: 10.5px; color:#E2E6EF;">Sharpness:</span>
                     <input type="range" class="refine-sharpness-slider-sync slider" id="refine-sharpness-val" min="0" max="100" step="5" value="45" oninput="updateRefineSharpnessDisplay(this.value)">
                     <span class="value-display disp-refine-sharpness-sync" id="disp-refine-sharpness" style="min-width: 32px; font-size: 10.5px;">45%</span>
                 </div>
                 <!-- 2 Nút Thao Tác Nhanh -->
                 <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 4px;">
-                    <button type="button" class="btn-instant-sharpen-trigger" onclick="executeInstantTextureSharpen()" style="background:rgba(113, 153, 255, 0.25); border:1px solid #7199FF; color:#E2E6EF; border-radius:6px; padding:6px 6px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:3px; transition:0.2s;" title="Tăng nét viền giải phẫu không bị rỗ hạt">
-                        <i class="material-icons" style="font-size:13px; color:#7199FF;">bolt</i> Tăng Nét Chuẩn
+                    <button type="button" class="btn-instant-sharpen-trigger" onclick="executeInstantTextureSharpen()" style="background:rgba(113, 153, 255, 0.25); border:1px solid #7199FF; color:#E2E6EF; border-radius:6px; padding:6px 6px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:3px; transition:0.2s;" title="Sharpen anatomical edges without grain">
+                        <i class="material-icons" style="font-size:13px; color:#7199FF;">bolt</i> Sharpen
                     </button>
-                    <button type="button" class="btn-smooth-denoise-trigger" onclick="executeSmoothSkinDenoise()" style="background:rgba(200, 255, 62, 0.22); border:1px solid #C8FF3E; color:#C8FF3E; border-radius:6px; padding:6px 6px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:3px; transition:0.2s;" title="Khử sạch các chấm hạt rỗ và làm mịn mượt bề mặt da">
-                        <i class="material-icons" style="font-size:13px; color:#C8FF3E;">spa</i> Khử Rỗ & Mịn Da
+                    <button type="button" class="btn-smooth-denoise-trigger" onclick="executeSmoothSkinDenoise()" style="background:rgba(200, 255, 62, 0.22); border:1px solid #C8FF3E; color:#C8FF3E; border-radius:6px; padding:6px 6px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:3px; transition:0.2s;" title="Remove grain noise and smooth skin surface">
+                        <i class="material-icons" style="font-size:13px; color:#C8FF3E;">spa</i> Denoise Skin
                     </button>
                 </div>
             </div>
             <!-- Action Buttons -->
             <div style="display:flex; flex-direction:column; gap:5px; margin-top:4px;">
                 <button type="button" id="btn-refine-apply" onclick="executeMeshRefine()" style="width:100%; background:#2349F0; border:1px solid #7199FF; color:#ffffff; border-radius:8px; padding:8px 10px; font-size:11.5px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px; box-shadow:0 2px 10px rgba(35, 73, 240,0.5);">
-                    <i class="material-icons" style="font-size:16px;">auto_awesome</i> Áp Dụng Siêu Mịn Lưới
+                    <i class="material-icons" style="font-size:16px;">auto_awesome</i> Apply Mesh Smooth
                 </button>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
                     <button type="button" onclick="restorePreRefineMesh()" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:#D0D4DC; border-radius:8px; padding:6px; font-size:11px; font-weight:600; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
-                        <i class="material-icons" style="font-size:15px;">undo</i> Hoàn Tác
+                        <i class="material-icons" style="font-size:15px;">undo</i> Undo
                     </button>
                     <button type="button" onclick="downloadCurrentCroppedOBJ()" style="background:rgba(200, 255, 62,0.25); border:1px solid #C8FF3E; color:#C8FF3E; border-radius:8px; padding:6px; font-size:11px; font-weight:600; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
-                        <i class="material-icons" style="font-size:15px;">download</i> Tải OBJ
+                        <i class="material-icons" style="font-size:15px;">download</i> Export OBJ
                     </button>
                 </div>
             </div>
                         <!-- Color & Lighting Quick Shortcut -->
             <div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(113, 153, 255, 0.3);">
-                <div class="setting-label" style="margin-bottom: 4px; font-size: 11px; color: #A0BCFF; text-transform:uppercase; letter-spacing:0.5px;">Tinh Chỉnh Màu Sắc & Tông Da:</div>
+                <div class="setting-label" style="margin-bottom: 4px; font-size: 11px; color: #A0BCFF; text-transform:uppercase; letter-spacing:0.5px;">Color &amp; Skin Tone:</div>
                 <button type="button" onclick="toggleLightingPanel();" style="width:100%; background:rgba(113, 153, 255, 0.15); border:1px solid #A0BCFF; color:#A0BCFF; border-radius:8px; padding:6px; font-size:11px; font-weight:600; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px;">
-                    <i class="material-icons" style="font-size:15px; color:#A0BCFF;">palette</i> Mở Bảng Tinh Chỉnh Màu Sắc & Ánh Sáng
+                    <i class="material-icons" style="font-size:15px; color:#A0BCFF;">palette</i> Open Lighting &amp; Color Panel
                 </button>
             </div>
             <div id="refine-status-msg" style="font-size:10.5px; color:#7199FF; margin-top:2px; text-align:center; display:none;"></div>
         </div>
         <!-- SETTINGS PANEL -->
     <div class="settings-panel" id="settings">
-            <div class="panel-header" style="cursor:move;" title="Kéo để di chuyển | Nhấp đúp để thu nhỏ">
-                <span id="tool-name" style="pointer-events:none;">Cài đặt công cụ</span>
+            <div class="panel-header" style="cursor:move;" title="Drag to move | Double-click to minimize">
+                <span id="tool-name" style="pointer-events:none;">Tool Settings</span>
                 <div style="display:flex; align-items:center; gap:6px;">
-                    <button type="button" class="minimize-panel-btn" onclick="toggleMinimizePanel('settings')" title="Thu nhỏ / Phóng to (Double-click)">−</button>
-                    <button type="button" class="close-panel-btn" onclick="toggleSettingsPanel()" title="Đóng">×</button>
+                    <button type="button" class="minimize-panel-btn" onclick="toggleMinimizePanel('settings')" title="Minimize / Expand (Double-click)">−</button>
+                    <button type="button" class="close-panel-btn" onclick="toggleSettingsPanel()" title="Close">×</button>
                 </div>
             </div>
             <!-- DISTANCE MEASUREMENT MODE SWITCHER -->
             <div id="dist-mode-switcher" style="display: none; margin: 4px 0 10px 0; background: rgba(0,0,0,0.5); border-radius: 8px; padding: 6px; border: 1px solid rgba(255,255,255,0.15);">
-                <div style="font-size: 10px; color: #9EA1A9; font-weight: 700; text-transform: uppercase; margin-bottom: 6px; letter-spacing: 0.5px;">Loại thước đo khoảng cách:</div>
+                <div style="font-size: 10px; color: #9EA1A9; font-weight: 700; text-transform: uppercase; margin-bottom: 6px; letter-spacing: 0.5px;">Distance Ruler Type:</div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
                     <button type="button" id="btn-mode-direct" onclick="selectTool('direct-distance')" style="padding: 7px 4px; font-size: 11px; font-weight: 700; border-radius: 6px; border: 1px solid #7199FF; background: rgba(113, 153, 255, 0.25); color: #A0BCFF; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px;">
-                        <i class="material-icons" style="font-size: 16px;">straighten</i> Thẳng 3D
+                        <i class="material-icons" style="font-size: 16px;">straighten</i> Direct 3D
                     </button>
                     <button type="button" id="btn-mode-surface" onclick="selectTool('distance')" style="padding: 7px 4px; font-size: 11px; font-weight: 700; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.06); color: #D0D4DC; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px;">
-                        <i class="material-icons" style="font-size: 16px;">gesture</i> Ôm sát da
+                        <i class="material-icons" style="font-size: 16px;">gesture</i> Surface
                     </button>
                 </div>
             </div>
             <div>
-                <div class="setting-label" style="margin-bottom: 8px;">Màu nét đánh dấu</div>
+                <div class="setting-label" style="margin-bottom: 8px;">Stroke Color</div>
                 <div class="color-presets">
                     <div class="color-preset active" style="background: #9C27B0;" data-color="#9C27B0" onclick="setColor(this)"></div>
                     <div class="color-preset" style="background: #E91E63;" data-color="#E91E63" onclick="setColor(this)"></div>
@@ -1912,31 +1912,31 @@
             </div>
             
             <div class="setting-row">
-                <span class="setting-label">Độ dày nét</span>
+                <span class="setting-label">Stroke Width</span>
                 <input type="range" id="p-width" class="slider" min="0.001" max="0.008" step="0.0005" value="0.002" oninput="updateSettings()">
                 <span class="value-display" id="width-val">2</span>
             </div>
             
             <div class="setting-row" id="eraser-size-row" style="display:none;">
-                <span class="setting-label">Cỡ tẩy</span>
+                <span class="setting-label">Eraser Size</span>
                 <input type="range" id="p-eraser" class="slider" min="0.02" max="0.15" step="0.01" value="0.05" oninput="updateSettings()">
                 <span class="value-display" id="eraser-val">5</span>
             </div>
             
             <div class="setting-row">
-                <span class="setting-label">Độ đậm</span>
+                <span class="setting-label">Opacity</span>
                 <input type="range" id="p-opacity" class="slider" min="0.3" max="1" step="0.1" value="0.95" oninput="updateSettings()">
                 <span class="value-display" id="opacity-val">0.95</span>
             </div>
             
             <div class="setting-row">
-                <span class="setting-label">Độ nổi trên da</span>
+                <span class="setting-label">Surface Offset</span>
                 <input type="range" id="p-offset" class="slider" min="0.00001" max="0.001" step="0.00001" value="0.0001" oninput="updateSettings()">
                 <span class="value-display" id="offset-val">0.0001</span>
             </div>
             
             <div class="setting-row">
-                <span class="setting-label">Tự tính diện tích</span>
+                <span class="setting-label">Auto Area</span>
                 <label class="switch">
                     <input type="checkbox" id="p-auto-area" checked onchange="updateSettings()">
                     <span class="toggle-slider"></span>
@@ -1945,20 +1945,20 @@
             
             <div id="measure-box" style="display:none;">
                 <div class="measurement-box">
-                    <div class="measurement-label" id="measure-label">KẾT QUẢ ĐO ĐẠC 3D</div>
+                    <div class="measurement-label" id="measure-label">3D MEASUREMENT</div>
                     
                     <!-- Dual measurement display for distance rulers -->
                     <div id="dual-dist-panel" style="margin: 8px 0; display: flex; flex-direction: column; gap: 6px;">
                         <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(113, 153, 255, 0.15); padding: 5px 8px; border-radius: 6px; border-left: 3px solid #7199FF;">
-                            <span style="font-size: 11px; color: #A0BCFF; font-weight: 600;">Thẳng ngắn nhất:</span>
+                            <span style="font-size: 11px; color: #A0BCFF; font-weight: 600;">Direct Shortest:</span>
                             <span id="val-direct-dist" style="font-size: 13px; font-weight: 700; color: #7199FF; font-family: monospace;">0.00 mm</span>
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(200, 255, 62, 0.15); padding: 5px 8px; border-radius: 6px; border-left: 3px solid #C8FF3E;">
-                            <span style="font-size: 11px; color: #C8FF3E; font-weight: 600;">〰️ Ôm sát bề mặt:</span>
+                            <span style="font-size: 11px; color: #C8FF3E; font-weight: 600;">〰️ Surface Contour:</span>
                             <span id="val-surface-dist" style="font-size: 13px; font-weight: 700; color: #C8FF3E; font-family: monospace;">0.00 mm</span>
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(113, 153, 255, 0.15); padding: 4px 8px; border-radius: 6px; border-left: 3px solid #7199FF;">
-                            <span style="font-size: 10px; color: #A0BCFF;">Chênh lệch độ cong (Δ):</span>
+                            <span style="font-size: 10px; color: #A0BCFF;">Curvature Delta (Δ):</span>
                             <span id="val-delta-dist" style="font-size: 11px; font-weight: 600; color: #7199FF; font-family: monospace;">+0.00 mm</span>
                         </div>
                     </div>
@@ -1966,38 +1966,38 @@
                     <div class="measurement-value" id="measure-value" style="margin-top: 4px; display: none;">0.0 mm</div>
                     
                     <div style="margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.25); display: flex; align-items: center; justify-content: space-between; gap: 6px;">
-                        <span style="font-size: 11px; font-weight: 600;">Tỷ lệ:</span>
+                        <span style="font-size: 11px; font-weight: 600;">Scale:</span>
                         <input type="number" id="live-scale-input" value="__ARUCO_SCALE_FACTOR_4F__" step="0.05" style="width: 72px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.4); color: #fff; font-size: 11px; border-radius: 4px; padding: 2px 4px; text-align: center; font-weight: bold;" oninput="updateLiveScale(this.value)">
-                        <button onclick="resetLiveScale()" style="background: rgba(255,255,255,0.25); border: 1px solid rgba(255,255,255,0.4); color: #fff; border-radius: 4px; font-size: 10px; padding: 3px 6px; cursor: pointer; font-weight: bold;" title="Đặt lại chuẩn tỷ lệ 1:1">1:1</button>
+                        <button onclick="resetLiveScale()" style="background: rgba(255,255,255,0.25); border: 1px solid rgba(255,255,255,0.4); color: #fff; border-radius: 4px; font-size: 10px; padding: 3px 6px; cursor: pointer; font-weight: bold;" title="Reset scale to 1:1">1:1</button>
                     </div>
                     <div id="scale-badge" style="margin-top: 5px; font-size: 10px; color: #C8FF3E; text-align: center; font-weight: 600;">
-                        Chuẩn 1:1 (1 Unit = 1.00 mm)
+                        Scale 1:1 (1 Unit = 1.00 mm)
                     </div>
                 </div>
             </div>
-        </div> <div id="info-hud" class="info-hud">Chọn một công cụ để bắt đầu</div>
+        </div> <div id="info-hud" class="info-hud">Select a tool to get started</div>
         <!-- EXPORT PANEL -->
         <div class="export-panel">
-            <button class="export-btn capture" onclick="captureScreenshot()" title="Chụp ảnh và sao chép vào bộ nhớ tạm">
+            <button class="export-btn capture" onclick="captureScreenshot()" title="Capture screenshot and copy to clipboard">
                 <i class="material-icons">photo_camera</i>
-                <span>Chụp ảnh</span>
+                <span>Screenshot</span>
             </button>
-            <button class="export-btn" onclick="exportPDFReport()" title="Xuất báo cáo PDF">
+            <button class="export-btn" onclick="exportPDFReport()" title="Export PDF report">
                 <i class="material-icons">picture_as_pdf</i>
-                <span>Xuất PDF</span>
+                <span>Export PDF</span>
             </button>
-            <button class="export-btn save" onclick="saveProject()" title="Lưu dự án">
+            <button class="export-btn save" onclick="saveProject()" title="Save project">
                 <i class="material-icons">save</i>
-                <span>Lưu dự án</span>
+                <span>Save</span>
             </button>
         </div>
         
 
         <!-- VIEW NAVIGATION WITH TOGGLE -->
         <div class="nav-panel" id="nav-panel">
-            <div class="nav-header-bar" id="nav-drag-handle" title="Kéo để di chuyển bảng điều hướng | Nhấp đúp để thu gọn">
-                <span class="nav-header-title">Điều hướng</span>
-                <button type="button" class="nav-toggle-btn" onclick="toggleNavPanel()" title="Thu gọn / Mở rộng bảng điều hướng">
+            <div class="nav-header-bar" id="nav-drag-handle" title="Drag to move navigation | Double-click to collapse">
+                <span class="nav-header-title">Navigation</span>
+                <button type="button" class="nav-toggle-btn" onclick="toggleNavPanel()" title="Collapse / Expand navigation">
                     <i class="material-icons" id="nav-toggle-icon" style="font-size:15px; pointer-events:none;">remove</i>
                 </button>
             </div>
@@ -2005,15 +2005,15 @@
             <div class="nav-content" id="nav-content">
                 <div class="nav-grid">
                     <div></div>
-                    <button type="button" class="nav-btn" onclick="setView('top')" title="Góc nhìn từ trên đỉnh đầu (Top View)">Trên</button>
+                    <button type="button" class="nav-btn" onclick="setView('top')" title="Top View">Top</button>
                     <div></div>
                     
-                    <button type="button" class="nav-btn" onclick="setView('left')" title="Góc nhìn nghiêng trái (Left Profile)">Trái</button>
-                    <button type="button" class="nav-btn center" onclick="setView('front')" title="Khôi phục góc nhìn chính diện (Frontal View)">Trước</button>
-                    <button type="button" class="nav-btn" onclick="setView('right')" title="Góc nhìn nghiêng phải (Right Profile)">Phải</button>
+                    <button type="button" class="nav-btn" onclick="setView('left')" title="Left Profile">Left</button>
+                    <button type="button" class="nav-btn center" onclick="setView('front')" title="Frontal View">Front</button>
+                    <button type="button" class="nav-btn" onclick="setView('right')" title="Right Profile">Right</button>
                     
                     <div></div>
-                    <button type="button" class="nav-btn" onclick="setView('bottom')" title="Góc nhìn từ dưới cằm lên (Submental View)">Dưới</button>
+                    <button type="button" class="nav-btn" onclick="setView('bottom')" title="Bottom / Submental View">Bottom</button>
                     <div></div>
                 </div>
                 
@@ -2021,21 +2021,21 @@
                 
                 <div class="rotate-controls">
                     <div></div>
-                    <button type="button" class="rotate-btn" onclick="rotateCamera('up')" title="Nghiêng camera lên trên">
+                    <button type="button" class="rotate-btn" onclick="rotateCamera('up')" title="Tilt camera up">
                         <i class="material-icons">arrow_upward</i>
                     </button>
                     <div></div>
                     
-                    <button type="button" class="rotate-btn" onclick="rotateCamera('left')" title="Xoay camera sang trái">
+                    <button type="button" class="rotate-btn" onclick="rotateCamera('left')" title="Orbit camera left">
                         <i class="material-icons">arrow_back</i>
                     </button>
                     <div></div>
-                    <button type="button" class="rotate-btn" onclick="rotateCamera('right')" title="Xoay camera sang phải">
+                    <button type="button" class="rotate-btn" onclick="rotateCamera('right')" title="Orbit camera right">
                         <i class="material-icons">arrow_forward</i>
                     </button>
                     
                     <div></div>
-                    <button type="button" class="rotate-btn" onclick="rotateCamera('down')" title="Nghiêng camera xuống dưới">
+                    <button type="button" class="rotate-btn" onclick="rotateCamera('down')" title="Tilt camera down">
                         <i class="material-icons">arrow_downward</i>
                     </button>
                     <div></div>
@@ -2043,15 +2043,252 @@
                 
                 <div style="height: 1px; background: rgba(255,255,255,0.14); margin: 7px 0;"></div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px;">
-                    <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="rotateModel('pitch90')" title="Nghiêng mô hình 90° (chuyển trục Z-lên sang Y-lên)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">rotate_90_degrees_cw</i> Nghiêng 90°</button>
-                    <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="rotateModel('yaw90')" title="Xoay ngang mô hình 90° (đưa mặt chính diện về trước)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">rotate_right</i> Xoay 90°</button>
-                    <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="flipModel('vertical')" title="Lật dọc 180° (lưu cố định vào mô hình)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">swap_vert</i> Lật dọc</button>
-                    <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="flipModel('horizontal')" title="Xoay ngang 180° (lưu cố định vào mô hình)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">sync</i> 180°</button>
+                    <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="rotateModel('pitch90')" title="Tilt model 90° (Z-up to Y-up)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">rotate_90_degrees_cw</i> Tilt 90°</button>
+                    <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="rotateModel('yaw90')" title="Rotate model horizontally 90°"><i class="material-icons" style="font-size: 12px; pointer-events:none;">rotate_right</i> Turn 90°</button>
+                    <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="flipModel('vertical')" title="Flip vertically 180° (persisted)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">swap_vert</i> Flip</button>
+                    <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="flipModel('horizontal')" title="Rotate horizontally 180° (persisted)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">sync</i> 180°</button>
                 </div>
             </div>
         </div>
 
         <script>
+            window.studioLang = 'en';
+            window.st = function(en, vi) { return window.studioLang === 'vi' ? vi : en; };
+            const STUDIO_EN_VI_PAIRS = [
+                // Toolbar
+                ['View', 'Góc nhìn'], ['Rotate view', 'Xoay góc nhìn'],
+                ['Lighting', 'Ánh sáng'], ['Adjust lighting and color', 'Chỉnh ánh sáng và màu sắc'],
+                ['Crop', 'Cắt gọt'], ['Crop model with 3D box', 'Cắt mô hình theo khung 3D'],
+                ['Heal', 'Vá da'], ['Heal surface texture', 'Vá bề mặt texture'],
+                ['Smooth', 'Làm mịn'], ['Smooth and refine mesh density', 'Làm mịn và tăng mật độ lưới'],
+                ['Fullscreen', 'Toàn màn hình'], ['Exit fullscreen', 'Thoát toàn màn hình'], ['Exit', 'Thoát'],
+                ['Brush', 'Cọ vẽ'], ['Draw on model', 'Vẽ trên mô hình'],
+                ['Eraser', 'Tẩy xóa'], ['Erase strokes', 'Tẩy nét vẽ'],
+                ['Line', 'Vẽ đường'], ['Draw surface line', 'Vẽ đường trên bề mặt'],
+                ['Note', 'Ghi chú'], ['Add note', 'Thêm ghi chú'],
+                ['Distance', 'Đo thẳng'], ['Measure straight distance between two points', 'Đo khoảng cách thẳng giữa hai điểm'],
+                ['Surface', 'Theo da'], ['Measure distance along surface contour', 'Đo khoảng cách dọc bề mặt da'],
+                ['Angle', 'Đo góc'], ['Measure angle between three points', 'Đo góc giữa ba điểm'],
+                ['Undo', 'Hoàn tác'], ['Undo last action', 'Hoàn tác thao tác vừa làm'],
+                ['Clear', 'Xóa hết'], ['Clear all marks', 'Xóa tất cả đánh dấu'],
+                // Panel chrome
+                ['Drag to move | Double-click to minimize', 'Kéo để di chuyển | Nhấp đúp để thu nhỏ'],
+                ['Minimize / Expand (Double-click)', 'Thu nhỏ / Phóng to (Double-click)'],
+                ['Expand panel', 'Mở rộng bảng'], ['Collapse panel', 'Thu gọn bảng'],
+                ['Close', 'Đóng'],
+                // Lighting & Color panel
+                ['Lighting & Color', 'Ánh sáng & màu sắc'],
+                ['Brightness', 'Độ sáng'], ['Contrast', 'Độ tương phản'],
+                ['Glossiness', 'Độ bóng da'], ['Surface Smooth', 'Làm mịn bề mặt'],
+                ['Lighting Tone', 'Tông ánh sáng'],
+                ['Daylight', 'Trắng chuẩn'], ['Warm Skin', 'Da ấm tự nhiên'],
+                ['Cool White', 'Trắng lạnh'], ['Surgical', 'Đèn mổ'],
+                ['Display Mode', 'Hiển thị mô hình'],
+                ['Photo (UV)', 'Ảnh thật (UV)'], ['Scan (RGB)', 'Màu quét (RGB)'],
+                ['Show original vertex color scan from PLY/OBJ (Facial Scan / IOS)', 'Hiển thị màu quét quang học thật từ file PLY/OBJ (Facial Scan / IOS)'],
+                ['CAD Clay', 'Đơn sắc CAD'], ['Wireframe', 'Khung dây'],
+                ['CBCT Bone Color', 'Màu xương CBCT'],
+                ['Realistic Bone', 'Xương thực tế'], ['Warm Cortical', 'Xương vỏ ấm'],
+                ['CT X-Ray', 'X-Quang CT'], ['3D Bone Gold', 'Vàng xương 3D'],
+                ['Natural anatomical bone color with mineral grain and socket depth', 'Màu xương giải phẫu tự nhiên có vân khoáng và độ sâu hốc răng'],
+                ['Warm cortical bone tone for clear osteotomy planning', 'Màu xương vỏ ấm, dễ quan sát đường cắt xương'],
+                ['High-contrast X-ray tone with bright cortical edges', 'Tông X-Quang tương phản cao kèm viền vỏ sáng'],
+                ['Fine-textured 3D gold bone for high contrast with surgical lines', 'Vàng xương 3D có vân mịn, tương phản rõ với nét vẽ phẫu thuật'],
+                ['IOS Tooth & Gum', 'Màu răng & nướu IOS'],
+                ['iTero Clinical', 'iTero lâm sàng'], ['Enamel A2', 'Men răng A2'], ['Ortho Stone', 'Thạch cao xanh'],
+                ['Vascular rosy gingiva with crisp bright enamel, Invisalign style', 'Nướu đỏ hồng tự nhiên + men răng sáng chuẩn Invisalign'],
+                ['Clinical coral gingiva with warm glossy A2 enamel, iTero style', 'Nướu đỏ san hô lâm sàng + men răng A2 chuẩn iTero'],
+                ['Natural Vita A2 enamel shade with realistic gloss', 'Màu men răng tự nhiên chuẩn Vita A2 kèm độ bóng'],
+                ['Blue orthodontic plaster cast style for occlusion reading', 'Màu mẫu thạch cao xanh chỉnh nha, dễ đọc khớp cắn'],
+                ['Gum / Tooth Split', 'Tách nướu / răng'],
+                ['Increase if pink spreads onto molar grooves; decrease to raise the gumline', 'Kéo tăng nếu nướu lan lên rãnh răng hàm; kéo giảm để viền nướu ôm cao hơn'],
+                ['Gum / Tooth Region', 'Phân vùng nướu / răng'],
+                ['Lower', 'Hàm dưới'], ['Upper', 'Hàm trên'], ['Full Bite', '2 Hàm'], ['Gumline', 'Viền nướu'],
+                ['Color & Skin Tone Tuning', 'Tinh chỉnh màu sắc & tông da'],
+                ['Saturation', 'Độ bão hòa'], ['Exposure', 'Phơi sáng da'],
+                ['Texture Contrast', 'Tương phản vân da'], ['Warmth', 'Độ ấm của da'], ['Rosy Tint', 'Sắc hồng'],
+                ['Boost skin vibrancy to fix washed-out 4K HDR video', 'Tăng độ tươi hồng cho da, khắc phục video 4K HDR nhợt nhạt'],
+                ['Adjust direct exposure of the skin texture', 'Chỉnh độ phơi sáng trực tiếp của bề mặt da'],
+                ['Adjust skin texture and anatomical crease contrast', 'Độ tương phản vân da và nếp gấp giải phẫu'],
+                ['Move right for warmer rosy tone (+), left to cool down red (-)', 'Kéo phải để da ấm hồng (+), kéo trái để giảm đỏ (-)'],
+                ['Balance magenta/green tint to neutralize yellow cast from iPhone 4K video', 'Cân bằng sắc hồng/lục, khử ám vàng video iPhone 4K'],
+                ['Quick Color Presets:', 'Cấu hình màu nhanh:'],
+                ['Rosy Natural', 'Da bé hồng hào'], ['Warm Tone', 'Da tông ấm'],
+                ['Vivid & Crisp', 'Tươi tắn & nét'], ['Original', 'Khôi phục gốc'],
+                ['Restore natural rosy skin tone from pale 4K HDR video', 'Khôi phục da hồng hào tự nhiên từ video 4K HDR nhợt nhạt'],
+                ['Natural warm skin tone', 'Tông ấm tự nhiên'],
+                ['Boost contrast and clarity', 'Tăng tương phản và độ nét'],
+                ['Restore original color', 'Khôi phục màu gốc'],
+                ['Reset Clinical Defaults', 'Khôi phục mặc định chuẩn y khoa'],
+                // Crop panel
+                ['Drag the 6 3D handles', 'Kéo trực tiếp 6 tay cầm 3D'],
+                ['on the model to crop, or fine-tune millimeter bounds below:', 'trên mô hình để cắt gọt, hoặc tinh chỉnh số đo mm bên dưới:'],
+                ['3D Crop Box Size:', 'Kích thước hộp cắt 3D:'],
+                ['Width (X)', 'Rộng (X)'], ['Height (Y)', 'Cao (Y)'], ['Depth (Z)', 'Sâu (Z)'],
+                ['Crop Presets', 'Cấu hình cắt nhanh'],
+                ['Standard VSP', 'Mặt chuẩn VSP'], ['Trim Neck', 'Cắt cổ & gáy'],
+                ['Nose & Lips', 'Vùng mũi - môi'], ['Full 100%', 'Toàn bộ 100%'],
+                ['🔴 X AXIS (LEFT ↔ RIGHT)', '🔴 TRỤC X (TRÁI ↔ PHẢI)'],
+                ['← X-Min (Left)', '← X-Min (Trái)'], ['X-Max (Right) →', 'X-Max (Phải) →'],
+                ['🟢 Y AXIS (NECK ↔ TOP)', '🟢 TRỤC Y (CẰM/CỔ ↔ ĐỈNH TRÁN)'],
+                ['↓ Y-Min (Neck / Chin)', '↓ Y-Min (Cổ / Cằm)'], ['Y-Max (Forehead) ↑', 'Y-Max (Đỉnh trán) ↑'],
+                ['🔵 Z AXIS (BACK ↔ NOSE)', '🔵 TRỤC Z (GÁY ↔ ĐỈNH MŨI)'],
+                ['↙ Z-Min (Back)', '↙ Z-Min (Gáy / Sau)'], ['Z-Max (Front / Nose) ↗', 'Z-Max (Mũi / Trước) ↗'],
+                ['Show 3D Crop Box', 'Hiện khung hộp 3D'], ['Show 6 Drag Handles', 'Hiện 6 tay cầm kéo 3D'],
+                ['Live Crop Preview', 'Cắt xem trước trực tiếp'], ['Peel Rough Rim', 'Bóc tách viền rìa rác'],
+                ['0 (No peel)', '0 (Không bóc)'], ['1 loop (Light)', '1 vòng (Xóa nhẹ)'],
+                ['2 loops (VSP)', '2 vòng (Chuẩn VSP)'], ['3 loops (Deep)', '3 vòng (Làm sạch sâu)'],
+                ['Smooth Cut (Anti-Jagged)', 'Cắt phẳng mịn (Anti-Jagged)'],
+                ['Exact anatomical plane cut to eliminate jagged edges', 'Cắt phẳng giải phẫu chính xác, khử đường cắt răng cưa'],
+                ['Apply Geometry Crop', 'Áp dụng cắt hình học'],
+                ['Invert', 'Đảo ngược'], ['↩️ Restore Original', '↩️ Khôi phục gốc'], ['Download (.OBJ)', 'Tải file (.OBJ)'],
+                // Heal panel
+                ['Heal Mode', 'Chế độ vá'],
+                ['Spot Heal', 'Vá điểm'], ['Sample Heal', 'Vá từ mẫu'],
+                ['Smooth Edge', 'Làm mịn viền'], ['Relax Mesh', 'Hàn lưới 3D'],
+                ['Auto spot healing: analyzes rim and reconstructs natural lighting and skin texture', 'Vá điểm tự động: phân tích viền, tái tạo ánh sáng và vân da tự nhiên'],
+                ['Healing Brush: hold Alt + Click a clean source area, then brush over defects', 'Giữ Alt + Click chọn vùng da lành, quét cọ để cấy vân da mẫu sang'],
+                ['Soften rough edges and jagged borders', 'Làm mềm ranh giới gồ ghề, xóa răng cưa'],
+                ['Relax uneven 3D vertices and flatten mesh bumps', 'Thư giãn các đỉnh 3D lồi lõm, làm phẳng bề mặt lưới'],
+                ['Source Area:', 'Vùng da mẫu:'], ['Sample (Alt+Click)', 'Lấy mẫu (Alt+Click)'],
+                ['Hold', 'Giữ phím'], ['and click on a clean area of the 3D surface to set the source sample.', 'và click lên vùng da đẹp bất kỳ trên mặt 3D để ghim nguồn mẫu.'],
+                ['⭕ Brush Size:', '⭕ Cỡ cọ:'], ['Hardness:', 'Độ cứng biên:'], ['Flow:', 'Lực chữa lành:'],
+                ['Undo (Ctrl+Z)', 'Hoàn tác (Ctrl+Z)'], ['Reset Original', 'Khôi phục gốc'],
+                ['Texture (.png)', 'Tải texture (.png)'], ['Model (.OBJ)', 'Tải file (.OBJ)'],
+                // Refine panel
+                ['Smooth Mesh', 'Làm mịn lưới'], ['Triangle Count:', 'Mật độ tam giác:'],
+                ['Mesh State:', 'Trạng thái lưới:'], ['Original Mesh', 'Lưới gốc (Original)'],
+                ['Subdivision Level:', 'Cấp độ làm dày lưới:'],
+                ['Clinical (4x)', 'Chuẩn y khoa (4x)'], ['Ultra HD (16x)', 'Siêu nét 4K (16x)'],
+                ['4x triangle density (~60k-100k poly), smooth and responsive', 'Tăng gấp 4 lần số tam giác (~60k-100k poly), mượt và nhẹ'],
+                ['16x triangle density (~200k-400k poly), ultra-fine 4K', 'Tăng gấp 16 lần số tam giác (~200k-400k poly), siêu chi tiết 4K'],
+                ['Curvature Smoothness:', 'Độ uốn cong bề mặt:'],
+                ['Inspection Mode:', 'Chế độ kiểm tra trực quan:'], ['Clay', 'Đất sét (Clay)'],
+                ['Toggle wireframe overlay to inspect triangle density', 'Bật/Tắt khung dây tam giác để kiểm tra mật độ đa giác'],
+                ['Toggle clay shading to inspect surface smoothness', 'Bật/Tắt đổ bóng đất sét để kiểm tra độ mịn giải phẫu'],
+                ['Texture Clarity & Denoise', 'Độ nét vân da & khử rỗ hạt'],
+                ['Smart Edge Coring', 'Lọc viền thông minh'],
+                [': Enhances eyes, lips, and creases while keeping skin smooth with', ': tăng rõ nét mắt, môi, khe hở mà giữ da mịn màng,'],
+                ['no grain artifacts', 'không bị rỗ chấm hạt'],
+                ['Sharpness:', 'Độ nét:'], ['Sharpen', 'Tăng nét chuẩn'], ['Denoise Skin', 'Khử rỗ & mịn da'],
+                ['Sharpen anatomical edges without grain', 'Tăng nét viền giải phẫu không bị rỗ hạt'],
+                ['Remove grain noise and smooth skin surface', 'Khử chấm hạt rỗ và làm mịn bề mặt da'],
+                ['Apply Mesh Smooth', 'Áp dụng siêu mịn lưới'], ['Export OBJ', 'Tải OBJ'],
+                ['Color & Skin Tone:', 'Tinh chỉnh màu sắc & tông da:'],
+                ['Open Lighting & Color Panel', 'Mở bảng tinh chỉnh màu sắc & ánh sáng'],
+                // Settings panel
+                ['Tool Settings', 'Cài đặt công cụ'],
+                ['Distance Ruler Type:', 'Loại thước đo khoảng cách:'],
+                ['Direct 3D', 'Thẳng 3D'], ['Stroke Color', 'Màu nét đánh dấu'],
+                ['Stroke Width', 'Độ dày nét'], ['Eraser Size', 'Cỡ tẩy'],
+                ['Opacity', 'Độ đậm'], ['Surface Offset', 'Độ nổi trên da'], ['Auto Area', 'Tự tính diện tích'],
+                ['3D MEASUREMENT', 'KẾT QUẢ ĐO ĐẠC 3D'],
+                ['SHORTEST DISTANCE', 'KHOẢNG CÁCH NGẮN NHẤT'],
+                ['SURFACE CONTOUR DISTANCE', 'KHOẢNG CÁCH ÔM SÁT BỀ MẶT'],
+                ['Direct Shortest:', 'Thẳng ngắn nhất:'], ['〰️ Surface Contour:', '〰️ Ôm sát bề mặt:'],
+                ['Curvature Delta (Δ):', 'Chênh lệch độ cong (Δ):'],
+                ['Scale:', 'Tỷ lệ:'], ['Reset scale to 1:1', 'Đặt lại chuẩn tỷ lệ 1:1'],
+                ['Scale 1:1 (1 Unit = 1.00 mm)', 'Chuẩn 1:1 (1 Unit = 1.00 mm)'],
+                ['Select a tool to get started', 'Chọn một công cụ để bắt đầu'],
+                // Tool names & HUD
+                ['Draw a closed loop to measure area.', 'Vẽ vùng kín để đo diện tích.'],
+                ['Drag over strokes to erase.', 'Kéo trên nét vẽ để xóa.'],
+                ['Pick two points to draw a line.', 'Chọn hai điểm để vẽ đường.'],
+                ['Click to place a note.', 'Chọn vị trí đặt ghi chú.'],
+                ['Pick two points to measure straight distance.', 'Chọn hai điểm để đo khoảng cách thẳng.'],
+                ['Surface Distance', 'Đo theo da'],
+                ['Pick two points to measure along the surface.', 'Chọn hai điểm để đo dọc bề mặt da.'],
+                ['Pick A, vertex B, then C.', 'Chọn A, đỉnh B rồi C.'],
+                ['Pick point A to measure a new angle.', 'Chọn điểm A để đo góc mới.'],
+                ['Point A set. Pick vertex B.', 'Đã chọn A. Chọn đỉnh góc B.'],
+                ['Vertex B set. Pick point C.', 'Đã chọn B. Chọn điểm C.'],
+                // Export & Navigation
+                ['Screenshot', 'Chụp ảnh'], ['Capture screenshot and copy to clipboard', 'Chụp ảnh và sao chép vào bộ nhớ tạm'],
+                ['Export PDF', 'Xuất PDF'], ['Export PDF report', 'Xuất báo cáo PDF'],
+                ['Save', 'Lưu dự án'], ['Save project', 'Lưu dự án'],
+                ['Navigation', 'Điều hướng'],
+                ['Drag to move navigation | Double-click to collapse', 'Kéo để di chuyển bảng điều hướng | Nhấp đúp để thu gọn'],
+                ['Collapse / Expand navigation', 'Thu gọn / Mở rộng bảng điều hướng'],
+                ['Top', 'Trên'], ['Top View', 'Góc nhìn từ trên đỉnh đầu (Top View)'],
+                ['Left', 'Trái'], ['Left Profile', 'Góc nhìn nghiêng trái (Left Profile)'],
+                ['Front', 'Trước'], ['Frontal View', 'Khôi phục góc nhìn chính diện (Frontal View)'],
+                ['Right', 'Phải'], ['Right Profile', 'Góc nhìn nghiêng phải (Right Profile)'],
+                ['Bottom', 'Dưới'], ['Bottom / Submental View', 'Góc nhìn từ dưới cằm lên (Submental View)'],
+                ['Tilt camera up', 'Nghiêng camera lên trên'], ['Orbit camera left', 'Xoay camera sang trái'],
+                ['Orbit camera right', 'Xoay camera sang phải'], ['Tilt camera down', 'Nghiêng camera xuống dưới'],
+                ['Tilt 90°', 'Nghiêng 90°'], ['Tilt model 90° (Z-up to Y-up)', 'Nghiêng mô hình 90° (chuyển trục Z-lên sang Y-lên)'],
+                ['Turn 90°', 'Xoay 90°'], ['Rotate model horizontally 90°', 'Xoay ngang mô hình 90° (đưa mặt chính diện về trước)'],
+                ['Flip', 'Lật dọc'], ['Flip vertically 180° (persisted)', 'Lật dọc 180° (lưu cố định vào mô hình)'],
+                ['Rotate horizontally 180° (persisted)', 'Xoay ngang 180° (lưu cố định vào mô hình)'],
+                // Annotations & note editor
+                ['Note text', 'Nội dung ghi chú'], ['Enter note…', 'Nhập ghi chú…'],
+                ['Done', 'Xong'], ['Delete note', 'Xóa ghi chú']
+            ];
+            const STUDIO_EN_TO_VI = Object.create(null);
+            STUDIO_EN_VI_PAIRS.forEach(([en, vi]) => { STUDIO_EN_TO_VI[en] = vi; });
+            const __studioOrigText = new WeakMap();
+            const __studioOrigAttrs = new WeakMap();
+            window.setStudioLang = function(lang) {
+                const next = lang === 'vi' ? 'vi' : 'en';
+                window.studioLang = next;
+                document.documentElement.lang = next;
+                // 1. Walk text nodes (skip script, style, material-icons)
+                const walker = document.createTreeWalker(document.body, (typeof NodeFilter !== 'undefined' ? NodeFilter.SHOW_TEXT : 4), null);
+                let node;
+                while ((node = walker.nextNode())) {
+                    const parent = node.parentElement;
+                    if (!parent) continue;
+                    const tag = parent.tagName;
+                    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA') continue;
+                    if (parent.classList && parent.classList.contains('material-icons')) continue;
+                    if (parent.closest && parent.closest('.material-icons')) continue;
+                    let orig = __studioOrigText.get(node);
+                    if (orig === undefined) {
+                        orig = node.nodeValue;
+                        const trimmed = orig.trim();
+                        if (!trimmed || !STUDIO_EN_TO_VI[trimmed]) continue;
+                        __studioOrigText.set(node, orig);
+                    }
+                    const trimmed = orig.trim();
+                    const mapped = next === 'vi' ? STUDIO_EN_TO_VI[trimmed] : trimmed;
+                    if (mapped) {
+                        const lead = orig.slice(0, orig.indexOf(trimmed));
+                        const tail = orig.slice(orig.indexOf(trimmed) + trimmed.length);
+                        node.nodeValue = lead + mapped + tail;
+                    }
+                }
+                // 2. Walk title, placeholder, aria-label attributes
+                document.querySelectorAll('[title], [placeholder], [aria-label]').forEach(el => {
+                    let stored = __studioOrigAttrs.get(el);
+                    if (!stored) {
+                        stored = {};
+                        __studioOrigAttrs.set(el, stored);
+                    }
+                    ['title', 'placeholder', 'aria-label'].forEach(attr => {
+                        const val = el.getAttribute(attr);
+                        if (val === null) return;
+                        if (stored[attr] === undefined) {
+                            if (STUDIO_EN_TO_VI[val]) stored[attr] = val;
+                            else return;
+                        }
+                        el.setAttribute(attr, next === 'vi' ? STUDIO_EN_TO_VI[stored[attr]] : stored[attr]);
+                    });
+                });
+                // 3. Dynamic UI updates
+                if (typeof window.arucoUpdateToolGroupLang === 'function') window.arucoUpdateToolGroupLang();
+                if (typeof window.arucoUpdateFullscreenLang === 'function') window.arucoUpdateFullscreenLang();
+                if (typeof window.updateLiveScale === 'function' && typeof SCALE_FACTOR !== 'undefined') {
+                    window.updateLiveScale(SCALE_FACTOR);
+                }
+                const noteTitle = document.querySelector('#aruco-note-editor label');
+                if (noteTitle && noteTitle.dataset && noteTitle.dataset.noteId) {
+                    noteTitle.textContent = (next === 'vi' ? 'Ghi chú ' : 'Note ') + noteTitle.dataset.noteId;
+                }
+                const refineState = document.getElementById('refine-poly-state');
+                if (refineState && typeof window.updateRefineStats === 'function') {
+                    window.updateRefineStats();
+                }
+            };
             let camera, controls, scene, renderer, raycaster, mouse;
             let loadedFaceTexture = null;
             let originalFaceMaterialMap = null;
@@ -2073,7 +2310,9 @@
                     SCALE_FACTOR = s;
                     const badge = document.getElementById('scale-badge');
                     if (badge) {
-                        badge.innerText = (Math.abs(s - 1.0) < 0.001) ? "📏 Chuẩn 1:1 (1 Unit = 1.00 mm)" : `⚡ Tỷ lệ tùy biến: x${s.toFixed(4)}`;
+                        badge.innerText = (Math.abs(s - 1.0) < 0.001)
+                            ? window.st("📏 Scale 1:1 (1 Unit = 1.00 mm)", "📏 Chuẩn 1:1 (1 Unit = 1.00 mm)")
+                            : window.st(`⚡ Custom Scale: x${s.toFixed(4)}`, `⚡ Tỷ lệ tùy biến: x${s.toFixed(4)}`);
                         badge.style.color = (Math.abs(s - 1.0) < 0.001) ? "#C8FF3E" : "#FF7A59";
                     }
                     if (typeof measurements !== 'undefined' && measurements) {
@@ -2098,13 +2337,13 @@
                                     const sub = m.labelData.element.querySelector('.label-sub-val');
                                     if (span) {
                                         span.innerText = (m.type === 'direct-distance')
-                                            ? m.directValue.toFixed(2) + ' mm (Thẳng)'
-                                            : m.surfaceValue.toFixed(2) + ' mm (Bề mặt)';
+                                            ? m.directValue.toFixed(2) + window.st(' mm (Direct)', ' mm (Thẳng)')
+                                            : m.surfaceValue.toFixed(2) + window.st(' mm (Surface)', ' mm (Bề mặt)');
                                     }
                                     if (sub) {
                                         sub.innerText = (m.type === 'direct-distance')
-                                            ? 'Bề mặt: ' + m.surfaceValue.toFixed(2) + ' mm'
-                                            : 'Thẳng: ' + m.directValue.toFixed(2) + ' mm';
+                                            ? window.st('Surface: ', 'Bề mặt: ') + m.surfaceValue.toFixed(2) + ' mm'
+                                            : window.st('Direct: ', 'Thẳng: ') + m.directValue.toFixed(2) + ' mm';
                                     }
                                 }
                             } else if (m.type === 'area' && m.points2D) {
@@ -2176,7 +2415,7 @@
             function init() {
                 if (typeof THREE === 'undefined') {
                     console.error("Three.js not loaded");
-                    document.body.innerHTML = '<div style="color:#EF6661;padding:40px;text-align:center;font-family:sans-serif;background:#0A0D15;min-height:100vh;"><h3>⚠️ Đang kết nối hoặc thư viện 3D WebGL chưa sẵn sàng. Vui lòng thử tải lại trang.</h3></div>';
+                    document.body.innerHTML = '<div style="color:#EF6661;padding:40px;text-align:center;font-family:sans-serif;background:#0A0D15;min-height:100vh;"><h3>' + window.st('⚠️ Connecting or 3D WebGL library is not ready yet. Please reload the page.', '⚠️ Đang kết nối hoặc thư viện 3D WebGL chưa sẵn sàng. Vui lòng thử tải lại trang.') + '</h3></div>';
                     return;
                 }
                 scene = new THREE.Scene();
@@ -2664,8 +2903,8 @@
                         <div style="font-size: 38px; margin-bottom: 10px;">📐</div>
                         <div style="font-size: 16px; font-weight: 700; margin-bottom: 8px; color: #7199FF; letter-spacing: 0.5px;">3D SURGICAL PLANNING STUDIO</div>
                         <div style="font-size: 13.5px; color: #D0D4DC; line-height: 1.6;">
-                            Three.js WebGL Engine sẵn sàng.<br>
-                            Chưa phát hiện dữ liệu mô hình 3D. Vui lòng chuyển sang <strong>Tab 1: 🚀 Bảng Phục Dựng & Trình Xem 3D</strong> và bấm <strong>"▶️ BẮT ĐẦU PHỤC DỰNG 3D"</strong> từ video để tự động nạp mô hình vào Studio.
+                            ${window.st('Three.js WebGL Engine ready.', 'Three.js WebGL Engine sẵn sàng.')}<br>
+                            ${window.st('No 3D model loaded yet. Please select or upload a 3D file to open in Studio.', 'Chưa phát hiện dữ liệu mô hình 3D. Vui lòng chọn hoặc tải lên file 3D để mở trong Studio.')}
                         </div>
                     `;
                     document.body.appendChild(noticeDiv);
@@ -2820,7 +3059,7 @@
                     const button = document.getElementById('t-fullscreen');
                     icon.innerText = isFS ? 'fullscreen_exit' : 'fullscreen';
                     button.classList.toggle('fs-active', isFS);
-                    button.title = isFS ? 'Thoát toàn màn hình' : 'Toàn màn hình';
+                    button.title = isFS ? window.st('Exit fullscreen', 'Thoát toàn màn hình') : window.st('Fullscreen', 'Toàn màn hình');
                     button.querySelector('.tool-label').textContent = button.title;
                     setTimeout(() => {
                         if (typeof camera !== 'undefined' && camera && typeof renderer !== 'undefined' && renderer) {
@@ -2866,13 +3105,15 @@
                 (function arucoToolGroups() {
                     const bar = document.querySelector('.toolbar');
                     if (!bar) return;
-                    const names = ['Mô hình', 'Vẽ', 'Đo'];
+                    const namesEn = ['Model', 'Draw', 'Measure'];
+                    const namesVi = ['Mô hình', 'Vẽ', 'Đo'];
+                    const getNames = () => window.studioLang === 'vi' ? namesVi : namesEn;
                     let index = 0;
                     Array.from(bar.children).forEach((el) => {
-                        if (el.classList.contains('divider')) index = Math.min(index + 1, names.length - 1);
+                        if (el.classList.contains('divider')) index = Math.min(index + 1, namesEn.length - 1);
                         else el.dataset.group = String(index);
                     });
-                    const icons = names.map((_, i) => {
+                    const icons = namesEn.map((_, i) => {
                         const icon = bar.querySelector('[data-group="' + i + '"] i');
                         return icon ? icon.textContent : 'apps';
                     });
@@ -2880,20 +3121,22 @@
                     button.type = 'button';
                     button.className = 'tool-btn tool-group-switch';
                     button.innerHTML = '<span class="tool-group-dots" aria-hidden="true">' +
-                        names.map(() => '<span></span>').join('') + '</span>' +
+                        namesEn.map(() => '<span></span>').join('') + '</span>' +
                         '<i aria-hidden="true" class="material-icons"></i><span class="tool-label"></span>';
                     bar.appendChild(button);
                     function showGroup(group) {
+                        const names = getNames();
                         const next = (group + 1) % names.length;
                         bar.dataset.group = String(group);
                         button.querySelector('i').textContent = icons[next];
                         button.querySelector('.tool-label').textContent = names[next];
-                        button.title = 'Chuyển sang nhóm ' + names[next];
-                        button.setAttribute('aria-label', 'Đang ở nhóm ' + names[group] + '. Chuyển sang nhóm ' + names[next]);
+                        button.title = window.st('Switch to ', 'Chuyển sang nhóm ') + names[next];
+                        button.setAttribute('aria-label', window.st('Current group: ', 'Đang ở nhóm ') + names[group] + window.st('. Switch to ', '. Chuyển sang nhóm ') + names[next]);
                         button.querySelectorAll('.tool-group-dots > span').forEach((dot, i) => dot.classList.toggle('on', i === group));
                         bar.scrollLeft = 0;
                     }
-                    button.addEventListener('click', () => showGroup((Number(bar.dataset.group) + 1) % names.length));
+                    window.arucoUpdateToolGroupLang = () => showGroup(Number(bar.dataset.group) || 0);
+                    button.addEventListener('click', () => showGroup((Number(bar.dataset.group) + 1) % namesEn.length));
                     showGroup(0);
                 })();
                 // Phones: a tool sheet must not sit on the model the user is about to draw
@@ -2939,11 +3182,12 @@
                         if (!button) return;
                         button.classList.toggle('fs-active', on);
                         button.querySelector('i').innerText = on ? 'fullscreen_exit' : 'fullscreen';
-                        button.title = on ? 'Thoát toàn màn hình' : 'Toàn màn hình';
+                        button.title = on ? window.st('Exit fullscreen', 'Thoát toàn màn hình') : window.st('Fullscreen', 'Toàn màn hình');
                         button.querySelector('.tool-label').textContent = on
-                            ? (window.arucoPhone() ? 'Thoát' : 'Thoát toàn màn hình')
-                            : 'Toàn màn hình';
+                            ? (window.arucoPhone() ? window.st('Exit', 'Thoát') : window.st('Exit fullscreen', 'Thoát toàn màn hình'))
+                            : window.st('Fullscreen', 'Toàn màn hình');
                     }
+                    window.arucoUpdateFullscreenLang = () => showFocus(focused);
                     window.toggleFullScreen = function() {
                         // Always delegate fullscreen to the parent shell so live Meet controls,
                         // guest video tiles, chat, and QR livestream stay visible above the 3D view.
@@ -2964,7 +3208,7 @@
                     editor.hidden = true;
                     editor.innerHTML = '<label for="aruco-note-text"></label>' +
                         '<div class="note-editor-row"><input id="aruco-note-text" type="text" enterkeyhint="done"' +
-                        ' autocomplete="off" placeholder="Nhập ghi chú…"><button type="button">Xong</button></div>';
+                        ' autocomplete="off" placeholder="' + window.st('Enter note…', 'Nhập ghi chú…') + '"><button type="button">' + window.st('Done', 'Xong') + '</button></div>';
                     document.body.appendChild(editor);
                     const title = editor.querySelector('label');
                     const field = editor.querySelector('input');
@@ -2976,7 +3220,8 @@
                     function openNote(a) {
                         if (!arucoEditable() || !noteInput(a)) return;
                         note = a;
-                        title.textContent = 'Ghi chú ' + a.id;
+                        title.dataset.noteId = String(a.id);
+                        title.textContent = window.st('Note ', 'Ghi chú ') + a.id;
                         field.value = noteInput(a).value;
                         editor.hidden = false;
                         place();
@@ -3166,43 +3411,43 @@
                     }
                     
                     if(tool === 'brush') { 
-                        tName.innerText = "Cọ vẽ";
-                        hud.innerText = "Vẽ vùng kín để đo diện tích.";
+                        tName.innerText = window.st("Brush", "Cọ vẽ");
+                        hud.innerText = window.st("Draw a closed loop to measure area.", "Vẽ vùng kín để đo diện tích.");
                     }
                     else if(tool === 'eraser') {
-                        tName.innerText = "Tẩy xóa";
-                        hud.innerText = "Kéo trên nét vẽ để xóa.";
+                        tName.innerText = window.st("Eraser", "Tẩy xóa");
+                        hud.innerText = window.st("Drag over strokes to erase.", "Kéo trên nét vẽ để xóa.");
                         createEraserCursor();
                     }
                     else if(tool === 'line') { 
-                        tName.innerText = "Vẽ đường";
-                        hud.innerText = "Chọn hai điểm để vẽ đường.";
+                        tName.innerText = window.st("Line", "Vẽ đường");
+                        hud.innerText = window.st("Pick two points to draw a line.", "Chọn hai điểm để vẽ đường.");
                     }
                     else if(tool === 'annotation') {
-                        tName.innerText = "Ghi chú";
-                        hud.innerText = "Chọn vị trí đặt ghi chú.";
+                        tName.innerText = window.st("Note", "Ghi chú");
+                        hud.innerText = window.st("Click to place a note.", "Chọn vị trí đặt ghi chú.");
                     }
                     else if(tool === 'direct-distance') { 
-                        tName.innerText = "Đo thẳng";
-                        hud.innerText = "Chọn hai điểm để đo khoảng cách thẳng.";
+                        tName.innerText = window.st("Distance", "Đo thẳng");
+                        hud.innerText = window.st("Pick two points to measure straight distance.", "Chọn hai điểm để đo khoảng cách thẳng.");
                         measureBox.style.display = 'block';
-                        document.getElementById('measure-label').innerText = "KHOẢNG CÁCH NGẮN NHẤT";
+                        document.getElementById('measure-label').innerText = window.st("SHORTEST DISTANCE", "KHOẢNG CÁCH NGẮN NHẤT");
                         if (dualDistPanel) dualDistPanel.style.display = 'flex';
                         if (singleMeasureVal) singleMeasureVal.style.display = 'none';
                     }
                     else if(tool === 'distance') { 
-                        tName.innerText = "Đo theo da";
-                        hud.innerText = "Chọn hai điểm để đo dọc bề mặt da.";
+                        tName.innerText = window.st("Surface Distance", "Đo theo da");
+                        hud.innerText = window.st("Pick two points to measure along the surface.", "Chọn hai điểm để đo dọc bề mặt da.");
                         measureBox.style.display = 'block';
-                        document.getElementById('measure-label').innerText = "KHOẢNG CÁCH ÔM SÁT BỀ MẶT";
+                        document.getElementById('measure-label').innerText = window.st("SURFACE CONTOUR DISTANCE", "KHOẢNG CÁCH ÔM SÁT BỀ MẶT");
                         if (dualDistPanel) dualDistPanel.style.display = 'flex';
                         if (singleMeasureVal) singleMeasureVal.style.display = 'none';
                     }
                     else if(tool === 'angle') { 
-                        tName.innerText = "Đo góc";
-                        hud.innerText = "Chọn A, đỉnh B rồi C.";
+                        tName.innerText = window.st("Angle", "Đo góc");
+                        hud.innerText = window.st("Pick A, vertex B, then C.", "Chọn A, đỉnh B rồi C.");
                         measureBox.style.display = 'block';
-                        document.getElementById('measure-label').innerText = "ANGLE";
+                        document.getElementById('measure-label').innerText = window.st("ANGLE", "GÓC ĐO");
                         if (dualDistPanel) dualDistPanel.style.display = 'none';
                         if (singleMeasureVal) singleMeasureVal.style.display = 'block';
                     }
@@ -3367,12 +3612,12 @@
                     cropHandles.push(handleMesh);
                     return handleMesh;
                 }
-                createHandle('xmin', 'X- (Trái)', 0xff7a59);
-                createHandle('xmax', 'X+ (Phải)', 0xff7a59);
-                createHandle('ymin', 'Y- (Cổ / Cằm)', 0xc8ff3e);
-                createHandle('ymax', 'Y+ (Đỉnh Trán)', 0xc8ff3e);
-                createHandle('zmin', 'Z- (Gáy / Sau)', 0x7199ff);
-                createHandle('zmax', 'Z+ (Mũi / Trước)', 0x7199ff);
+                createHandle('xmin', window.st('X- (Left)', 'X- (Trái)'), 0xff7a59);
+                createHandle('xmax', window.st('X+ (Right)', 'X+ (Phải)'), 0xff7a59);
+                createHandle('ymin', window.st('Y- (Neck / Chin)', 'Y- (Cổ / Cằm)'), 0xc8ff3e);
+                createHandle('ymax', window.st('Y+ (Forehead)', 'Y+ (Đỉnh Trán)'), 0xc8ff3e);
+                createHandle('zmin', window.st('Z- (Back)', 'Z- (Gáy / Sau)'), 0x7199ff);
+                createHandle('zmax', window.st('Z+ (Front / Nose)', 'Z+ (Mũi / Trước)'), 0x7199ff);
                 cropGizmoGroup.raycast = function() {};
                 cropHandlesGroup.raycast = function() {};
                 targetObject.add(cropGizmoGroup);
@@ -3561,7 +3806,9 @@
                 const msg = document.getElementById('crop-status-msg');
                 if (msg) {
                     msg.style.display = 'block';
-                    msg.innerText = cropInvert ? "🔄 Chế độ đảo ngược: Sẽ CẮT BỎ phần bên trong hộp." : "🔄 Chế độ chuẩn: Sẽ GIỮ LẠI phần bên trong hộp.";
+                    msg.innerText = cropInvert
+                        ? window.st("🔄 Inverted mode: REMOVES area inside the box.", "🔄 Chế độ đảo ngược: Sẽ CẮT BỎ phần bên trong hộp.")
+                        : window.st("🔄 Standard mode: KEEPS area inside the box.", "🔄 Chế độ chuẩn: Sẽ GIỮ LẠI phần bên trong hộp.");
                     setTimeout(() => { msg.style.display = 'none'; }, 3500);
                 }
             };
@@ -3843,7 +4090,7 @@
                     }
                 }
                 if (finalTris.length === 0) {
-                    alert("Cảnh báo: Giới hạn cắt quá hẹp khiến không còn tam giác nào. Vui lòng mở rộng phạm vi cắt.");
+                    alert(window.st("Warning: Crop bounds are too narrow and leave zero triangles. Please widen the crop box.", "Cảnh báo: Giới hạn cắt quá hẹp khiến không còn tam giác nào. Vui lòng mở rộng phạm vi cắt."));
                     return false;
                 }
                 // 4. Tạo BufferGeometry mới từ danh sách tam giác phẳng mịn
@@ -3885,7 +4132,10 @@
                 const msg = document.getElementById('crop-status-msg');
                 if (msg) {
                     msg.style.display = 'block';
-                    msg.innerText = "✨ Đã cắt mô hình phẳng mịn (Anti-Jagged): " + (newPositions.length / 3).toLocaleString() + " đỉnh (" + finalTris.length.toLocaleString() + " tam giác sạch).";
+                    msg.innerText = window.st(
+                        "✨ Smooth crop applied (Anti-Jagged): " + (newPositions.length / 3).toLocaleString() + " vertices (" + finalTris.length.toLocaleString() + " clean triangles).",
+                        "✨ Đã cắt mô hình phẳng mịn (Anti-Jagged): " + (newPositions.length / 3).toLocaleString() + " đỉnh (" + finalTris.length.toLocaleString() + " tam giác sạch)."
+                    );
                     setTimeout(() => { msg.style.display = 'none'; }, 5000);
                 }
                 if (typeof renderer !== 'undefined' && renderer && typeof scene !== 'undefined' && scene && typeof camera !== 'undefined' && camera) {
@@ -3911,7 +4161,7 @@
                 const msg = document.getElementById('crop-status-msg');
                 if (msg) {
                     msg.style.display = 'block';
-                    msg.innerText = "🔄 Đã khôi phục toàn bộ mô hình gốc ban đầu.";
+                    msg.innerText = window.st("🔄 Original full mesh restored.", "🔄 Đã khôi phục toàn bộ mô hình gốc ban đầu.");
                     setTimeout(() => { msg.style.display = 'none'; }, 4000);
                 }
                 if (typeof renderer !== 'undefined' && renderer && typeof scene !== 'undefined' && scene && typeof camera !== 'undefined' && camera) {
@@ -4236,7 +4486,7 @@
                 const btn = p.querySelector('.minimize-panel-btn');
                 if (btn) {
                     btn.innerText = isMin ? '+' : '−';
-                    btn.title = isMin ? 'Mở rộng bảng' : 'Thu gọn bảng';
+                    btn.title = isMin ? window.st('Expand panel', 'Mở rộng bảng') : window.st('Collapse panel', 'Thu gọn bảng');
                 }
                 setTimeout(window.clampAllPanelsToViewport, 30);
             };
@@ -4411,7 +4661,10 @@
                 document.body.style.cursor = 'crosshair';
                 const statusMsg = document.getElementById('heal-source-status');
                 if (statusMsg) {
-                    statusMsg.innerHTML = '<span style="color:#A0BCFF; font-weight:700;">🎯 Đang chờ: Nhấp chuột lên vùng da đẹp trên mô hình 3D!</span>';
+                    statusMsg.innerHTML = window.st(
+                        '<span style="color:#A0BCFF; font-weight:700;">🎯 Waiting: Click a clean skin area on the 3D model!</span>',
+                        '<span style="color:#A0BCFF; font-weight:700;">🎯 Đang chờ: Nhấp chuột lên vùng da đẹp trên mô hình 3D!</span>'
+                    );
                 }
             };
             function setHealSourceFromHit(hit) {
@@ -4445,7 +4698,10 @@
                 }
                 const statusMsg = document.getElementById('heal-source-status');
                 if (statusMsg) {
-                    statusMsg.innerHTML = `✅ <b>Đã ghim mẫu da</b> tại pixel (${sx}, ${sy}).<br>Bây giờ hãy quét cọ lên vết cần chữa lành!`;
+                    statusMsg.innerHTML = window.st(
+                        `✅ <b>Source pinned</b> at pixel (${sx}, ${sy}).<br>Now brush over the area you want to heal!`,
+                        `✅ <b>Đã ghim mẫu da</b> tại pixel (${sx}, ${sy}).<br>Bây giờ hãy quét cọ lên vết cần chữa lành!`
+                    );
                 }
             }
             function pushHealUndo() {
@@ -4863,7 +5119,7 @@
             }
             window.downloadHealedTexture = function() {
                 if (!window.healCanvas) {
-                    alert("Chưa có texture để tải.");
+                    alert(window.st("No texture available to download.", "Chưa có texture để tải."));
                     return;
                 }
                 const link = document.createElement('a');
@@ -4993,20 +5249,20 @@
                 const stateElem = document.getElementById('refine-poly-state');
                 if (!tm || !tm.geometry || !tm.geometry.attributes.position) {
                     if (countElem) countElem.innerText = "--";
-                    if (stateElem) stateElem.innerText = "Chưa có lưới";
+                    if (stateElem) stateElem.innerText = window.st("No mesh", "Chưa có lưới");
                     return;
                 }
                 const pos = tm.geometry.attributes.position;
                 const tris = Math.floor(pos.count / 3);
                 const verts = pos.count;
                 if (countElem) {
-                    countElem.innerText = tris.toLocaleString() + " (" + verts.toLocaleString() + " đỉnh)";
+                    countElem.innerText = tris.toLocaleString() + " (" + verts.toLocaleString() + window.st(" verts)", " đỉnh)");
                 }
                 if (stateElem) {
                     if (window.preRefineGeometry && tm.geometry !== window.preRefineGeometry) {
-                        stateElem.innerHTML = '<span style="color:#7199FF;">✨ Đã làm mịn (' + (currentRefineLevel === 2 ? '16x' : '4x') + ')</span>';
+                        stateElem.innerHTML = '<span style="color:#7199FF;">' + window.st('✨ Smoothed (', '✨ Đã làm mịn (') + (currentRefineLevel === 2 ? '16x' : '4x') + ')</span>';
                     } else {
-                        stateElem.innerHTML = '<span style="color:#C8FF3E;">Lưới gốc (Original)</span>';
+                        stateElem.innerHTML = '<span style="color:#C8FF3E;">' + window.st('Original Mesh', 'Lưới gốc (Original)') + '</span>';
                     }
                 }
             };
@@ -5301,7 +5557,7 @@
 
                 document.querySelectorAll('.btn-instant-sharpen-trigger, button[onclick*="executeInstantTextureSharpen"]').forEach(b => {
                     const origHtml = b.innerHTML;
-                    b.innerHTML = '<i class="material-icons" style="font-size:15px; color:#C8FF3E;">check_circle</i> ✨ Đã Làm Nét!';
+                    b.innerHTML = '<i class="material-icons" style="font-size:15px; color:#C8FF3E;">check_circle</i> ' + window.st('✨ Sharpened!', '✨ Đã làm nét!');
                     setTimeout(() => { b.innerHTML = origHtml; }, 2000);
                 });
 
@@ -5309,7 +5565,10 @@
                 if (msgRefine) {
                     msgRefine.style.display = 'block';
                     if (ok) {
-                        msgRefine.innerHTML = "🔍 <b>Đã tăng nét viền giải phẫu!</b> (+" + Math.round(factor * 100) + "% Viền Tương Phản, Da Mịn 100%).";
+                        msgRefine.innerHTML = window.st(
+                            "🔍 <b>Anatomical edges sharpened!</b> (+" + Math.round(factor * 100) + "% Edge Clarity, Smooth Skin).",
+                            "🔍 <b>Đã tăng nét viền giải phẫu!</b> (+" + Math.round(factor * 100) + "% Viền tương phản, da mịn 100%)."
+                        );
                         setTimeout(() => { msgRefine.style.display = 'none'; }, 4000);
                     }
                 }
@@ -5320,13 +5579,13 @@
                 const ok = window.applyTextureClarityAndSharpness(0, 'smooth');
                 document.querySelectorAll('.btn-smooth-denoise-trigger').forEach(b => {
                     const origHtml = b.innerHTML;
-                    b.innerHTML = '<i class="material-icons" style="font-size:15px; color:#C8FF3E;">check_circle</i> 🧴 Đã Khử Rỗ!';
+                    b.innerHTML = '<i class="material-icons" style="font-size:15px; color:#C8FF3E;">check_circle</i> ' + window.st('🧴 Denoised!', '🧴 Đã khử rỗ!');
                     setTimeout(() => { b.innerHTML = origHtml; }, 2000);
                 });
                 const msgRefine = document.getElementById('refine-status-msg');
                 if (msgRefine) {
                     msgRefine.style.display = 'block';
-                    msgRefine.innerHTML = "🧴 <b>Đã khử sạch chấm hạt rỗ và làm mịn mượt da!</b>";
+                    msgRefine.innerHTML = window.st("🧴 <b>Grain noise removed and skin smoothed!</b>", "🧴 <b>Đã khử sạch chấm hạt rỗ và làm mịn mượt da!</b>");
                     setTimeout(() => { msgRefine.style.display = 'none'; }, 4000);
                 }
                 return ok;
@@ -5337,7 +5596,7 @@
                 const msgRefine = document.getElementById('refine-status-msg');
                 if (msgRefine) {
                     msgRefine.style.display = 'block';
-                    msgRefine.innerHTML = "🔄 <b>Đã khôi phục vân da nguyên bản ban đầu!</b>";
+                    msgRefine.innerHTML = window.st("🔄 <b>Original texture restored!</b>", "🔄 <b>Đã khôi phục vân da nguyên bản ban đầu!</b>");
                     setTimeout(() => { msgRefine.style.display = 'none'; }, 4000);
                 }
                 return ok;
@@ -5368,7 +5627,7 @@
                 const msg = document.getElementById('refine-status-msg');
                 if (msg) {
                     msg.style.display = 'block';
-                    msg.innerText = "🔄 Đã hoàn tác trở về lưới trước khi Refine.";
+                    msg.innerText = window.st("🔄 Reverted to mesh before smoothing.", "🔄 Đã hoàn tác trở về lưới trước khi Refine.");
                     setTimeout(() => { msg.style.display = 'none'; }, 4000);
                 }
                 if (typeof renderer !== 'undefined' && renderer && typeof scene !== 'undefined' && scene && typeof camera !== 'undefined' && camera) {
@@ -5384,7 +5643,7 @@
                 const applyBtn = document.getElementById('btn-refine-apply');
                 if (applyBtn) {
                     applyBtn.disabled = true;
-                    applyBtn.innerHTML = '<i class="material-icons" style="font-size:16px;">hourglass_empty</i> ⏳ Đang uốn mịn đa giác...';
+                    applyBtn.innerHTML = '<i class="material-icons" style="font-size:16px;">hourglass_empty</i> ' + window.st('⏳ Smoothing mesh…', '⏳ Đang uốn mịn đa giác...');
                 }
                 
                 return new Promise(resolve => setTimeout(() => {
@@ -5579,7 +5838,7 @@
                             const factor = sInput ? (parseFloat(sInput.value) / 100.0) : 0.65;
                             if (factor > 0.05 && typeof window.applyTextureClarityAndSharpness === 'function') {
                                 window.applyTextureClarityAndSharpness(factor);
-                                sharpenNote = " + 🔍 Vân da HD siêu nét (" + Math.round(factor * 100) + "% Clarity Boost)";
+                                sharpenNote = window.st(" + 🔍 HD texture clarity (+" + Math.round(factor * 100) + "%)", " + 🔍 Vân da HD siêu nét (+" + Math.round(factor * 100) + "%)");
                             }
                         }
                         
@@ -5590,7 +5849,10 @@
                         const msg = document.getElementById('refine-status-msg');
                         if (msg) {
                             msg.style.display = 'block';
-                            msg.innerHTML = "✨ <b>Đã siêu mịn thành công!</b> " + finalTris.toLocaleString() + " tam giác (" + finalVerts.toLocaleString() + " đỉnh). Khử sạch gờ phẳng răng cưa." + sharpenNote;
+                            msg.innerHTML = window.st(
+                                "✨ <b>Mesh smoothed!</b> " + finalTris.toLocaleString() + " tris (" + finalVerts.toLocaleString() + " verts)." + sharpenNote,
+                                "✨ <b>Đã siêu mịn thành công!</b> " + finalTris.toLocaleString() + " tam giác (" + finalVerts.toLocaleString() + " đỉnh). Khử sạch gờ phẳng răng cưa." + sharpenNote
+                            );
                         }
                         if (typeof renderer !== 'undefined' && renderer && typeof scene !== 'undefined' && scene && typeof camera !== 'undefined' && camera) {
                             renderer.render(scene, camera);
@@ -5602,12 +5864,12 @@
                         const msg = document.getElementById('refine-status-msg');
                         if (msg) {
                             msg.style.display = 'block';
-                            msg.innerText = "⚠️ Lỗi xử lý: " + err.message;
+                            msg.innerText = window.st("⚠️ Processing error: ", "⚠️ Lỗi xử lý: ") + err.message;
                         }
                     } finally {
                         if (applyBtn) {
                             applyBtn.disabled = false;
-                            applyBtn.innerHTML = '<i class="material-icons" style="font-size:16px;">auto_awesome</i> ✨ Áp Dụng Siêu Mịn Lưới';
+                            applyBtn.innerHTML = '<i class="material-icons" style="font-size:16px;">auto_awesome</i> ' + window.st('Apply Mesh Smooth', 'Áp dụng siêu mịn lưới');
                         }
                     }
                 }, 25));
@@ -7353,14 +7615,14 @@
                     <div class="annotation-header" data-annot-id="${annotId}">
                         <div style="display:flex; align-items:center;">
                             <span class="annotation-number" style="background:${settings.colorHex}; color:#fff;">${annotId}</span>
-                            <span style="font-size:11px;">Ghi chú</span>
+                            <span style="font-size:11px;">${window.st('Note', 'Ghi chú')}</span>
                         </div>
                         <i class="material-icons" style="font-size:14px; opacity:0.7;">open_with</i>
                     </div>
                     <div class="annotation-body">
                         <input type="text" 
                             class="annotation-input" 
-                            aria-label="Nội dung ghi chú" placeholder="Nhập ghi chú…"
+                            aria-label="${window.st('Note text', 'Nội dung ghi chú')}" placeholder="${window.st('Enter note…', 'Nhập ghi chú…')}"
                             onkeydown="event.stopPropagation()"
                             onmousedown="event.stopPropagation()"
                             ontouchstart="event.stopPropagation()">
@@ -8074,13 +8336,13 @@
                 
                 if (mode === 'direct') {
                     rulerObject = drawDirectLine(p1, p2, 0x7199ff);
-                    mainText = dDirect.toFixed(2) + ' mm (Thẳng)';
-                    subText = 'Bề mặt: ' + dSurface.toFixed(2) + ' mm';
+                    mainText = dDirect.toFixed(2) + window.st(' mm (Direct)', ' mm (Thẳng)');
+                    subText = window.st('Surface: ', 'Bề mặt: ') + dSurface.toFixed(2) + ' mm';
                     labelType = 'direct-distance';
                 } else {
                     rulerObject = drawSurfaceLine(p1, p2, { preProjected: projected });
-                    mainText = dSurface.toFixed(2) + ' mm (Bề mặt)';
-                    subText = 'Thẳng: ' + dDirect.toFixed(2) + ' mm';
+                    mainText = dSurface.toFixed(2) + window.st(' mm (Surface)', ' mm (Bề mặt)');
+                    subText = window.st('Direct: ', 'Thẳng: ') + dDirect.toFixed(2) + ' mm';
                     labelType = 'distance';
                 }
                 
@@ -8125,7 +8387,7 @@
                         window.tempAngleLines = [];
                     }
                     document.getElementById('measure-value').innerText = "0.0°";
-                    document.getElementById('info-hud').innerText = "Chọn điểm A để đo góc mới.";
+                    document.getElementById('info-hud').innerText = window.st("Pick point A to measure a new angle.", "Chọn điểm A để đo góc mới.");
                 }
                 // 2. CHỐNG TRÙNG ĐIỂM (QUAN TRỌNG CHO iPAD)
                 if (measurePoints.length > 0) {
@@ -8145,12 +8407,12 @@
                 
                 if(measurePoints.length === 1) {
                     markerColor = 0x4CAF50; // A - Xanh lá
-                    document.getElementById('info-hud').innerText = "Đã chọn A. Chọn đỉnh góc B.";
+                    document.getElementById('info-hud').innerText = window.st("Point A set. Pick vertex B.", "Đã chọn A. Chọn đỉnh góc B.");
                 }
                 else if(measurePoints.length === 2) {
                     markerColor = 0xFF0000; // B - Đỏ
                     isVertex = true;
-                    document.getElementById('info-hud').innerText = "Đã chọn B. Chọn điểm C.";
+                    document.getElementById('info-hud').innerText = window.st("Vertex B set. Pick point C.", "Đã chọn B. Chọn điểm C.");
                     
                     // Vẽ cạnh BA
                     const line1 = drawSurfaceLine(measurePoints[1], measurePoints[0]);
@@ -8510,7 +8772,7 @@
                 if (!sent) return false;
                 const hud = document.getElementById('info-hud');
                 if (hud) {
-                    hud.innerText = "⏳ Đang lưu Project lên máy chủ…";
+                    hud.innerText = window.st("⏳ Saving project to server…", "⏳ Đang lưu Project lên máy chủ…");
                     hud.classList.add('visible');
                     clearTimeout(window.__studioSaveHudTimer);
                     window.__studioSaveHudTimer = setTimeout(() => hud.classList.remove('visible'), 3000);
@@ -8704,14 +8966,14 @@
                                     <div class="annotation-header">
                                         <div style="display:flex; align-items:center;">
                                             <span class="annotation-number" style="background:#${aData.color.toString(16).padStart(6, '0')}; color:#fff;">${aData.id}</span>
-                                            <span style="font-size:11px;">Ghi chú</span>
+                                            <span style="font-size:11px;">${window.st('Note', 'Ghi chú')}</span>
                                         </div>
                                         <i class="material-icons" style="font-size:14px; opacity:0.7;">open_with</i>
                                     </div>
                                     <div class="annotation-body">
                                         <input type="text" 
                                             class="annotation-input" 
-                                            aria-label="Nội dung ghi chú" placeholder="Nhập ghi chú…"
+                                            aria-label="${window.st('Note text', 'Nội dung ghi chú')}" placeholder="${window.st('Enter note…', 'Nhập ghi chú…')}"
                                             value="${aData.text}"
                                             onkeydown="event.stopPropagation()"
                                             onmousedown="event.stopPropagation()">
@@ -8760,9 +9022,9 @@
                         if (typeof window.syncProjectToAllTabs === 'function') {
                             window.syncProjectToAllTabs(projectData);
                         }
-                        alert('✨ Đã nạp Project thành công! Đã phục hồi và đồng nhất mô hình 3D (Cắt gọt / Làm mịn), vân da (Xóa tem ArUco) sang tất cả các Tab.');
+                        alert(window.st('✨ Project loaded and synchronized successfully!', '✨ Đã nạp Project thành công! Đã phục hồi và đồng nhất mô hình 3D.'));
                     } catch(error) {
-                        alert('Không mở được dự án: ' + error.message);
+                        alert(window.st('Could not open project: ', 'Không mở được dự án: ') + error.message);
                     }
                 };
                 reader.readAsText(file);
@@ -8791,7 +9053,7 @@
                     return false;
                 }
                 if (!window.parent || window.parent === window) {
-                    window.showStudioSaveResult(false, 'Studio không chạy trong ứng dụng.');
+                    window.showStudioSaveResult(false, window.st('Studio is not running inside the app.', 'Studio không chạy trong ứng dụng.'));
                     return false;
                 }
                 window.parent.postMessage({ type: 'ARUCO_STUDIO_PROJECT', project: payload, reason: arucoSaveReason }, '*');
@@ -8801,8 +9063,8 @@
                 const hud = document.getElementById('info-hud');
                 if (!hud) return;
                 hud.innerText = ok
-                    ? ('✅ ' + (message || 'Đã lưu Project lên máy chủ.'))
-                    : ('⚠️ Lưu Project thất bại: ' + (message || 'lỗi không xác định'));
+                    ? ('✅ ' + (message || window.st('Project saved to server.', 'Đã lưu Project lên máy chủ.')))
+                    : (window.st('⚠️ Failed to save project: ', '⚠️ Lưu Project thất bại: ') + (message || window.st('unknown error', 'lỗi không xác định')));
                 hud.classList.add('visible');
                 clearTimeout(window.__studioSaveHudTimer);
                 window.__studioSaveHudTimer = setTimeout(function() { hud.classList.remove('visible'); }, ok ? 3500 : 6000);
@@ -8847,7 +9109,7 @@
                 }
             }
             window.clearAll = function() {
-                if(confirm('Xóa tất cả nét vẽ, số đo và ghi chú?')) {
+                if(confirm(window.st('Clear all drawings, measurements, and notes?', 'Xóa tất cả nét vẽ, số đo và ghi chú?'))) {
                     while(drawnObjects.length > 0) undo();
                     resetTemp();
                     annotationCounter = 1;
@@ -9141,13 +9403,13 @@
                             link.download = `hidu-screenshot-${timestamp}.png`;
                             link.href = canvas.toDataURL('image/png');
                             link.click();
-                            alert("Đã lưu ảnh về máy (Trình duyệt chưa hỗ trợ Copy tự động).");
+                            alert(window.st("Screenshot saved to disk (clipboard copy unavailable in this browser).", "Đã lưu ảnh về máy (Trình duyệt chưa hỗ trợ Copy tự động)."));
                         }
                     }, 'image/png');
                     
                 } catch (err) {
                     console.error("Screenshot error:", err);
-                    alert("Lỗi chụp màn hình: " + err.message);
+                    alert(window.st("Screenshot error: ", "Lỗi chụp màn hình: ") + err.message);
                 } finally {
                     // 4. Khôi phục giao diện cũ
                     toolbar.style.display = origToolbarDisplay;
@@ -9375,7 +9637,10 @@
                 if (restored > 0) {
                     const hud = document.getElementById('info-hud');
                     if (hud) {
-                        hud.innerText = '♻️ Đã khôi phục ' + restored + ' nét vẽ, số đo và ghi chú từ Project đã lưu.';
+                        hud.innerText = window.st(
+                            '♻️ Restored ' + restored + ' drawings, measurements, and notes from saved project.',
+                            '♻️ Đã khôi phục ' + restored + ' nét vẽ, số đo và ghi chú từ Project đã lưu.'
+                        );
                         hud.classList.add('visible');
                         setTimeout(() => { hud.classList.remove('visible'); }, 4000);
                     }
@@ -9480,7 +9745,7 @@
                 action.resolve = null;
                 action.granted = !!result.granted;
                 if (!action.granted || action.cancelled || arucoLockBlocked || !arucoEditable()) {
-                    if (result.by) arucoHeavyHud('⏳ ' + result.by.name + ' đang chỉnh lưới hoặc texture.');
+                    if (result.by) arucoHeavyHud(window.st('⏳ ' + result.by.name + ' is editing the mesh or texture.', '⏳ ' + result.by.name + ' đang chỉnh lưới hoặc texture.'));
                     arucoClearAction(action, true);
                     return;
                 }
@@ -9502,7 +9767,7 @@
             function arucoLockState(msg) {
                 arucoLockBlocked = !!msg.offline || !!msg.by;
                 arucoSetHeavyControls(window.arucoLive && arucoLockBlocked);
-                if (msg.offline) arucoHeavyHud('Mất kết nối — tạm khóa chỉnh lưới và vá texture.');
+                if (msg.offline) arucoHeavyHud(window.st('Offline — mesh and texture editing temporarily locked.', 'Mất kết nối — tạm khóa chỉnh lưới và vá texture.'));
                 const action = arucoAction;
                 if (arucoLockBlocked && action && action.granted && !action.saving) arucoClearAction(action, true);
             }
@@ -9674,8 +9939,8 @@
                 const remove = document.createElement('button');
                 remove.type = 'button';
                 remove.className = 'annotation-delete';
-                remove.setAttribute('aria-label', 'Xóa ghi chú');
-                remove.title = 'Xóa ghi chú';
+                remove.setAttribute('aria-label', window.st('Delete note', 'Xóa ghi chú'));
+                remove.title = window.st('Delete note', 'Xóa ghi chú');
                 remove.innerHTML = '<i class="material-icons" aria-hidden="true">close</i>';
                 ['mousedown', 'touchstart'].forEach(type => {
                     remove.addEventListener(type, event => event.stopPropagation());
@@ -9750,7 +10015,7 @@
             window.clearAll = function() {
                 if (!arucoEditable()) return;
                 if (!window.arucoLive) { arucoClear(); return; }
-                if (confirm('Xóa tất cả nét vẽ, số đo và ghi chú?')) {
+                if (confirm(window.st('Clear all drawings, measurements, and notes?', 'Xóa tất cả nét vẽ, số đo và ghi chú?'))) {
                     arucoMarkList().forEach(mark => arucoRemoveMark(mark.id));
                     resetTemp(); arucoSyncMarks();
                 }
@@ -9908,7 +10173,7 @@
             window.addEventListener('message', event => {
                 if (event.source !== window.parent) return;
                 const msg = event.data || {};
-                if (arucoGuest && !['ARUCO_COLLAB_RESET', 'ARUCO_COLLAB_APPLY', 'ARUCO_CAMERA_SET', 'ARUCO_COLLAB_CURSORS'].includes(msg.type)) return;
+                if (arucoGuest && !['ARUCO_COLLAB_RESET', 'ARUCO_COLLAB_APPLY', 'ARUCO_CAMERA_SET', 'ARUCO_COLLAB_CURSORS', 'ARUCO_STUDIO_LANG'].includes(msg.type)) return;
                 if (msg.type === 'ARUCO_COLLAB_MODE') {
                     window.arucoLive = !!msg.live; window.arucoRole = msg.role;
                     document.body.classList.toggle('aruco-live', window.arucoLive);
@@ -9933,6 +10198,7 @@
                 else if (msg.type === 'ARUCO_STUDIO_SAVE_RESULT' && arucoAction && arucoAction.saving) arucoClearAction(arucoAction, false);
                 else if (msg.type === 'ARUCO_CAMERA_GET') arucoPost('ARUCO_CAMERA', {camera: arucoCameraState()});
                 else if (msg.type === 'ARUCO_CAMERA_SET') arucoRestoreCamera(msg.camera);
+                else if (msg.type === 'ARUCO_STUDIO_LANG') { if (typeof window.setStudioLang === 'function') window.setStudioLang(msg.lang); }
             });
             function arucoSetCursors(peers) {
                 const keep = new Set();
@@ -10065,6 +10331,10 @@
                     return result;
                 };
             });
+            try {
+                var _savedLang = window.localStorage && window.localStorage.getItem('reface.lang');
+                if (_savedLang === 'vi' && typeof window.setStudioLang === 'function') window.setStudioLang('vi');
+            } catch (e) {}
             init();
         </script>
     </body>

@@ -39,6 +39,7 @@ import type { ActiveModel, ChatMessage, Peer, PlanItem, PlanPhase, PlanStatus, R
 import { canvasesPath } from "@/features/studio/api";
 import { json } from "@/shared/api/client";
 import { roleText } from "@/shared/i18n/vi";
+import { tx, useLocale } from "@/shared/i18n/locale";
 
 function buildRtcConfig(): RTCConfiguration {
   const servers: RTCIceServer[] = [
@@ -68,20 +69,21 @@ function buildRtcConfig(): RTCConfiguration {
 
 const RTC_CONFIG: RTCConfiguration = buildRtcConfig();
 
-const QUICK_CHIPS = ["👍 Đồng ý", "🔍 Zoom mũi", "📏 Kiểm tra đo", "✏️ Xem đánh dấu", "🔊 Nghe rõ"];
+const QUICK_CHIPS_EN = ["👍 Agreed", "🔍 Zoom nose", "📏 Check measure", "✏️ See mark", "🔊 Audio clear"];
+const QUICK_CHIPS_VI = ["👍 Đồng ý", "🔍 Zoom mũi", "📏 Kiểm tra đo", "✏️ Xem đánh dấu", "🔊 Nghe rõ"];
 
-const PLAN_PHASE_META: Record<PlanPhase, { label: string; color: string }> = {
-  preop: { label: "Tiền phẫu", color: "bg-sky-500/20 text-sky-200 border-sky-400/40" },
-  osteotomy: { label: "Cắt xương", color: "bg-amber-500/20 text-amber-200 border-amber-400/40" },
-  fixation: { label: "Cố định", color: "bg-violet-500/20 text-violet-200 border-violet-400/40" },
-  postop: { label: "Theo dõi", color: "bg-emerald-500/20 text-emerald-200 border-emerald-400/40" },
-  note: { label: "Ý kiến", color: "bg-slate-700/70 text-slate-200 border-slate-500/40" },
+const PLAN_PHASE_META: Record<PlanPhase, { labelEn: string; labelVi: string; color: string }> = {
+  preop: { labelEn: "Pre-op", labelVi: "Tiền phẫu", color: "bg-sky-500/20 text-sky-200 border-sky-400/40" },
+  osteotomy: { labelEn: "Osteotomy", labelVi: "Cắt xương", color: "bg-amber-500/20 text-amber-200 border-amber-400/40" },
+  fixation: { labelEn: "Fixation", labelVi: "Cố định", color: "bg-violet-500/20 text-violet-200 border-violet-400/40" },
+  postop: { labelEn: "Follow-up", labelVi: "Theo dõi", color: "bg-emerald-500/20 text-emerald-200 border-emerald-400/40" },
+  note: { labelEn: "Note", labelVi: "Ý kiến", color: "bg-slate-700/70 text-slate-200 border-slate-500/40" },
 };
 
-const PLAN_STATUS_META: Record<PlanStatus, { label: string; cls: string }> = {
-  proposed: { label: "Đề xuất", cls: "bg-amber-500/20 text-amber-200 border-amber-400/50" },
-  approved: { label: "Thống nhất", cls: "bg-emerald-500/20 text-emerald-200 border-emerald-400/50" },
-  done: { label: "Hoàn tất", cls: "bg-sky-500/20 text-sky-200 border-sky-400/50" },
+const PLAN_STATUS_META: Record<PlanStatus, { labelEn: string; labelVi: string; cls: string }> = {
+  proposed: { labelEn: "Proposed", labelVi: "Đề xuất", cls: "bg-amber-500/20 text-amber-200 border-amber-400/50" },
+  approved: { labelEn: "Approved", labelVi: "Thống nhất", cls: "bg-emerald-500/20 text-emerald-200 border-emerald-400/50" },
+  done: { labelEn: "Done", labelVi: "Hoàn tất", cls: "bg-sky-500/20 text-sky-200 border-sky-400/50" },
 };
 
 export type SwitchableModel = { id: string; title: string; subtitle?: string };
@@ -159,15 +161,27 @@ function formatClock(iso: string): string {
 function mediaErrorMessage(err: unknown): string {
   const name = err instanceof DOMException || err instanceof Error ? err.name : "";
   if (name === "NotAllowedError" || name === "PermissionDeniedError") {
-    return "Trình duyệt đang chặn quyền Mic/Camera. Hãy bấm biểu tượng ổ khóa trên thanh địa chỉ để cho phép.";
+    return tx(
+      "Browser blocked Mic/Camera access. Click the lock icon in the address bar to allow permissions.",
+      "Trình duyệt đang chặn quyền Mic/Camera. Hãy bấm biểu tượng ổ khóa trên thanh địa chỉ để cho phép.",
+    );
   }
   if (name === "NotFoundError" || name === "DevicesNotFoundError") {
-    return "Không tìm thấy thiết bị Micro hoặc Camera trên máy này.";
+    return tx(
+      "No microphone or camera found on this device.",
+      "Không tìm thấy thiết bị Micro hoặc Camera trên máy này.",
+    );
   }
   if (name === "NotReadableError" || name === "TrackStartError") {
-    return "Micro/Camera đang được ứng dụng khác (Zoom/Meet/Zalo) sử dụng.";
+    return tx(
+      "Mic/Camera is in use by another app (Zoom/Meet/Zalo).",
+      "Micro/Camera đang được ứng dụng khác (Zoom/Meet/Zalo) sử dụng.",
+    );
   }
-  return "Không thể truy cập Mic/Camera. Hãy kiểm tra quyền thiết bị hoặc thử lại.";
+  return tx(
+    "Unable to access Mic/Camera. Check device permissions and try again.",
+    "Không thể truy cập Mic/Camera. Hãy kiểm tra quyền thiết bị hoặc thử lại.",
+  );
 }
 
 /**
@@ -303,6 +317,7 @@ function VideoTile({
   large?: boolean;
   onRetry?: () => void;
 }) {
+  const { t } = useLocale();
   const ref = useRef<HTMLVideoElement>(null);
   const [, setTrackRev] = useState(0);
   const [hasFrame, setHasFrame] = useState(false);
@@ -407,7 +422,7 @@ function VideoTile({
       {showRelayVideo && (
         <img
           src={relayFrame!}
-          alt={`Camera của ${name}`}
+          alt={t(`${name}'s camera`, `Camera của ${name}`)}
           className="absolute inset-0 h-full w-full object-cover"
         />
       )}
@@ -423,14 +438,14 @@ function VideoTile({
           </span>
           <span className={large ? "text-xs text-slate-300" : "text-[10px] text-slate-400"}>
             {failed
-              ? "Mạng chặn video trực tiếp"
+              ? t("Direct video blocked", "Mạng chặn video trực tiếp")
               : reconnecting
-                ? "Đang kết nối lại…"
+                ? t("Reconnecting…", "Đang kết nối lại…")
                 : waitingFirstFrame
-                  ? "Đang nhận hình ảnh…"
+                  ? t("Waiting for video…", "Đang nhận hình ảnh…")
                   : connecting
-                    ? "Đang kết nối…"
-                    : "Đã tắt camera"}
+                    ? t("Connecting…", "Đang kết nối…")
+                    : t("Camera off", "Đã tắt camera")}
           </span>
           {failed && onRetry && (
             <div className="mt-0.5 flex flex-wrap items-center justify-center gap-1">
@@ -439,7 +454,7 @@ function VideoTile({
                 onClick={onRetry}
                 className="inline-flex items-center gap-1 rounded-md bg-sky-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-sky-500"
               >
-                <RefreshCw size={10} /> Thử lại
+                <RefreshCw size={10} /> {t("Retry", "Thử lại")}
               </button>
             </div>
           )}
@@ -448,15 +463,15 @@ function VideoTile({
       {handRaised && (
         <span
           className="absolute left-1.5 top-1.5 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-950 shadow"
-          title="Đang giơ tay phát biểu"
+          title={t("Hand raised", "Đang giơ tay phát biểu")}
         >
-          ✋ Giơ tay
+          ✋ {t("Raised", "Giơ tay")}
         </span>
       )}
       {showRelayVideo && (
         <span
           className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-amber-500/90 px-1.5 py-0.5 text-[9px] font-bold text-slate-950 shadow"
-          title="Đang truyền camera & âm thanh qua máy chủ trung chuyển (vượt chặn 4G/5G)"
+          title={t("Streaming camera & audio via server relay (4G/5G NAT bypass)", "Đang truyền camera & âm thanh qua máy chủ trung chuyển (vượt chặn 4G/5G)")}
         >
           Relay
         </span>
@@ -464,14 +479,14 @@ function VideoTile({
       {reconnecting && (
         <span
           className="absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-full bg-amber-500/90 px-1.5 py-0.5 text-[9px] font-bold text-slate-950 shadow"
-          title="Tín hiệu mạng chập chờn — đang tự động kết nối lại"
+          title={t("Weak network — reconnecting automatically", "Tín hiệu mạng chập chờn — đang tự động kết nối lại")}
         >
-          <WifiOff size={9} /> Mạng yếu
+          <WifiOff size={9} /> {t("Weak signal", "Mạng yếu")}
         </span>
       )}
       <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex items-center justify-between gap-1">
         <span className={`truncate rounded-md bg-slate-950/80 px-1.5 py-0.5 font-semibold text-white backdrop-blur-sm ${large ? "text-xs" : "text-[10px]"}`}>
-          {name} {isLocal ? "(Bạn)" : ""} · {roleLabel}
+          {name} {isLocal ? t("(You)", "(Bạn)") : ""} · {roleLabel}
         </span>
         <span className="rounded-md bg-slate-950/80 p-0.5 text-white backdrop-blur-sm">
           {audioOn ? (
@@ -505,7 +520,7 @@ export function StudioMeet({
   onUpdatePlan,
   onDeletePlan,
   activeModel = null,
-  primaryModelTitle = "Ca chính",
+  primaryModelTitle,
   availableModels = [],
   onSwitchModel,
   rtcPeers,
@@ -527,6 +542,9 @@ export function StudioMeet({
   onToggleFollowCamera,
   overlayMode = "fixed",
 }: StudioMeetProps) {
+  const { isEn, t } = useLocale();
+  const quickChips = isEn ? QUICK_CHIPS_EN : QUICK_CHIPS_VI;
+  const resolvedPrimaryTitle = primaryModelTitle ?? t("Primary case", "Ca chính");
   const pos = overlayMode === "stage" ? "absolute" : "fixed";
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("chat");
@@ -610,7 +628,7 @@ export function StudioMeet({
   const peerMap = useMemo(() => new Map(peers.map((p) => [p.conn, p])), [peers]);
   const handSet = useMemo(() => new Set(raisedHands), [raisedHands]);
   const myHandRaised = Boolean(you && handSet.has(you));
-  const currentModelLabel = activeModel?.title || primaryModelTitle;
+  const currentModelLabel = activeModel?.title || resolvedPrimaryTitle;
   const currentModelId = activeModel?.job_id || jobId;
   const filteredModels = useMemo(() => {
     const q = modelSearch.trim().toLocaleLowerCase("vi");
@@ -665,7 +683,7 @@ export function StudioMeet({
       setMicOn(false);
       onRtcStateRef.current(true, false, camRef.current);
     }
-    setNotice(`🔇 ${muteAllEvent.by} đã tắt mic toàn phòng.`);
+    setNotice(tx(`🔇 ${muteAllEvent.by} muted everyone in the room.`, `🔇 ${muteAllEvent.by} đã tắt mic toàn phòng.`));
   }, [muteAllEvent]);
 
   function playAllRemoteAudioSync() {
@@ -1235,11 +1253,11 @@ export function StudioMeet({
 
   async function joinCall(wantAudio: boolean, wantVideo: boolean) {
     if (!live) {
-      setNotice("Chưa kết nối phòng trực tuyến.");
+      setNotice(tx("Not connected to the live room.", "Chưa kết nối phòng trực tuyến."));
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {
-      setNotice("Trình duyệt cần HTTPS hoặc localhost để bật Mic/Webcam.");
+      setNotice(tx("HTTPS or localhost is required to enable Mic/Camera.", "Trình duyệt cần HTTPS hoặc localhost để bật Mic/Webcam."));
       return;
     }
     // Synchronously unlock any remote <audio> elements & shared AudioContext inside this tap gesture (iOS Safari!).
@@ -1269,7 +1287,7 @@ export function StudioMeet({
             stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraint, video: false });
             nextAudio = true;
             nextVideo = false;
-            setNotice("Không mở được camera — đã vào bằng giọng nói.");
+            setNotice(tx("Camera unavailable — joined with voice only.", "Không mở được camera — đã vào bằng giọng nói."));
           }
         } else {
           throw err;
@@ -1422,11 +1440,11 @@ export function StudioMeet({
       return;
     }
     if (!live) {
-      setNotice("Chưa kết nối phòng trực tuyến.");
+      setNotice(tx("Not connected to the live room.", "Chưa kết nối phòng trực tuyến."));
       return;
     }
     if (!navigator.mediaDevices?.getDisplayMedia) {
-      setNotice("Trình duyệt này chưa hỗ trợ chia sẻ màn hình.");
+      setNotice(tx("Screen sharing is not supported in this browser.", "Trình duyệt này chưa hỗ trợ chia sẻ màn hình."));
       return;
     }
     try {
@@ -1451,11 +1469,11 @@ export function StudioMeet({
         void upgradePeerWithLocalStream(conn, pc, refreshed);
       });
       onRtcStateRef.current(true, micRef.current, true);
-      setNotice("Đang chia sẻ màn hình trực tiếp trong phòng hội chẩn.");
+      setNotice(tx("Sharing your screen live in the consultation room.", "Đang chia sẻ màn hình trực tiếp trong phòng hội chẩn."));
     } catch (err) {
       const name = err instanceof DOMException || err instanceof Error ? err.name : "";
       if (name !== "NotAllowedError" && name !== "AbortError") {
-        setNotice("Không thể bắt đầu chia sẻ màn hình.");
+        setNotice(tx("Unable to start screen sharing.", "Không thể bắt đầu chia sẻ màn hình."));
       }
     }
   }
@@ -1498,7 +1516,7 @@ export function StudioMeet({
     const clean = planDraft.trim();
     if (!clean || !onAddPlan) return;
     if (!live) {
-      setNotice("Chưa kết nối phòng trực tuyến.");
+      setNotice(tx("Not connected to the live room.", "Chưa kết nối phòng trực tuyến."));
       return;
     }
     onAddPlan(planPhase, clean, currentModelLabel);
@@ -1513,22 +1531,34 @@ export function StudioMeet({
   }
 
   function exportPlanMarkdown() {
-    const lines = [
-      `# Biên bản Hội chẩn & Kế hoạch Phẫu thuật`,
-      `- **Mô hình chính:** ${primaryModelTitle}`,
-      `- **Đang trình chiếu:** ${currentModelLabel}`,
-      `- **Thời gian xuất:** ${new Date().toLocaleString("vi-VN")}`,
-      `- **Thành viên tham dự (${peers.length}):** ${peers.map((p) => `${p.name} (${roleText[p.role]})`).join(", ")}`,
-      ``,
-      `## Kế hoạch & Ý kiến bác sĩ (${planItems.length})`,
-    ];
+    const lines = isEn
+      ? [
+          `# Surgical Consultation & Planning Notes`,
+          `- **Primary model:** ${resolvedPrimaryTitle}`,
+          `- **Active model:** ${currentModelLabel}`,
+          `- **Exported:** ${new Date().toLocaleString("en-GB")}`,
+          `- **Participants (${peers.length}):** ${peers.map((p) => `${p.name} (${roleText[p.role]})`).join(", ")}`,
+          ``,
+          `## Surgical Plan & Clinical Notes (${planItems.length})`,
+        ]
+      : [
+          `# Biên bản Hội chẩn & Kế hoạch Phẫu thuật`,
+          `- **Mô hình chính:** ${resolvedPrimaryTitle}`,
+          `- **Đang trình chiếu:** ${currentModelLabel}`,
+          `- **Thời gian xuất:** ${new Date().toLocaleString("vi-VN")}`,
+          `- **Thành viên tham dự (${peers.length}):** ${peers.map((p) => `${p.name} (${roleText[p.role]})`).join(", ")}`,
+          ``,
+          `## Kế hoạch & Ý kiến bác sĩ (${planItems.length})`,
+        ];
     if (planItems.length === 0) {
-      lines.push(`_(Chưa có mục kế hoạch nào được ghi nhận)_`);
+      lines.push(isEn ? `_(No plan items recorded yet)_` : `_(Chưa có mục kế hoạch nào được ghi nhận)_`);
     } else {
       planItems.forEach((it, idx) => {
-        const phase = PLAN_PHASE_META[it.phase]?.label ?? it.phase;
-        const st = PLAN_STATUS_META[it.status]?.label ?? it.status;
-        const mod = it.model_label ? ` | Mô hình: ${it.model_label}` : "";
+        const phaseMeta = PLAN_PHASE_META[it.phase];
+        const phase = phaseMeta ? (isEn ? phaseMeta.labelEn : phaseMeta.labelVi) : it.phase;
+        const stMeta = PLAN_STATUS_META[it.status];
+        const st = stMeta ? (isEn ? stMeta.labelEn : stMeta.labelVi) : it.status;
+        const mod = it.model_label ? (isEn ? ` | Model: ${it.model_label}` : ` | Mô hình: ${it.model_label}`) : "";
         lines.push(`${idx + 1}. **[${st}] [${phase}]** ${it.text} — _${it.name}${mod}_ (${formatClock(it.at)})`);
       });
     }
@@ -1536,17 +1566,17 @@ export function StudioMeet({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `bien-ban-hoi-chan-${jobId.slice(0, 8)}.md`;
+    a.download = isEn ? `consultation-plan-${jobId.slice(0, 8)}.md` : `bien-ban-hoi-chan-${jobId.slice(0, 8)}.md`;
     a.click();
     URL.revokeObjectURL(url);
-    setNotice("Đã xuất biên bản hội chẩn (.md).");
+    setNotice(tx("Exported consultation notes (.md).", "Đã xuất biên bản hội chẩn (.md)."));
   }
 
   function submitChat(text: string) {
     const clean = text.trim();
     if (!clean) return;
     if (!live) {
-      setNotice("Chưa kết nối phòng trực tuyến.");
+      setNotice(tx("Not connected to the live room.", "Chưa kết nối phòng trực tuyến."));
       return;
     }
     onSendChat(clean);
@@ -1571,9 +1601,9 @@ export function StudioMeet({
         },
       );
       if (data.token) setLiveToken(data.token);
-      else setLiveError("Không thể tạo liên kết phòng họp.");
+      else setLiveError(tx("Unable to create room link.", "Không thể tạo liên kết phòng họp."));
     } catch (err) {
-      setLiveError(err instanceof Error ? err.message : "Không thể bật Livestream.");
+      setLiveError(err instanceof Error ? err.message : tx("Unable to start Livestream.", "Không thể bật Livestream."));
     } finally {
       setLiveBusy(false);
     }
@@ -1593,9 +1623,9 @@ export function StudioMeet({
       );
       setLiveToken(null);
       setLiveModalOpen(false);
-      setNotice("Đã tắt Livestream và thu hồi liên kết khách mời.");
+      setNotice(tx("Livestream stopped and guest link revoked.", "Đã tắt Livestream và thu hồi liên kết khách mời."));
     } catch (err) {
-      setLiveError(err instanceof Error ? err.message : "Không thể tắt Livestream.");
+      setLiveError(err instanceof Error ? err.message : tx("Unable to stop Livestream.", "Không thể tắt Livestream."));
     } finally {
       setLiveBusy(false);
     }
@@ -1608,7 +1638,7 @@ export function StudioMeet({
       setCopiedLive(true);
       setTimeout(() => setCopiedLive(false), 2500);
     } catch {
-      setNotice("Hãy sao chép trực tiếp đường dẫn trong ô liên kết.");
+      setNotice(tx("Copy the URL directly from the link box.", "Hãy sao chép trực tiếp đường dẫn trong ô liên kết."));
     }
   }
 
@@ -1667,7 +1697,7 @@ export function StudioMeet({
             onClick={unlockAudio}
             className="pointer-events-auto inline-flex min-h-10 items-center gap-1.5 rounded-full border border-emerald-400 bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-2xl hover:bg-emerald-500"
           >
-            <Volume2 size={14} /> Bấm để bật âm thanh hội chẩn
+            <Volume2 size={14} /> {t("Tap to enable room audio", "Bấm để bật âm thanh hội chẩn")}
           </button>
         </div>
       )}
@@ -1681,7 +1711,7 @@ export function StudioMeet({
           <div className="pointer-events-auto w-fit max-w-full rounded-xl border border-amber-400/60 bg-slate-950/95 px-3.5 py-2 text-xs text-amber-100 shadow-2xl backdrop-blur">
             <div className="flex items-start justify-between gap-2.5">
               <span>{notice}</span>
-              <button type="button" onClick={() => setNotice("")} className="shrink-0 rounded p-0.5 text-amber-300 hover:text-white" aria-label="Đóng thông báo">
+              <button type="button" onClick={() => setNotice("")} className="shrink-0 rounded p-0.5 text-amber-300 hover:text-white" aria-label={t("Dismiss notice", "Đóng thông báo")}>
                 <X size={14} />
               </button>
             </div>
@@ -1699,7 +1729,7 @@ export function StudioMeet({
           }}
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-3 py-2 text-xs font-semibold text-slate-100">
-            <span className="truncate">📹 Hội chẩn video trực tiếp · {activeTileConns.length} người</span>
+            <span className="truncate">{t(`📹 Live video · ${activeTileConns.length} in call`, `📹 Hội chẩn video trực tiếp · ${activeTileConns.length} người`)}</span>
             <div className="flex shrink-0 items-center gap-1.5">
               {hasFailedPeer && (
                 <button
@@ -1710,9 +1740,9 @@ export function StudioMeet({
                     });
                   }}
                   className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-500"
-                  title="Kết nối lại âm thanh và camera với các bác sĩ bị chặn mạng"
+                  title={t("Reconnect audio and camera", "Kết nối lại âm thanh và camera với các bác sĩ bị chặn mạng")}
                 >
-                  <RefreshCw size={12} /> Kết nối lại
+                  <RefreshCw size={12} /> {t("Reconnect", "Kết nối lại")}
                 </button>
               )}
               {inCall && camOn && (
@@ -1720,10 +1750,10 @@ export function StudioMeet({
                   type="button"
                   onClick={() => void flipCamera()}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-700 hover:text-white"
-                  title="Đổi camera trước / sau"
-                  aria-label="Đổi camera"
+                  title={t("Switch front / rear camera", "Đổi camera trước / sau")}
+                  aria-label={t("Switch camera", "Đổi camera")}
                 >
-                  <SwitchCamera size={12} /> <span className="hidden sm:inline">Đổi cam</span>
+                  <SwitchCamera size={12} /> <span className="hidden sm:inline">{t("Flip cam", "Đổi cam")}</span>
                 </button>
               )}
               {canModerate && onMuteAll && rtcCount > 0 && (
@@ -1731,20 +1761,20 @@ export function StudioMeet({
                   type="button"
                   onClick={onMuteAll}
                   className="inline-flex items-center gap-1 rounded-lg border border-rose-500/50 bg-rose-900/50 px-2 py-1 text-[11px] text-rose-200 hover:bg-rose-700 hover:text-white"
-                  title="Tắt mic toàn phòng"
-                  aria-label="Tắt mic toàn phòng"
+                  title={t("Mute all microphones", "Tắt mic toàn phòng")}
+                  aria-label={t("Mute all", "Tắt mic toàn phòng")}
                 >
-                  <MicOff size={12} /> <span className="hidden sm:inline">Tắt mic cả phòng</span>
+                  <MicOff size={12} /> <span className="hidden sm:inline">{t("Mute all", "Tắt mic cả phòng")}</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setGridExpanded(false)}
                 className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-500"
-                title="Thu nhỏ video về góc để tương tác mô hình 3D"
-                aria-label="Quay lại 3D"
+                title={t("Minimize video back to corner", "Thu nhỏ video về góc để tương tác mô hình 3D")}
+                aria-label={t("Back to 3D", "Quay lại 3D")}
               >
-                <Minimize2 size={12} /> Quay lại 3D
+                <Minimize2 size={12} /> {t("Back to 3D", "Quay lại 3D")}
               </button>
             </div>
           </div>
@@ -1766,9 +1796,9 @@ export function StudioMeet({
                   key={conn}
                   stream={isLocal ? localStream : (remoteStreams[conn] ?? null)}
                   relayFrame={isLocal ? null : (relayFrames[conn] ?? null)}
-                  name={info?.name ?? "Bác sĩ"}
+                  name={info?.name ?? t("Doctor", "Bác sĩ")}
                   color={info?.color ?? "#2563eb"}
-                  roleLabel={info ? roleText[info.role] : "Khách"}
+                  roleLabel={info ? roleText[info.role] : t("Guest", "Khách")}
                   isLocal={isLocal}
                   mirror={isLocal && !sharingScreen && facingMode === "user"}
                   audioOn={st.audio}
@@ -1823,13 +1853,13 @@ export function StudioMeet({
                   {initials(peerMap.get(activeSpeakerConn)?.name ?? "BS")}
                 </span>
                 <span className="max-w-24 truncate text-[11px]">
-                  {activeTileConns.length} đang gọi
+                  {t(`${activeTileConns.length} in call`, `${activeTileConns.length} đang gọi`)}
                 </span>
               </div>
             ) : (
               <span className="inline-flex items-center gap-1 truncate">
                 <GripHorizontal size={12} className="shrink-0 text-slate-400" />
-                <span>{activeTileConns.length} đang gọi</span>
+                <span>{t(`${activeTileConns.length} in call`, `${activeTileConns.length} đang gọi`)}</span>
               </span>
             )}
             <div className="flex shrink-0 items-center gap-1">
@@ -1840,8 +1870,8 @@ export function StudioMeet({
                   setGridExpanded(true);
                 }}
                 className="rounded-md bg-sky-600/85 p-1.5 text-white hover:bg-sky-500 sm:p-1"
-                title="Mở chế độ lưới Google Meet / Zalo"
-                aria-label="Phóng to lưới video"
+                title={t("Expand video grid", "Mở chế độ lưới Google Meet / Zalo")}
+                aria-label={t("Expand video grid", "Phóng to lưới video")}
               >
                 <LayoutGrid size={12} />
               </button>
@@ -1850,8 +1880,8 @@ export function StudioMeet({
                   type="button"
                   onClick={() => void flipCamera()}
                   className="rounded-md bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 hover:text-white sm:p-1"
-                  title="Đổi camera trước / sau"
-                  aria-label="Đổi camera"
+                  title={t("Switch front / rear camera", "Đổi camera trước / sau")}
+                  aria-label={t("Switch camera", "Đổi camera")}
                 >
                   <SwitchCamera size={12} />
                 </button>
@@ -1864,8 +1894,8 @@ export function StudioMeet({
                     setGridSide((s) => (s === "left" ? "right" : "left"));
                   }}
                   className="rounded-md bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 hover:text-white sm:p-1"
-                  title={gridSide === "left" ? "Chuyển sang phải" : "Chuyển sang trái"}
-                  aria-label="Đổi vị trí khung video"
+                  title={gridSide === "left" ? t("Move to right", "Chuyển sang phải") : t("Move to left", "Chuyển sang trái")}
+                  aria-label={t("Move video strip", "Đổi vị trí khung video")}
                 >
                   <ArrowLeftRight size={12} />
                 </button>
@@ -1875,8 +1905,8 @@ export function StudioMeet({
                   type="button"
                   onClick={onMuteAll}
                   className="rounded-md bg-rose-900/70 p-1.5 text-rose-200 hover:bg-rose-700 hover:text-white sm:p-1"
-                  title="Tắt mic toàn phòng"
-                  aria-label="Tắt mic toàn phòng"
+                  title={t("Mute all microphones", "Tắt mic toàn phòng")}
+                  aria-label={t("Mute all", "Tắt mic toàn phòng")}
                 >
                   <MicOff size={12} />
                 </button>
@@ -1885,8 +1915,8 @@ export function StudioMeet({
                 type="button"
                 onClick={() => setGridCollapsed((v) => !v)}
                 className="rounded-md bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 hover:text-white sm:p-1"
-                title={gridCollapsed ? "Hiện video (âm thanh vẫn phát)" : "Thu gọn video (âm thanh vẫn phát)"}
-                aria-label={gridCollapsed ? "Hiện video" : "Thu gọn video"}
+                title={gridCollapsed ? t("Show video (audio stays on)", "Hiện video (âm thanh vẫn phát)") : t("Hide video (audio stays on)", "Thu gọn video (âm thanh vẫn phát)")}
+                aria-label={gridCollapsed ? t("Show video", "Hiện video") : t("Hide video", "Thu gọn video")}
               >
                 {gridCollapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
               </button>
@@ -1903,9 +1933,9 @@ export function StudioMeet({
                     key={conn}
                     stream={isLocal ? localStream : (remoteStreams[conn] ?? null)}
                     relayFrame={isLocal ? null : (relayFrames[conn] ?? null)}
-                    name={info?.name ?? "Bác sĩ"}
+                    name={info?.name ?? t("Doctor", "Bác sĩ")}
                     color={info?.color ?? "#2563eb"}
-                    roleLabel={info ? roleText[info.role] : "Khách"}
+                    roleLabel={info ? roleText[info.role] : t("Guest", "Khách")}
                     isLocal={isLocal}
                     mirror={isLocal && !sharingScreen && facingMode === "user"}
                     audioOn={st.audio}
@@ -1932,13 +1962,13 @@ export function StudioMeet({
           <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-3 py-2">
             <div className="flex items-center gap-1.5 text-xs font-bold text-sky-200">
               <Layers size={13} />
-              <span>Chuyển mô hình 3D (giữ nguyên phòng họp)</span>
+              <span>{t("Switch 3D Model (stay in call)", "Chuyển mô hình 3D (giữ nguyên phòng họp)")}</span>
             </div>
             <button
               type="button"
               onClick={() => setModelsOpen(false)}
               className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-              aria-label="Đóng danh sách mô hình"
+              aria-label={t("Close model list", "Đóng danh sách mô hình")}
             >
               <X size={13} />
             </button>
@@ -1947,7 +1977,7 @@ export function StudioMeet({
             <input
               value={modelSearch}
               onChange={(e) => setModelSearch(e.target.value)}
-              placeholder="Tìm ca Facial Scan, CBCT, IOS..."
+              placeholder={t("Search Facial Scan, CBCT, IOS…", "Tìm ca Facial Scan, CBCT, IOS...")}
               className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-base text-white outline-none focus:border-sky-500 sm:py-1.5 sm:text-xs"
             />
           </div>
@@ -1956,7 +1986,7 @@ export function StudioMeet({
               <button
                 type="button"
                 onClick={() => {
-                  onSwitchModel(jobId, primaryModelTitle);
+                  onSwitchModel(jobId, resolvedPrimaryTitle);
                   setModelsOpen(false);
                 }}
                 className={`flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition ${
@@ -1966,12 +1996,12 @@ export function StudioMeet({
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="truncate font-semibold">{primaryModelTitle}</div>
-                  <div className="text-[10px] text-slate-400">Ca chính của phòng họp</div>
+                  <div className="truncate font-semibold">{resolvedPrimaryTitle}</div>
+                  <div className="text-[10px] text-slate-400">{t("Primary room case", "Ca chính của phòng họp")}</div>
                 </div>
                 {currentModelId === jobId && (
                   <span className="shrink-0 rounded-full bg-emerald-500/25 px-2 py-0.5 text-[10px] font-bold text-emerald-200">
-                    Đang xem
+                    {t("Active", "Đang xem")}
                   </span>
                 )}
               </button>
@@ -2000,7 +2030,7 @@ export function StudioMeet({
                       </div>
                       {isActive && (
                         <span className="shrink-0 rounded-full bg-emerald-500/25 px-2 py-0.5 text-[10px] font-bold text-emerald-200">
-                          Đang xem
+                          {t("Active", "Đang xem")}
                         </span>
                       )}
                     </button>
@@ -2008,7 +2038,7 @@ export function StudioMeet({
                 );
               })}
             {filteredModels.filter((m) => m.id !== jobId).length === 0 && (
-              <li className="py-4 text-center text-[11px] text-slate-500">Không tìm thấy mô hình 3D khác.</li>
+              <li className="py-4 text-center text-[11px] text-slate-500">{t("No other 3D models found.", "Không tìm thấy mô hình 3D khác.")}</li>
             )}
           </ul>
         </div>
@@ -2021,7 +2051,7 @@ export function StudioMeet({
           style={{ bottom: "calc(4.85rem + env(safe-area-inset-bottom, 0px))" }}
         >
           <div className="flex items-center justify-between gap-1 border-b border-slate-800 bg-slate-900/90 px-2 py-2">
-            <div role="tablist" aria-label="Bảng hội chẩn" className="flex items-center gap-0.5 rounded-lg bg-slate-950/80 p-0.5 text-[11px] font-semibold">
+            <div role="tablist" aria-label={t("Consultation panel", "Bảng hội chẩn")} className="flex items-center gap-0.5 rounded-lg bg-slate-950/80 p-0.5 text-[11px] font-semibold">
               <button
                 type="button"
                 role="tab"
@@ -2042,7 +2072,7 @@ export function StudioMeet({
                   drawerTab === "plan" ? "bg-sky-600 text-white" : "text-slate-300 hover:text-white"
                 }`}
               >
-                <ClipboardList size={12} /> Kế hoạch{planItems.length > 0 ? ` (${planItems.length})` : ""}
+                <ClipboardList size={12} /> {t("Plan", "Kế hoạch")}{planItems.length > 0 ? ` (${planItems.length})` : ""}
               </button>
               <button
                 type="button"
@@ -2060,7 +2090,7 @@ export function StudioMeet({
               type="button"
               onClick={() => setDrawerOpen(false)}
               className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white sm:h-auto sm:w-auto sm:p-1"
-              aria-label="Đóng bảng hội chẩn"
+              aria-label={t("Close panel", "Đóng bảng hội chẩn")}
             >
               <X size={15} />
             </button>
@@ -2070,46 +2100,51 @@ export function StudioMeet({
             <div className="flex flex-1 flex-col overflow-hidden">
               <div className="flex items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/60 px-3 py-1.5 text-[10.5px]">
                 <span className="truncate text-slate-300">
-                  {approvedPlanCount}/{planItems.length} đã thống nhất
+                  {t(`${approvedPlanCount}/${planItems.length} approved`, `${approvedPlanCount}/${planItems.length} đã thống nhất`)}
                 </span>
                 <button
                   type="button"
                   onClick={exportPlanMarkdown}
                   className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 font-semibold text-sky-200 hover:border-sky-400 hover:text-white"
-                  title="Tải xuống biên bản hội chẩn & kế hoạch phẫu thuật (.md)"
+                  title={t("Download consultation & surgical plan (.md)", "Tải xuống biên bản hội chẩn & kế hoạch phẫu thuật (.md)")}
                 >
-                  <FileDown size={11} /> Xuất biên bản
+                  <FileDown size={11} /> {t("Export notes", "Xuất biên bản")}
                 </button>
               </div>
               <ul className="flex-1 space-y-2 overflow-y-auto p-2.5">
                 {planItems.length === 0 ? (
                   <li className="mt-8 px-3 text-center text-xs text-slate-500">
-                    Chưa có ý kiến hay bước phẫu thuật nào. Ghi đề xuất bên dưới để cả ê-kíp cùng thống nhất trực tiếp trên mô hình 3D!
+                    {t(
+                      "No surgical steps or notes yet. Add a proposal below so the team can align directly on the 3D model.",
+                      "Chưa có ý kiến hay bước phẫu thuật nào. Ghi đề xuất bên dưới để cả ê-kíp cùng thống nhất trực tiếp trên mô hình 3D!",
+                    )}
                   </li>
                 ) : (
                   planItems.map((item) => {
                     const phase = PLAN_PHASE_META[item.phase] ?? PLAN_PHASE_META.note;
                     const statusMeta = PLAN_STATUS_META[item.status] ?? PLAN_STATUS_META.proposed;
+                    const phaseLabel = isEn ? phase.labelEn : phase.labelVi;
+                    const statusLabel = isEn ? statusMeta.labelEn : statusMeta.labelVi;
                     const canDelete = Boolean(onDeletePlan && (canModerate || item.conn === you));
                     return (
                       <li key={item.id} className="rounded-xl border border-slate-800 bg-slate-900/75 p-2.5 text-xs">
                         <div className="flex items-center justify-between gap-1.5">
                           <div className="flex flex-wrap items-center gap-1">
                             <span className={`rounded-full border px-1.5 py-0.5 text-[9.5px] font-semibold ${phase.color}`}>
-                              {phase.label}
+                              {phaseLabel}
                             </span>
                             {canModerate && onUpdatePlan ? (
                               <button
                                 type="button"
                                 onClick={() => cyclePlanStatus(item)}
                                 className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[9.5px] font-semibold transition hover:brightness-110 ${statusMeta.cls}`}
-                                title="Bấm để chuyển: Đề xuất → Thống nhất → Hoàn tất"
+                                title={t("Click to cycle: Proposed → Approved → Done", "Bấm để chuyển: Đề xuất → Thống nhất → Hoàn tất")}
                               >
-                                <CheckCircle2 size={9} /> {statusMeta.label}
+                                <CheckCircle2 size={9} /> {statusLabel}
                               </button>
                             ) : (
                               <span className={`rounded-full border px-1.5 py-0.5 text-[9.5px] font-semibold ${statusMeta.cls}`}>
-                                {statusMeta.label}
+                                {statusLabel}
                               </span>
                             )}
                           </div>
@@ -2118,7 +2153,7 @@ export function StudioMeet({
                               type="button"
                               onClick={() => onDeletePlan?.(item.id)}
                               className="rounded p-0.5 text-slate-500 hover:bg-rose-950/60 hover:text-rose-300"
-                              aria-label="Xóa mục kế hoạch"
+                              aria-label={t("Delete plan item", "Xóa mục kế hoạch")}
                             >
                               <Trash2 size={11} />
                             </button>
@@ -2154,22 +2189,22 @@ export function StudioMeet({
                     <select
                       value={planPhase}
                       onChange={(e) => setPlanPhase(e.target.value as PlanPhase)}
-                      aria-label="Giai đoạn kế hoạch"
+                      aria-label={t("Plan phase", "Giai đoạn kế hoạch")}
                       className="min-h-9 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-sm font-medium text-slate-200 outline-none focus:border-sky-500 sm:min-h-0 sm:text-[11px]"
                     >
-                      <option value="preop">Tiền phẫu</option>
-                      <option value="osteotomy">Cắt xương</option>
-                      <option value="fixation">Cố định</option>
-                      <option value="postop">Theo dõi</option>
-                      <option value="note">Ý kiến</option>
+                      <option value="preop">{t("Pre-op", "Tiền phẫu")}</option>
+                      <option value="osteotomy">{t("Osteotomy", "Cắt xương")}</option>
+                      <option value="fixation">{t("Fixation", "Cố định")}</option>
+                      <option value="postop">{t("Follow-up", "Theo dõi")}</option>
+                      <option value="note">{t("Note", "Ý kiến")}</option>
                     </select>
-                    <span className="truncate text-[10px] text-slate-400">Gắn với: {currentModelLabel}</span>
+                    <span className="truncate text-[10px] text-slate-400">{t("Model:", "Gắn với:")} {currentModelLabel}</span>
                   </div>
                   <div className="flex gap-1.5">
                     <input
                       value={planDraft}
                       onChange={(e) => setPlanDraft(e.target.value)}
-                      placeholder="Nhập bước mổ hoặc ý kiến hội chẩn…"
+                      placeholder={t("Add surgical step or clinical note…", "Nhập bước mổ hoặc ý kiến hội chẩn…")}
                       maxLength={500}
                       className="min-h-10 min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-base text-white outline-none focus:border-sky-500 sm:min-h-0 sm:text-xs"
                     />
@@ -2177,7 +2212,7 @@ export function StudioMeet({
                       type="submit"
                       disabled={!planDraft.trim() || !live}
                       className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 sm:min-h-0 sm:min-w-0"
-                      aria-label="Ghi vào kế hoạch"
+                      aria-label={t("Add to plan", "Ghi vào kế hoạch")}
                     >
                       <Send size={14} />
                     </button>
@@ -2189,10 +2224,10 @@ export function StudioMeet({
             <>
               {raisedHands.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1 border-b border-amber-500/30 bg-amber-950/40 px-3 py-1.5 text-[10px] text-amber-200">
-                  <span>✋ Đang giơ tay:</span>
+                  <span>✋ {t("Hands raised:", "Đang giơ tay:")}</span>
                   {raisedHands.map((conn) => (
                     <span key={conn} className="rounded bg-amber-500/20 px-1.5 py-0.5 font-semibold">
-                      {peerMap.get(conn)?.name ?? "Khách"}
+                      {peerMap.get(conn)?.name ?? t("Guest", "Khách")}
                     </span>
                   ))}
                 </div>
@@ -2201,7 +2236,7 @@ export function StudioMeet({
               <div ref={feedRef} className="flex-1 space-y-2 overflow-y-auto p-3">
                 {messages.length === 0 ? (
                   <p className="mt-10 text-center text-xs text-slate-500">
-                    Chưa có tin nhắn. Hãy trao đổi phác đồ phẫu thuật tại đây!
+                    {t("No messages yet. Start discussing the surgical plan here.", "Chưa có tin nhắn. Hãy trao đổi phác đồ phẫu thuật tại đây!")}
                   </p>
                 ) : (
                   messages.map((m) => {
@@ -2209,7 +2244,7 @@ export function StudioMeet({
                     return (
                       <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
                         <span className="mb-0.5 text-[10px] text-slate-400">
-                          {mine ? "Bạn" : m.name} · {formatClock(m.at)}
+                          {mine ? t("You", "Bạn") : m.name} · {formatClock(m.at)}
                         </span>
                         <div
                           className={`max-w-[85%] whitespace-pre-wrap break-words rounded-xl px-2.5 py-1.5 text-xs ${
@@ -2227,7 +2262,7 @@ export function StudioMeet({
               </div>
 
               <div className="flex gap-1.5 overflow-x-auto border-t border-slate-800/80 bg-slate-900/60 px-2.5 py-1.5">
-                {QUICK_CHIPS.map((chip) => (
+                {quickChips.map((chip) => (
                   <button
                     key={chip}
                     type="button"
@@ -2249,7 +2284,7 @@ export function StudioMeet({
                 <input
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Nhập tin nhắn... (Enter)"
+                  placeholder={t("Type a message… (Enter)", "Nhập tin nhắn... (Enter)")}
                   maxLength={800}
                   className="min-h-10 min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-base text-white outline-none focus:border-sky-500 sm:min-h-0 sm:text-xs"
                 />
@@ -2257,7 +2292,7 @@ export function StudioMeet({
                   type="submit"
                   disabled={!draft.trim() || !live}
                   className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50 sm:min-h-0 sm:min-w-0"
-                  aria-label="Gửi tin nhắn"
+                  aria-label={t("Send message", "Gửi tin nhắn")}
                 >
                   <Send size={14} />
                 </button>
@@ -2273,7 +2308,7 @@ export function StudioMeet({
                       onClick={() => void openLivestream()}
                       className="inline-flex items-center gap-1 rounded-lg border border-rose-500/50 bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-600 hover:text-white"
                     >
-                      <Radio size={12} /> {liveToken ? "Mã QR phòng" : "Mời bằng QR"}
+                      <Radio size={12} /> {liveToken ? t("Room QR", "Mã QR phòng") : t("Invite QR", "Mời bằng QR")}
                     </button>
                   )}
                   {canModerate && onMuteAll && rtcCount > 0 && (
@@ -2282,7 +2317,7 @@ export function StudioMeet({
                       onClick={onMuteAll}
                       className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-700 hover:text-white"
                     >
-                      <MicOff size={12} /> Tắt mic cả phòng
+                      <MicOff size={12} /> {t("Mute all", "Tắt mic cả phòng")}
                     </button>
                   )}
                 </div>
@@ -2318,40 +2353,40 @@ export function StudioMeet({
                         </span>
                         <div className="min-w-0">
                           <div className="truncate font-semibold text-white">
-                            {peer.name} {isSelf && <span className="text-[10px] font-normal text-sky-300">(Bạn)</span>}
+                            {peer.name} {isSelf && <span className="text-[10px] font-normal text-sky-300">{t("(You)", "(Bạn)")}</span>}
                           </div>
                           <div className="truncate text-[10px] text-slate-400">
                             {roleText[peer.role]}
-                            {pSpeaking ? " · Đang nói…" : calling ? " · Đang đàm thoại" : " · Đang nghe"}
+                            {pSpeaking ? t(" · Speaking…", " · Đang nói…") : calling ? t(" · In call", " · Đang đàm thoại") : t(" · Listening", " · Đang nghe")}
                           </div>
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         {pHand && (
-                          <span className="rounded bg-amber-400/90 px-1 py-0.5 text-[10px]" title="Đang giơ tay">
+                          <span className="rounded bg-amber-400/90 px-1 py-0.5 text-[10px]" title={t("Hand raised", "Đang giơ tay")}>
                             ✋
                           </span>
                         )}
                         {calling ? (
                           <>
-                            <span title={pAudio ? "Mic bật" : "Mic tắt"}>
+                            <span title={pAudio ? t("Mic on", "Mic bật") : t("Mic muted", "Mic tắt")}>
                               {pAudio ? <Mic size={13} className="text-emerald-400" /> : <MicOff size={13} className="text-rose-400" />}
                             </span>
                             {pVideo && (
-                              <span title="Camera bật">
+                              <span title={t("Camera on", "Camera bật")}>
                                 <Video size={13} className="text-sky-400" />
                               </span>
                             )}
                           </>
                         ) : (
-                          <span className="text-[10px] text-slate-500">Chỉ nghe</span>
+                          <span className="text-[10px] text-slate-500">{t("Listen only", "Chỉ nghe")}</span>
                         )}
                       </div>
                     </li>
                   );
                 })}
                 {peers.length === 0 && (
-                  <li className="py-8 text-center text-xs text-slate-500">Chưa có người tham dự trực tuyến.</li>
+                  <li className="py-8 text-center text-xs text-slate-500">{t("No participants online yet.", "Chưa có người tham dự trực tuyến.")}</li>
                 )}
               </ul>
             </div>
@@ -2373,17 +2408,20 @@ export function StudioMeet({
               type="button"
               onClick={() => setLiveModalOpen(false)}
               className="absolute right-3.5 top-3.5 rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-              title="Đóng"
+              title={t("Close", "Đóng")}
             >
               <X size={16} />
             </button>
 
             <div className="flex items-center gap-2">
               <span className="inline-flex h-2.5 w-2.5 animate-pulse rounded-full bg-rose-500" />
-              <h2 className="text-base font-bold text-white">Phòng hội chẩn Livestream</h2>
+              <h2 className="text-base font-bold text-white">{t("Livestream Consultation Room", "Phòng hội chẩn Livestream")}</h2>
             </div>
             <p className="mt-1 text-xs text-slate-400">
-              Quét mã QR hoặc gửi liên kết cho bác sĩ/người tham dự để vào xem mô hình 3D kèm Mic, Camera và Chat trực tiếp ({peers.length} người đang online).
+              {t(
+                `Scan the QR code or share the link so doctors can join the 3D model with live Mic, Camera, and Chat (${peers.length} online).`,
+                `Quét mã QR hoặc gửi liên kết cho bác sĩ/người tham dự để vào xem mô hình 3D kèm Mic, Camera và Chat trực tiếp (${peers.length} người đang online).`,
+              )}
             </p>
 
             {liveError && (
@@ -2393,7 +2431,7 @@ export function StudioMeet({
             )}
 
             {liveBusy && !liveToken ? (
-              <div className="my-8 text-center text-xs text-slate-300">Đang khởi tạo phòng hội chẩn…</div>
+              <div className="my-8 text-center text-xs text-slate-300">{t("Starting consultation room…", "Đang khởi tạo phòng hội chẩn…")}</div>
             ) : liveUrl ? (
               <div className="mt-4 flex flex-col items-center gap-3">
                 <div className="rounded-2xl bg-white p-3.5 shadow-lg">
@@ -2401,8 +2439,8 @@ export function StudioMeet({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-medium text-slate-300">
-                  <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5">🧊 3D đồng bộ</span>
-                  <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5">🖱 Con trỏ 3D</span>
+                  <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5">🧊 {t("Synced 3D", "3D đồng bộ")}</span>
+                  <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5">🖱 {t("3D Cursors", "Con trỏ 3D")}</span>
                   <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5">🎤 Mic</span>
                   <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5">📷 Camera</span>
                   <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5">💬 Chat</span>
@@ -2421,7 +2459,7 @@ export function StudioMeet({
                     className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500"
                   >
                     {copiedLive ? <Check size={13} /> : <Copy size={13} />}
-                    <span>{copiedLive ? "Đã chép" : "Sao chép"}</span>
+                    <span>{copiedLive ? t("Copied", "Đã chép") : t("Copy", "Sao chép")}</span>
                   </button>
                 </div>
 
@@ -2432,7 +2470,7 @@ export function StudioMeet({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
                   >
-                    <ExternalLink size={12} /> Mở thử trang khách
+                    <ExternalLink size={12} /> {t("Open guest view", "Mở thử trang khách")}
                   </a>
                   <button
                     type="button"
@@ -2440,7 +2478,7 @@ export function StudioMeet({
                     onClick={() => void stopLivestream()}
                     className="inline-flex items-center gap-1 rounded-lg border border-rose-500/60 bg-rose-600/20 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-600 hover:text-white disabled:opacity-50"
                   >
-                    Tắt Livestream
+                    {t("Stop Livestream", "Tắt Livestream")}
                   </button>
                 </div>
               </div>
@@ -2468,7 +2506,7 @@ export function StudioMeet({
                 ? "border-rose-400 bg-rose-600 text-white shadow-[0_0_10px_rgba(244,63,94,0.6)]"
                 : "border-rose-500/60 bg-rose-500/20 text-rose-200 hover:bg-rose-600 hover:text-white"
             }`}
-            title="Phát Livestream — tạo Link & mã QR mời người tham dự"
+            title={t("Start Livestream — create invite link & QR code", "Phát Livestream — tạo Link & mã QR mời người tham dự")}
           >
             <Radio size={13} className={liveToken ? "animate-pulse" : ""} />
             <span className="hidden sm:inline">{liveToken ? "LIVE" : "Livestream"}</span>
@@ -2481,10 +2519,10 @@ export function StudioMeet({
             onClick={onSyncCamera}
             disabled={!live}
             className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-500/50 bg-sky-500/15 px-2.5 py-1.5 text-sky-200 transition hover:bg-sky-600 hover:text-white disabled:opacity-50"
-            title="Đồng bộ góc nhìn 3D hiện tại tới toàn phòng"
+            title={t("Sync your current 3D view with everyone", "Đồng bộ góc nhìn 3D hiện tại tới toàn phòng")}
           >
             <Eye size={13} />
-            <span className="hidden md:inline">Đồng bộ 3D</span>
+            <span className="hidden md:inline">{t("Sync 3D", "Đồng bộ 3D")}</span>
           </button>
         )}
 
@@ -2497,10 +2535,10 @@ export function StudioMeet({
                 ? "border-sky-400 bg-sky-500/25 text-sky-100"
                 : "border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700"
             }`}
-            title="Tự động đi theo góc nhìn 3D của bác sĩ chủ trì"
+            title={t("Follow the host's 3D view automatically", "Tự động đi theo góc nhìn 3D của bác sĩ chủ trì")}
           >
             <Eye size={13} />
-            <span className="hidden sm:inline">{followCamera ? "Theo góc" : "Tự xoay"}</span>
+            <span className="hidden sm:inline">{followCamera ? t("Follow", "Theo góc") : t("Free orbit", "Tự xoay")}</span>
           </button>
         )}
 
@@ -2515,8 +2553,8 @@ export function StudioMeet({
               ? "border-amber-500/70 bg-amber-500/20 text-amber-200"
               : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
           }`}
-          title={speakerMuted ? "Bật loa nghe âm thanh phòng" : "Tắt loa phòng"}
-          aria-label={speakerMuted ? "Bật loa" : "Tắt loa"}
+          title={speakerMuted ? t("Unmute room audio", "Bật loa nghe âm thanh phòng") : t("Mute room audio", "Tắt loa phòng")}
+          aria-label={speakerMuted ? t("Unmute speaker", "Bật loa") : t("Mute speaker", "Tắt loa")}
         >
           {speakerMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
         </button>
@@ -2533,10 +2571,10 @@ export function StudioMeet({
                 ? "border-rose-500 bg-rose-500/20 text-rose-300"
                 : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
           }`}
-          title="Voice (Micro)"
+          title={t("Voice (Mic)", "Voice (Micro)")}
         >
           {inCall && !micOn ? <MicOff size={13} /> : <Mic size={13} />}
-          <span>{inCall ? (micOn ? "Mic" : "Tắt") : "Mic"}</span>
+          <span>{inCall ? (micOn ? "Mic" : t("Muted", "Tắt")) : "Mic"}</span>
         </button>
 
         <button
@@ -2549,7 +2587,7 @@ export function StudioMeet({
                 ? "border-rose-500 bg-rose-500/20 text-rose-300"
                 : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
           }`}
-          title="Webcam"
+          title={t("Camera", "Webcam")}
         >
           {inCall && !camOn ? <VideoOff size={13} /> : <Video size={13} />}
           <span className="hidden sm:inline">Cam</span>
@@ -2565,8 +2603,8 @@ export function StudioMeet({
                 ? "border-amber-400 bg-amber-500/25 text-amber-200"
                 : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
             }`}
-            title={myHandRaised ? "Hạ tay" : "Giơ tay phát biểu"}
-            aria-label={myHandRaised ? "Hạ tay" : "Giơ tay"}
+            title={myHandRaised ? t("Lower hand", "Hạ tay") : t("Raise hand", "Giơ tay phát biểu")}
+            aria-label={myHandRaised ? t("Lower hand", "Hạ tay") : t("Raise hand", "Giơ tay")}
           >
             <Hand size={13} />
             {raisedHands.length > 0 && !myHandRaised && (
@@ -2590,11 +2628,11 @@ export function StudioMeet({
                 ? "border-violet-400 bg-violet-500/25 text-violet-100"
                 : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
             }`}
-            title="Chuyển sang mô hình Facial Scan / CBCT / IOS khác mà không rời phòng họp"
-            aria-label="Chuyển mô hình 3D"
+            title={t("Switch between Facial Scan / CBCT / IOS models without leaving the call", "Chuyển sang mô hình Facial Scan / CBCT / IOS khác mà không rời phòng họp")}
+            aria-label={t("Switch 3D model", "Chuyển mô hình 3D")}
           >
             <Layers size={13} />
-            <span className="hidden lg:inline">Mô hình</span>
+            <span className="hidden lg:inline">{t("Models", "Mô hình")}</span>
           </button>
         )}
 
@@ -2607,11 +2645,11 @@ export function StudioMeet({
                 ? "border-sky-400 bg-sky-600 text-white"
                 : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
             }`}
-            title={sharingScreen ? "Dừng chia sẻ màn hình" : "Chia sẻ màn hình (Zoom-style, không cần đăng nhập)"}
-            aria-label={sharingScreen ? "Dừng chia sẻ màn hình" : "Chia sẻ màn hình"}
+            title={sharingScreen ? t("Stop screen sharing", "Dừng chia sẻ màn hình") : t("Share screen (no login required)", "Chia sẻ màn hình (Zoom-style, không cần đăng nhập)")}
+            aria-label={sharingScreen ? t("Stop screen sharing", "Dừng chia sẻ màn hình") : t("Share screen", "Chia sẻ màn hình")}
           >
             {sharingScreen ? <MonitorOff size={13} /> : <MonitorUp size={13} />}
-            <span className="hidden xl:inline">{sharingScreen ? "Dừng" : "Share"}</span>
+            <span className="hidden xl:inline">{sharingScreen ? t("Stop", "Dừng") : "Share"}</span>
           </button>
         )}
 
@@ -2623,11 +2661,11 @@ export function StudioMeet({
               ? "border-emerald-400 bg-emerald-500/25 text-emerald-100"
               : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
           }`}
-          title="Kế hoạch phẫu thuật & Ý kiến bác sĩ"
-          aria-label="Kế hoạch phẫu thuật"
+          title={t("Surgical plan & clinical notes", "Kế hoạch phẫu thuật & Ý kiến bác sĩ")}
+          aria-label={t("Surgical plan", "Kế hoạch phẫu thuật")}
         >
           <ClipboardList size={13} />
-          <span className="hidden md:inline">Kế hoạch</span>
+          <span className="hidden md:inline">{t("Plan", "Kế hoạch")}</span>
           {planItems.length > 0 && (
             <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[9.5px] font-bold text-slate-950">
               {planItems.length}
@@ -2643,8 +2681,8 @@ export function StudioMeet({
               ? "border-sky-400 bg-sky-500/20 text-sky-200"
               : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
           }`}
-          title="Danh sách người tham dự"
-          aria-label="Người tham dự"
+          title={t("Participants", "Danh sách người tham dự")}
+          aria-label={t("Participants", "Người tham dự")}
         >
           <Users size={13} />
           <span className="text-[11px]">{peers.length}</span>
@@ -2658,7 +2696,7 @@ export function StudioMeet({
               ? "border-sky-400 bg-sky-500/20 text-sky-200"
               : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
           }`}
-          title="Chat hội chẩn"
+          title={t("Consultation chat", "Chat hội chẩn")}
         >
           <MessageSquare size={13} />
           <span className="hidden sm:inline">Chat</span>
@@ -2674,8 +2712,8 @@ export function StudioMeet({
             type="button"
             onClick={leaveCall}
             className="inline-flex shrink-0 items-center rounded-full border border-rose-500 bg-rose-600 px-2.5 py-1.5 text-white hover:bg-rose-500"
-            title="Rời cuộc gọi"
-            aria-label="Rời cuộc gọi"
+            title={t("Leave call", "Rời cuộc gọi")}
+            aria-label={t("Leave call", "Rời cuộc gọi")}
           >
             <PhoneOff size={13} />
           </button>

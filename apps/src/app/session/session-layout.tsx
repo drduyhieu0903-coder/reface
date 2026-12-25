@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Outlet } from "@tanstack/react-router";
 import { Button } from "@/shared/ui/button";
 import { Loading } from "@/shared/components/common";
+import { LanguageToggle } from "@/shared/components/language-toggle";
+import { useLocale } from "@/shared/i18n/locale";
 import { AuthProvider, useAuth } from "@/features/auth";
 
 /** Pathless layout `_session`: provides auth state to /login and every protected page. */
@@ -11,6 +13,7 @@ export function SessionLayout() {
 
 function SessionGate() {
   const auth = useAuth();
+  const { t } = useLocale();
   const [retryCount, setRetryCount] = useState(0);
   const [retrying, setRetrying] = useState(false);
 
@@ -47,15 +50,23 @@ function SessionGate() {
   }, [auth.status, auth.hydrate]);
 
   if (auth.status === "checking") {
-    return <main className="auth-page"><Loading text="Đang kiểm tra phiên đăng nhập…" /></main>;
+    return <main className="auth-page"><Loading text={t("Checking session…", "Đang kiểm tra phiên đăng nhập…")} /></main>;
   }
   if (auth.status === "error") {
     return (
       <main className="auth-page">
         <section className="surface auth-panel">
-          <h1>Chưa kết nối máy chủ API</h1>
+          <div className="flex items-start justify-between gap-3">
+            <h1>{t("API Server Disconnected", "Chưa kết nối máy chủ API")}</h1>
+            <LanguageToggle />
+          </div>
           <p className="hint mt-3">
-            Máy chủ đang khởi động lại hoặc đồng bộ đường truyền mới. Hệ thống đang <strong>tự động kết nối lại mỗi 4 giây</strong>{retryCount > 0 ? ` (đã thử ${retryCount} lần)` : ""} — trang sẽ tự mở ngay khi kết nối thông suốt.
+            {t(
+              "Server is restarting or syncing its tunnel. Reconnecting automatically every 4 seconds",
+              "Máy chủ đang khởi động lại hoặc đồng bộ đường truyền mới. Hệ thống đang tự động kết nối lại mỗi 4 giây",
+            )}
+            {retryCount > 0 ? t(` (attempt ${retryCount})`, ` (đã thử ${retryCount} lần)`) : ""}
+            {t(" — the page will open automatically once connected.", " — trang sẽ tự mở ngay khi kết nối thông suốt.")}
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Button
@@ -66,10 +77,10 @@ function SessionGate() {
                 void auth.hydrate().finally(() => setRetrying(false));
               }}
             >
-              {retrying ? "Đang kết nối lại…" : "Thử lại ngay"}
+              {retrying ? t("Reconnecting…", "Đang kết nối lại…") : t("Retry now", "Thử lại ngay")}
             </Button>
             <Button variant="outline" asChild>
-              <a href="/about">Xem trang giới thiệu</a>
+              <a href="/about">{t("About Reface", "Xem trang giới thiệu")}</a>
             </Button>
           </div>
         </section>

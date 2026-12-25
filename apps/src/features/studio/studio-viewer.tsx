@@ -15,6 +15,7 @@ import { VersionHistory } from "@/features/studio/version-history";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { ErrorMessage, Loading } from "@/shared/components/common";
+import { getLocale, tx, useLocale } from "@/shared/i18n/locale";
 
 /** Height used by the original Studio renderer. */
 export const STUDIO_HEIGHT = 780;
@@ -51,6 +52,7 @@ function isCamera(value: unknown): value is StudioCamera {
 export function StudioViewer({ jobId, role, onClosed }: {
   jobId: string; role: CanvasRole; onClosed?: (reason: CloseReason) => void;
 }) {
+  const { locale, t } = useLocale();
   const client = useQueryClient();
   const [effectiveRole, setEffectiveRole] = useState(role);
   const [status, setStatus] = useState<CollabStatus>("connecting");
@@ -134,7 +136,9 @@ export function StudioViewer({ jobId, role, onClosed }: {
         byId.set(j.id, {
           id: j.id,
           title: (j.project_name || j.input_filename || j.id).trim(),
-          subtitle: /\.(stl|ply|obj)$/i.test(j.input_filename || "") ? "Mô hình 3D (CBCT / IOS / Scan)" : "Tái tạo 3D khuôn mặt",
+          subtitle: /\.(stl|ply|obj)$/i.test(j.input_filename || "")
+            ? tx("3D Model (CBCT / IOS / Scan)", "Mô hình 3D (CBCT / IOS / Scan)")
+            : tx("3D Face Reconstruction", "Tái tạo 3D khuôn mặt"),
         });
       });
     const sharedItems = Array.isArray(sharedJobs.data?.items) ? sharedJobs.data.items : [];
@@ -143,15 +147,15 @@ export function StudioViewer({ jobId, role, onClosed }: {
         byId.set(s.id, {
           id: s.id,
           title: (s.project_name || s.id).trim(),
-          subtitle: s.owner_name ? `Chia sẻ bởi ${s.owner_name}` : "Mô hình được chia sẻ",
+          subtitle: s.owner_name ? tx(`Shared by ${s.owner_name}`, `Chia sẻ bởi ${s.owner_name}`) : tx("Shared model", "Mô hình được chia sẻ"),
         });
       }
     });
     return Array.from(byId.values());
-  }, [ownJobs.data, sharedJobs.data]);
+  }, [ownJobs.data, sharedJobs.data, locale]);
   const primaryModelTitle = useMemo(
-    () => availableModels.find((m) => m.id === jobId)?.title || "Ca chính",
-    [availableModels, jobId],
+    () => availableModels.find((m) => m.id === jobId)?.title || tx("Primary case", "Ca chính"),
+    [availableModels, jobId, locale],
   );
   const versions = useQuery({
     queryKey: studioKeys.versions(jobId),
@@ -251,7 +255,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
         postLock();
       },
       onClosed: reason => {
-        if (reason === "full") setClosedMessage("Canvas đang đầy. Vui lòng thử lại sau.");
+        if (reason === "full") setClosedMessage(tx("Canvas is full. Please try again later.", "Canvas đang đầy. Vui lòng thử lại sau."));
         closedRef.current?.(reason);
       },
       onNotice: message => {
@@ -282,7 +286,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
       onActiveModel: (model) => setActiveModel(model && model.job_id !== jobId ? model : null),
       onModelSwitch: (model, by) => {
         setActiveModel(model.job_id === jobId ? null : model);
-        setNotice(`🧊 ${by} đã chuyển sang mô hình: ${model.title}`);
+        setNotice(tx(`🧊 ${by} switched to model: ${model.title}`, `🧊 ${by} đã chuyển sang mô hình: ${model.title}`));
         if (noticeTimer.current !== null) clearTimeout(noticeTimer.current);
         noticeTimer.current = setTimeout(() => setNotice(""), 4500);
       },
@@ -302,7 +306,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
       onCameraSync: (camera, by) => {
         if (!followCameraRef.current || !isCamera(camera)) return;
         post(STUDIO_MESSAGES.CAMERA_SET, { camera });
-        setNotice(`👁️ Đang theo góc nhìn 3D của ${by}`);
+        setNotice(tx(`👁️ Following ${by}'s 3D view`, `👁️ Đang theo góc nhìn 3D của ${by}`));
         if (noticeTimer.current !== null) clearTimeout(noticeTimer.current);
         noticeTimer.current = setTimeout(() => setNotice(""), 3500);
       },
@@ -318,6 +322,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
     current.filesVersion = page.data?.filesVersion ?? null;
     post(STUDIO_MESSAGES.MODE, { role: isAlternateModel ? "viewer" : room.current.role, live: true });
     post(STUDIO_MESSAGES.FOCUS_STATE, { on: focusedRef.current });
+    post(STUDIO_MESSAGES.LANG, { lang: getLocale() });
     postLock();
     if (!room.current.connection) connectLive();
     if (current.camera) {
@@ -374,13 +379,13 @@ export function StudioViewer({ jobId, role, onClosed }: {
     const reply = (ok: boolean, message: string) =>
       target.postMessage({ type: STUDIO_MESSAGES.SAVE_RESULT, ok, message }, "*");
     if (room.current.role === "viewer") {
-      reply(false, "Bạn chỉ có quyền xem canvas này.");
+      reply(false, tx("You have view-only access to this canvas.", "Bạn chỉ có quyền xem canvas này."));
       return;
     }
     const lock = lease.current;
     if (saving.current) return;
     if (!lock || lock.reason !== reason || room.current.status !== "live") {
-      reply(false, "Cần giữ khóa chỉnh sửa trước khi lưu.");
+      reply(false, tx("An edit lock is required before saving.", "Cần giữ khóa chỉnh sửa trước khi lưu."));
       if (lock) releaseLock();
       return;
     }
@@ -392,7 +397,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
       const result = await save.mutateAsync({ project, lock, signal: controller.signal });
       if (controller.signal.aborted) return;
       applySnapshot(result.version, room.current.you);
-      reply(true, "Đã lưu phiên bản.");
+      reply(true, tx("Version saved.", "Đã lưu phiên bản."));
     } catch (error) {
       if (controller.signal.aborted) return;
       if (error instanceof ApiError && error.status === 404) {
@@ -439,7 +444,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
           syncingCameraRef.current = false;
           if (isCamera(data.camera)) {
             current.connection?.sendCameraSync?.(data.camera);
-            setNotice("Đã đồng bộ góc nhìn 3D cho cả phòng.");
+            setNotice(tx("Synced 3D view for everyone in the room.", "Đã đồng bộ góc nhìn 3D cho cả phòng."));
             if (noticeTimer.current !== null) clearTimeout(noticeTimer.current);
             noticeTimer.current = setTimeout(() => setNotice(""), 3500);
           }
@@ -512,6 +517,10 @@ export function StudioViewer({ jobId, role, onClosed }: {
     };
   }, []);
 
+  useEffect(() => {
+    post(STUDIO_MESSAGES.LANG, { lang: locale });
+  }, [locale]);
+
   const items = versions.data?.items ?? [];
   const filesVersion = items[0]?.files_version;
   const latestHeavy = items.find(item => item.version === filesVersion);
@@ -523,14 +532,14 @@ export function StudioViewer({ jobId, role, onClosed }: {
     onSuccess: ({ version }) => applySnapshot(version, null),
     onError: error => {
       if (error instanceof ApiError && error.status === 409) {
-        setUndoError("Đã có thay đổi mới hơn, hãy dùng lịch sử phiên bản.");
+        setUndoError(tx("A newer version exists. Use version history instead.", "Đã có thay đổi mới hơn, hãy dùng lịch sử phiên bản."));
         updateVersionLists();
       } else setUndoError(error instanceof Error ? error.message : String(error));
     },
   });
   const otherEditor = lockState.by && lockState.by.conn !== you ? lockState.by : null;
-  const connectionNotice = status === "connecting" ? "Đang kết nối…" :
-    status === "offline" ? "Mất kết nối — đang thử lại" : closedMessage;
+  const connectionNotice = status === "connecting" ? t("Connecting…", "Đang kết nối…") :
+    status === "offline" ? t("Disconnected — retrying…", "Mất kết nối — đang thử lại") : closedMessage;
   const showingSaved = locallySaved || page.data?.saved;
   const [moreOpen, setMoreOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -547,13 +556,13 @@ export function StudioViewer({ jobId, role, onClosed }: {
           {connectionNotice && <span className="studio-save" role="status">{connectionNotice}</span>}
           {status === "live" && <CanvasPresence peers={peers} you={you} />}
           {page.data && showingSaved && <span className="status status-succeeded">
-            <span />Bản đã lưu từ Studio
+            <span />{t("Saved in Studio", "Bản đã lưu từ Studio")}
           </span>}
           {otherEditor && <span className="studio-save" role="status">
-            {otherEditor.name} {lockState.kind === "texture" ? "đang vá texture…" : "đang chỉnh lưới…"}
+            {otherEditor.name} {lockState.kind === "texture" ? t("is editing texture…", "đang vá texture…") : t("is editing mesh…", "đang chỉnh lưới…")}
           </span>}
           {save.isPending && <span className="studio-save" role="status">
-            <Loader2 className="animate-spin" size={14} /> Đang lưu phiên bản…
+            <Loader2 className="animate-spin" size={14} /> {t("Saving version…", "Đang lưu phiên bản…")}
           </span>}
           {notice && <span className="studio-save" role="status">{notice}</span>}
           {saveError && <span className="studio-save error" role="alert">{saveError}</span>}
@@ -561,7 +570,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
         </div>
         <div className="studio-actions">
           {effectiveRole !== "viewer" && <Button variant="outline" size="sm" disabled={undoDisabled} onClick={undoMesh}>
-            Hoàn tác chỉnh lưới
+            {t("Undo mesh edit", "Hoàn tác chỉnh lưới")}
           </Button>}
           <VersionHistory jobId={jobId} role={effectiveRole} onRestored={version => applySnapshot(version, null)}
             open={historyOpen} onOpenChange={setHistoryOpen} />
@@ -569,23 +578,23 @@ export function StudioViewer({ jobId, role, onClosed }: {
         {/* Phones: the two actions live in a sheet behind one button. */}
         <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
           <DialogTrigger asChild>
-            <Button variant="outline" size="icon" className="studio-more" aria-label="Thao tác khác">
+            <Button variant="outline" size="icon" className="studio-more" aria-label={t("More actions", "Thao tác khác")}>
               <MoreHorizontal aria-hidden="true" />
             </Button>
           </DialogTrigger>
           <DialogContent className="action-sheet max-w-sm" aria-describedby={undefined}>
-            <DialogTitle className="text-base font-semibold">Thao tác với canvas</DialogTitle>
+            <DialogTitle className="text-base font-semibold">{t("Canvas actions", "Thao tác với canvas")}</DialogTitle>
             <div className="action-sheet-list">
               {effectiveRole !== "viewer" && <button type="button" disabled={undoDisabled}
                 onClick={() => { setMoreOpen(false); undoMesh(); }}>
                 <Undo2 aria-hidden="true" />
-                <span>Hoàn tác chỉnh lưới
-                  {!canUndo && <small>Chưa có lần chỉnh lưới nào của bạn để hoàn tác.</small>}
+                <span>{t("Undo mesh edit", "Hoàn tác chỉnh lưới")}
+                  {!canUndo && <small>{t("No mesh edit of yours to undo yet.", "Chưa có lần chỉnh lưới nào của bạn để hoàn tác.")}</small>}
                 </span>
               </button>}
               <button type="button" onClick={() => { setMoreOpen(false); setHistoryOpen(true); }}>
                 <History aria-hidden="true" />
-                <span>Lịch sử phiên bản<small>Xem và khôi phục các bản đã lưu.</small></span>
+                <span>{t("Version history", "Lịch sử phiên bản")}<small>{t("View and restore saved versions.", "Xem và khôi phục các bản đã lưu.")}</small></span>
               </button>
             </div>
           </DialogContent>
@@ -596,14 +605,14 @@ export function StudioViewer({ jobId, role, onClosed }: {
           <div className="pointer-events-none absolute inset-x-0 top-3 z-40 flex justify-center px-3">
             <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-violet-400/60 bg-slate-950/90 px-3 py-1 text-[11px] font-semibold text-violet-100 shadow-lg backdrop-blur">
               <Layers size={12} className="text-violet-300" />
-              <span className="max-w-52 truncate">Đang xem kèm: {activeModel.title} · Giữ nguyên phòng họp</span>
+              <span className="max-w-52 truncate">{t(`Viewing: ${activeModel.title} · Call active`, `Đang xem kèm: ${activeModel.title} · Giữ nguyên phòng họp`)}</span>
               {(effectiveRole === "owner" || effectiveRole === "editor") && (
                 <button
                   type="button"
                   onClick={() => room.current.connection?.sendModelSwitch?.(jobId, primaryModelTitle)}
                   className="rounded-full bg-violet-600 px-2 py-0.5 text-[10px] text-white hover:bg-violet-500"
                 >
-                  Về ca chính
+                  {t("Back to primary", "Về ca chính")}
                 </button>
               )}
             </div>
@@ -611,7 +620,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
         )}
         {page.isPending ? (
           <div className="studio-placeholder scan-sweep">
-            <Loading text={frameLoad ? "Đang tải phiên bản mới…" : "Đang tải Studio 3D…"} />
+            <Loading text={frameLoad ? t("Loading new version…", "Đang tải phiên bản mới…") : t("Loading 3D Studio…", "Đang tải Studio 3D…")} />
           </div>
         ) : page.isError ? <ErrorMessage error={page.error} retry={() => page.refetch()} /> : (
           <iframe

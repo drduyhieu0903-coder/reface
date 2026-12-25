@@ -4,6 +4,8 @@ import { Eye, Pencil, User, X } from "lucide-react";
 import { useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loading } from "@/shared/components/common";
+import { LanguageToggle } from "@/shared/components/language-toggle";
+import { getLocale, tx, useLocale } from "@/shared/i18n/locale";
 import { Button } from "@/shared/ui/button";
 import { StudioMeet, type IncomingRtcRelay, type IncomingRtcSignal } from "@/features/studio/studio-meet";
 import {
@@ -79,15 +81,20 @@ export function PublicCanvasPage() {
   return <PublicCanvas key={token} token={token} />;
 }
 
+function defaultGuestName(): string {
+  return tx("Guest Doctor", "Bác sĩ khách");
+}
+
 function loadGuestName(): string {
   try {
-    return sessionStorage.getItem("reface_guest_name") || "Bác sĩ khách";
+    return sessionStorage.getItem("reface_guest_name") || defaultGuestName();
   } catch {
-    return "Bác sĩ khách";
+    return defaultGuestName();
   }
 }
 
 function PublicCanvas({ token }: { token: string }) {
+  const { locale, t } = useLocale();
   const valid = /^[A-Za-z0-9_-]{43}$/.test(token);
   const iframe = useRef<HTMLIFrameElement>(null);
   const socketRef = useRef<WebSocket | null>(null);
@@ -120,7 +127,12 @@ function PublicCanvas({ token }: { token: string }) {
   const [guestName, setGuestName] = useState(loadGuestName);
   const guestNameRef = useRef(guestName);
   guestNameRef.current = guestName;
-  const [statusToast, setStatusToast] = useState("Bạn đang ở chế độ Chỉ xem 3D · Bấm Mic hoặc Loa bên dưới để đàm thoại.");
+  const [statusToast, setStatusToast] = useState(() =>
+    tx(
+      "View-only 3D mode · Tap Mic or Speaker below to talk.",
+      "Bạn đang ở chế độ Chỉ xem 3D · Bấm Mic hoặc Loa bên dưới để đàm thoại.",
+    ),
+  );
 
   useEffect(() => {
     if (!statusToast) return;
@@ -139,7 +151,7 @@ function PublicCanvas({ token }: { token: string }) {
     queryFn: async ({ signal }) => {
       const response = await publicStudio(token, signal, "GET", activeModelId || undefined);
       if (response.status === 404) return null;
-      if (!response.ok) throw new Error("Không thể tải canvas.");
+      if (!response.ok) throw new Error(tx("Unable to load canvas.", "Không thể tải canvas."));
       return {
         html: await response.text(),
         version: Number(response.headers.get("X-Canvas-Files-Version")),
@@ -157,7 +169,7 @@ function PublicCanvas({ token }: { token: string }) {
     queryFn: async ({ signal }) => {
       const response = await publicStudio(token, signal, "HEAD");
       if (response.status === 404) return false;
-      if (!response.ok) throw new Error("Không thể kiểm tra liên kết.");
+      if (!response.ok) throw new Error(tx("Unable to verify link.", "Không thể kiểm tra liên kết."));
       return true;
     },
   });
@@ -172,6 +184,9 @@ function PublicCanvas({ token }: { token: string }) {
   }, []);
 
   const syncMarks = useCallback(() => {
+    iframe.current?.contentWindow?.postMessage({
+      type: STUDIO_MESSAGES.LANG, lang: getLocale(),
+    }, "*");
     if (marks.current && !activeModelRef.current) {
       iframe.current?.contentWindow?.postMessage({
         type: STUDIO_MESSAGES.RESET, marks: [...marks.current.values()],
@@ -179,6 +194,12 @@ function PublicCanvas({ token }: { token: string }) {
     }
     renderCursors();
   }, [renderCursors]);
+
+  useEffect(() => {
+    iframe.current?.contentWindow?.postMessage({
+      type: STUDIO_MESSAGES.LANG, lang: locale,
+    }, "*");
+  }, [locale]);
 
   const { data, refetch } = canvas;
   useEffect(() => {
@@ -213,7 +234,7 @@ function PublicCanvas({ token }: { token: string }) {
         socket = new WebSocket(targetWsUrl);
         socketRef.current = socket;
         socket.onopen = () => {
-          socket.send(JSON.stringify({ token, name: guestNameRef.current.trim() || "Bác sĩ khách" }));
+          socket.send(JSON.stringify({ token, name: guestNameRef.current.trim() || defaultGuestName() }));
         };
         socket.onmessage = ({ data }) => {
         const message = JSON.parse(data) as GuestEvent;
@@ -264,7 +285,7 @@ function PublicCanvas({ token }: { token: string }) {
           setPlanItems((prev) => prev.filter((p) => p.id !== message.id));
         } else if (message.t === "model.switch") {
           setActiveModel({ job_id: message.job_id, title: message.title });
-          setStatusToast(`🧊 ${message.by} đã chuyển sang mô hình: ${message.title}`);
+          setStatusToast(tx(`🧊 ${message.by} switched to model: ${message.title}`, `🧊 ${message.by} đã chuyển sang mô hình: ${message.title}`));
         } else if (message.t === "rtc.peers") {
           setRtcPeers(message.peers);
         } else if (message.t === "rtc.hands") {
@@ -275,7 +296,7 @@ function PublicCanvas({ token }: { token: string }) {
         } else if (message.t === "camera.sync") {
           if (followCameraRef.current) {
             iframe.current?.contentWindow?.postMessage({ type: STUDIO_MESSAGES.CAMERA_SET, camera: message.camera }, "*");
-            setStatusToast(`👁️ Đang theo góc nhìn 3D của ${message.by}`);
+            setStatusToast(tx(`👁️ Following ${message.by}'s 3D view`, `👁️ Đang theo góc nhìn 3D của ${message.by}`));
           }
         } else if (message.t === "rtc.signal") {
           rtcSeqRef.current += 1;
@@ -328,23 +349,37 @@ function PublicCanvas({ token }: { token: string }) {
     }
   }
 
+  useEffect(() => {
+    const nextDefault = locale === "vi" ? "Bác sĩ khách" : "Guest Doctor";
+    const prevDefault = locale === "vi" ? "Guest Doctor" : "Bác sĩ khách";
+    if (guestNameRef.current === prevDefault) {
+      setGuestName(nextDefault);
+      try {
+        sessionStorage.removeItem("reface_guest_name");
+      } catch { /* ignore */ }
+      if (live) {
+        sendJson({ t: "guest.name", name: nextDefault });
+      }
+    }
+  }, [locale, live, sendJson]);
+
   if (unavailable) {
     return <main className="auth-page" id="main-content">
       <section className="surface auth-panel">
-        <h1>Liên kết không còn khả dụng</h1>
-        <p className="hint mt-3">Hãy xin liên kết mới từ người đã chia sẻ dự án.</p>
+        <h1>{t("Link is no longer available", "Liên kết không còn khả dụng")}</h1>
+        <p className="hint mt-3">{t("Request a new link from the project owner.", "Hãy xin liên kết mới từ người đã chia sẻ dự án.")}</p>
       </section>
     </main>;
   }
   if (canvas.isError) {
     return <main className="auth-page" id="main-content">
       <section className="surface auth-panel">
-        <h1>Không thể tải canvas</h1>
-        <Button className="mt-5" onClick={() => void canvas.refetch()}>Thử lại</Button>
+        <h1>{t("Unable to load canvas", "Không thể tải canvas")}</h1>
+        <Button className="mt-5" onClick={() => void canvas.refetch()}>{t("Retry", "Thử lại")}</Button>
       </section>
     </main>;
   }
-  if (!canvas.data) return <main className="auth-page" id="main-content"><Loading text="Đang tải phòng hội chẩn 3D…" /></main>;
+  if (!canvas.data) return <main className="auth-page" id="main-content"><Loading text={t("Loading 3D consultation room…", "Đang tải phòng hội chẩn 3D…")} /></main>;
 
   return (
     <main id="main-content" className="public-canvas">
@@ -359,8 +394,8 @@ function PublicCanvas({ token }: { token: string }) {
       >
         <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full border border-slate-700/70 bg-slate-950/85 px-2.5 py-1.5 text-white shadow-xl backdrop-blur sm:gap-2 sm:px-3">
           <h1 className="whitespace-nowrap text-xs font-bold tracking-tight text-white sm:text-sm">
-            <span className="sm:hidden">Hội chẩn 3D</span>
-            <span className="hidden sm:inline">Phòng hội chẩn 3D</span>
+            <span className="sm:hidden">{t("3D Consult", "Hội chẩn 3D")}</span>
+            <span className="hidden sm:inline">{t("3D Consultation Room", "Phòng hội chẩn 3D")}</span>
           </h1>
           <span
             className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold sm:px-2 sm:text-[11px] ${
@@ -368,25 +403,26 @@ function PublicCanvas({ token }: { token: string }) {
             }`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${live ? "animate-pulse bg-emerald-400" : "bg-amber-400"}`} />
-            {live ? `LIVE · ${peers.length}` : "Đang kết nối…"}
+            {live ? `LIVE · ${peers.length}` : t("Connecting…", "Đang kết nối…")}
           </span>
         </div>
 
         <div className="pointer-events-auto flex min-w-0 shrink items-center gap-1.5 rounded-full border border-slate-700/70 bg-slate-950/85 px-2 py-1 text-slate-200 shadow-xl backdrop-blur sm:gap-2 sm:px-2.5">
+          <LanguageToggle variant="dark" />
           <label className="inline-flex min-h-8 min-w-0 items-center gap-1 rounded-full border border-slate-700/80 bg-slate-900/90 px-2.5 py-0.5 sm:gap-1.5 sm:py-1">
             <User size={13} className="shrink-0 text-sky-300" />
             <input
               value={guestName}
               onChange={(e) => updateGuestName(e.target.value)}
-              placeholder="Tên của bạn"
+              placeholder={t("Your name", "Tên của bạn")}
               maxLength={40}
-              aria-label="Tên hiển thị của bạn"
+              aria-label={t("Your display name", "Tên hiển thị của bạn")}
               className="w-24 min-w-0 bg-transparent text-base font-medium leading-none text-white outline-none placeholder:text-slate-500 sm:w-32 sm:text-xs"
             />
             <Pencil size={11} className="shrink-0 text-slate-400" aria-hidden="true" />
           </label>
           <span className="hidden items-center gap-1 pr-1 text-[11px] font-medium text-slate-300 md:inline-flex">
-            <Eye size={13} className="text-sky-300" aria-hidden="true" /> Chỉ xem 3D
+            <Eye size={13} className="text-sky-300" aria-hidden="true" /> {t("View only", "Chỉ xem 3D")}
           </span>
         </div>
       </header>
@@ -403,7 +439,7 @@ function PublicCanvas({ token }: { token: string }) {
               type="button"
               onClick={() => setStatusToast("")}
               className="shrink-0 rounded-full p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-              aria-label="Đóng hướng dẫn"
+              aria-label={t("Dismiss notice", "Đóng hướng dẫn")}
             >
               <X size={13} />
             </button>
@@ -414,7 +450,7 @@ function PublicCanvas({ token }: { token: string }) {
       <iframe
         key={`${canvas.data.modelId}-${canvas.data.version}`}
         ref={iframe}
-        title="Canvas 3D hội chẩn"
+        title={t("3D consultation canvas", "Canvas 3D hội chẩn")}
         srcDoc={canvas.data.html}
         onLoad={syncMarks}
         sandbox="allow-scripts"
@@ -445,7 +481,9 @@ function PublicCanvas({ token }: { token: string }) {
         onToggleFollowCamera={() => {
           setFollowCamera((v) => {
             const next = !v;
-            setStatusToast(next ? "👁️ Đã bật theo góc nhìn 3D của bác sĩ chủ trì." : "🔄 Bạn đang ở chế độ tự xoay mô hình 3D.");
+            setStatusToast(next
+              ? tx("👁️ Following host's 3D view.", "👁️ Đã bật theo góc nhìn 3D của bác sĩ chủ trì.")
+              : tx("🔄 Free orbit mode enabled.", "🔄 Bạn đang ở chế độ tự xoay mô hình 3D."));
             return next;
           });
         }}

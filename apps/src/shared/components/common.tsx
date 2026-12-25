@@ -2,7 +2,8 @@ import { useState, type ReactNode } from "react";
 import { AlertTriangle, Download, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Label } from "@/shared/ui/label";
-import { download } from "@/shared/api/client";
+import { ApiError, download } from "@/shared/api/client";
+import { translateApiError, useLocale } from "@/shared/i18n/locale";
 import { statusText } from "@/shared/i18n/vi";
 import { type Job } from "@/shared/api/types";
 export function PageHeader({
@@ -54,31 +55,39 @@ export function ErrorMessage({
   error: unknown;
   retry?: () => void;
 }) {
+  const { locale, t } = useLocale();
+  const message = error instanceof ApiError
+    ? translateApiError(error.code, error.message, locale)
+    : error instanceof Error
+      ? error.message
+      : String(error);
   return (
     <div role="alert" className="error-box">
       <AlertTriangle size={18} />
       <div>
-        <strong>Không thể hoàn thành yêu cầu</strong>
-        <p>{error instanceof Error ? error.message : String(error)}</p>
+        <strong>{t("Unable to complete request", "Không thể hoàn thành yêu cầu")}</strong>
+        <p>{message}</p>
         {retry && (
           <Button variant="outline" size="sm" onClick={retry}>
             <RefreshCw />
-            Thử lại
+            {t("Retry", "Thử lại")}
           </Button>
         )}
       </div>
     </div>
   );
 }
-export function Loading({ text = "Đang tải dữ liệu…" }: { text?: string }) {
+export function Loading({ text }: { text?: string }) {
+  const { t } = useLocale();
   return (
     <div role="status" className="loading">
       <Loader2 className="animate-spin" size={18} />
-      {text}
+      {text ?? t("Loading…", "Đang tải dữ liệu…")}
     </div>
   );
 }
 export function Status({ job }: { job: Pick<Job, "status"> }) {
+  useLocale();
   return (
     <span className={`status status-${job.status}`}>
       <span />
@@ -99,6 +108,7 @@ export function DownloadButton({
   init?: () => RequestInit;
   variant?: "outline" | "default" | "ghost";
 }) {
+  const { t } = useLocale();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   return (
@@ -123,7 +133,7 @@ export function DownloadButton({
       </Button>
       {!!error && (
         <span role="alert" className="text-destructive text-sm">
-          {error instanceof Error ? error.message : "Tải thất bại"}
+          {error instanceof Error ? error.message : t("Download failed", "Tải thất bại")}
         </span>
       )}
     </div>

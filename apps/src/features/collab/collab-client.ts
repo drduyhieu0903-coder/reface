@@ -1,5 +1,6 @@
 import { uuid4 } from "@/shared/lib/uuid4";
 import { json } from "@/shared/api/client";
+import { tx } from "@/shared/i18n/locale";
 import { applyOp, inverseOf, type ActiveModel, type ChatMessage, type ClientMessage, type LockKind, type MarkState, type Op, type Peer, type PlanItem, type PlanPhase, type PlanStatus, type Rejection, type RtcPeerState, type RtcRelayKind, type RtcSignalKind, type ServerMessage, type StudioCamera } from "@/features/collab/collab-protocol";
 
 export const OFFLINE_QUEUE_MS = 60000;
@@ -217,7 +218,7 @@ export class CollabClient {
           if (this.now() - item.at > this.queueMs) { this.pending.delete(cid); dropped = true; }
           else if (!item.sent) this.transmit(item);
         }
-        if (dropped) this.events.onNotice("Một số thao tác khi mất kết nối không được lưu.");
+        if (dropped) this.events.onNotice(tx("Some offline changes could not be saved.", "Một số thao tác khi mất kết nối không được lưu."));
         break;
       }
       case "op": {
@@ -255,7 +256,7 @@ export class CollabClient {
         const item = this.pending.get(message.cid);
         this.pending.delete(message.cid);
         if (item?.undo) {
-          if (message.reason === "stale") this.events.onNotice("Không hoàn tác được vì người khác đã thay đổi đánh dấu này.");
+          if (message.reason === "stale") this.events.onNotice(tx("Could not undo because another user modified this mark.", "Không hoàn tác được vì người khác đã thay đổi đánh dấu này."));
         } else this.events.onRejected(message.cid, message.reason);
         break;
       }

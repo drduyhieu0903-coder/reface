@@ -13,11 +13,13 @@ import { canvasVersionsPath, listCanvasVersions, restoreCanvasVersion, versionLa
 import { type CanvasRole } from "@/shared/api/types";
 import { STUDIO_MESSAGES } from "@/features/collab";
 import { date } from "@/shared/lib/utils";
+import { tx, useLocale } from "@/shared/i18n/locale";
 
 function restoreMessage(error: unknown) {
   if (error instanceof ApiError && error.status === 423) {
     const detail = error.detail as { by?: { name?: string } } | undefined;
-    return `${detail?.by?.name || "Người khác"} đang chỉnh lưới, thử lại sau.`;
+    const who = detail?.by?.name || tx("Another clinician", "Người khác");
+    return tx(`${who} is editing the mesh. Try again shortly.`, `${who} đang chỉnh lưới, thử lại sau.`);
   }
   return error instanceof Error ? error.message : String(error);
 }
@@ -27,6 +29,7 @@ export function VersionHistory({ jobId, role, onRestored, open: openProp, onOpen
   /** Controlled from outside, e.g. the phone action sheet; uncontrolled otherwise. */
   open?: boolean; onOpenChange?(open: boolean): void; showTrigger?: boolean;
 }) {
+  const { t } = useLocale();
   const [ownOpen, setOwnOpen] = useState(false);
   const open = openProp ?? ownOpen;
   const setOpen = (next: boolean) => { setOwnOpen(next); onOpenChange?.(next); };
@@ -66,25 +69,25 @@ export function VersionHistory({ jobId, role, onRestored, open: openProp, onOpen
       if (!next) { setPreview(null); setTarget(null); }
     }}>
       {showTrigger && <DialogTrigger asChild>
-        <Button variant="outline" size="sm">Lịch sử phiên bản</Button>
+        <Button variant="outline" size="sm">{t("Version history", "Lịch sử phiên bản")}</Button>
       </DialogTrigger>}
       <DialogContent className={preview !== null ? "is-preview max-w-5xl" : "max-w-3xl"}>
         <div className="grid gap-1 pr-8">
-          <DialogTitle className="text-lg font-semibold">Lịch sử phiên bản</DialogTitle>
-          <DialogDescription className="sr-only">Xem các phiên bản đã lưu của canvas.</DialogDescription>
+          <DialogTitle className="text-lg font-semibold">{t("Version history", "Lịch sử phiên bản")}</DialogTitle>
+          <DialogDescription className="sr-only">{t("View saved versions of this canvas.", "Xem các phiên bản đã lưu của canvas.")}</DialogDescription>
         </div>
         {preview !== null ? (
           <div className="grid gap-3">
             <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setPreview(null)}>
-              <ArrowLeft /> Danh sách phiên bản
+              <ArrowLeft /> {t("All versions", "Danh sách phiên bản")}
             </Button>
             {previewPage.isError ? <ErrorMessage error={previewPage.error} retry={() => previewPage.refetch()} />
-              : !previewPage.data ? <Loading text="Đang tải phiên bản…" /> : (
+              : !previewPage.data ? <Loading text={t("Loading version…", "Đang tải phiên bản…")} /> : (
               // The page is fetched and passed as srcDoc: the server forbids framing
               // its responses (X-Frame-Options DENY), so a direct src would be blocked.
               <iframe
                 key={preview}
-                title={`Phiên bản v${preview}`}
+                title={t(`Version v${preview}`, `Phiên bản v${preview}`)}
                 srcDoc={previewPage.data}
                 sandbox="allow-scripts allow-downloads allow-modals allow-popups"
                 className="version-preview-frame min-h-72 w-full border-0 bg-viewport"
@@ -108,11 +111,11 @@ export function VersionHistory({ jobId, role, onRestored, open: openProp, onOpen
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-1">
-                  <Button variant="ghost" size="sm" aria-label={`Xem v${version.version}`}
-                    onClick={() => setPreview(version.version)}>Xem</Button>
+                  <Button variant="ghost" size="sm" aria-label={t(`Preview v${version.version}`, `Xem v${version.version}`)}
+                    onClick={() => setPreview(version.version)}>{t("Preview", "Xem")}</Button>
                   {role !== "viewer" && (
-                    <Button variant="outline" size="sm" aria-label={`Khôi phục v${version.version}`}
-                      onClick={() => { restore.reset(); setTarget(version.version); }}>Khôi phục</Button>
+                    <Button variant="outline" size="sm" aria-label={t(`Restore v${version.version}`, `Khôi phục v${version.version}`)}
+                      onClick={() => { restore.reset(); setTarget(version.version); }}>{t("Restore", "Khôi phục")}</Button>
                   )}
                 </div>
               </li>
@@ -123,15 +126,15 @@ export function VersionHistory({ jobId, role, onRestored, open: openProp, onOpen
           if (!next && !restore.isPending) setTarget(null);
         }}>
           <AlertDialogContent>
-            <AlertDialogTitle className="text-lg font-semibold">Khôi phục v{target}?</AlertDialogTitle>
+            <AlertDialogTitle className="text-lg font-semibold">{t(`Restore v${target}?`, `Khôi phục v${target}?`)}</AlertDialogTitle>
             <AlertDialogDescription className="text-sm text-muted-foreground">
-              Canvas hiện tại vẫn được giữ trong lịch sử.
+              {t("The current canvas stays preserved in version history.", "Canvas hiện tại vẫn được giữ trong lịch sử.")}
             </AlertDialogDescription>
             {restore.isError && <p role="alert" className="text-sm text-destructive">{restoreMessage(restore.error)}</p>}
             <div className="flex justify-end gap-2">
-              <AlertDialogCancel disabled={restore.isPending}>Hủy</AlertDialogCancel>
+              <AlertDialogCancel disabled={restore.isPending}>{t("Cancel", "Hủy")}</AlertDialogCancel>
               <Button disabled={restore.isPending} onClick={() => target !== null && restore.mutate(target)}>
-                {restore.isPending ? "Đang khôi phục…" : "Khôi phục"}
+                {restore.isPending ? t("Restoring…", "Đang khôi phục…") : t("Restore", "Khôi phục")}
               </Button>
             </div>
           </AlertDialogContent>
