@@ -10,6 +10,7 @@ import importlib
 import importlib.util
 import json
 import platform
+import shutil
 import subprocess
 import sys
 import time
@@ -45,6 +46,11 @@ def _probe_gpu(_time_bucket: int) -> dict:
     # Do not import a large native scientific stack to rediscover that fact.
     if platform.system() == "Darwin":
         return {"has_cuda": False, "reason": "NVIDIA CUDA reconstruction is not supported on macOS; use CPU or an NVIDIA Linux/Windows server."}
+    if shutil.which("nvidia-smi") is None:
+        return {
+            "has_cuda": False,
+            "reason": "Requires an NVIDIA CUDA device and CUDA-enabled COLMAP PatchMatch (Python or CLI).",
+        }
     script = (
         "import json; from api.engines.gpu.pipeline.module4b_dense_gpu "
         "import check_gpu_environment; "
@@ -72,7 +78,7 @@ def missing_dependencies() -> list[str]:
 def capabilities() -> dict:
     missing = missing_dependencies()
     cpu_ready = not missing
-    gpu = _probe_gpu(int(time.monotonic() // 60)) if cpu_ready else {}
+    gpu = _probe_gpu(int(time.monotonic() // 3600)) if cpu_ready else {}
     gpu_ready = bool(cpu_ready and gpu.get("has_cuda") and gpu.get("colmap_cuda_support")
                      and gpu.get("dense_mvs_backend") in ("pycolmap", "colmap_cli"))
     cpu_reason = "Missing scientific dependencies: " + ", ".join(missing) if missing else None

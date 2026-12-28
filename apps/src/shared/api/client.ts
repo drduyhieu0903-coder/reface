@@ -25,6 +25,30 @@ const SAFE_ORIGIN_RE = /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+(:\d+)?$/i;
 const DIRECT_BODY_THRESHOLD_BYTES = 3_000_000;
 const CHUNKED_VIDEO_THRESHOLD_BYTES = 75 * 1024 * 1024;
 const DEFAULT_CHUNK_BYTES = 25 * 1024 * 1024;
+const REQUEST_RETRY_DELAYS_MS = [900, 1800];
+const UPLOAD_RETRY_DELAYS_MS = [1200, 2400];
+
+function isTransientGatewayError(status: number, code?: string): boolean {
+  return (status === 502 || status === 503 || status === 504) && code !== "engine_unavailable";
+}
+
+function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Request cancelled", "AbortError"));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException("Request cancelled", "AbortError"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 function isLocalOrTestHost(host: string): boolean {
   if (!host) return true;
@@ -102,39 +126,59 @@ export async function request(
       headers.set("Authorization", `Bearer ${direct.ticket}`);
     }
   }
-  let response: Response;
-  try {
-    response = await fetch(targetUrl, {
-      ...init,
-      headers,
-      credentials,
-      signal: controller.signal,
-    });
-    if (generation !== requestGeneration)
-      throw new DOMException("Session changed", "AbortError");
-  } catch (error) {
-    release();
-    throw error;
-  }
-  if (!response.ok) {
+  const canRetry =
+    method === "GET" || method === "HEAD" || path === "/api/auth/direct-ticket";
+  const maxRetries = canRetry ? REQUEST_RETRY_DELAYS_MS.length : 0;
+  let response!: Response;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      response = await fetch(targetUrl, {
+        ...init,
+        headers,
+        credentials,
+        signal: controller.signal,
+      });
+      if (generation !== requestGeneration)
+        throw new DOMException("Session changed", "AbortError");
+    } catch (error) {
+      release();
+      throw error;
+    }
+    if (response.ok) break;
     let body: Record<string, unknown> = {};
     try {
       body = await response.json();
     } catch {
       /* non-JSON proxy errors */
     }
-    release();
-    if (generation !== requestGeneration || controller.signal.aborted)
+    if (generation !== requestGeneration || controller.signal.aborted) {
+      release();
       throw new DOMException("Session changed", "AbortError");
+    }
+    const error = (body.error || {}) as Record<string, unknown>;
+    const code = String(error.code || "http_error");
+    if (attempt < maxRetries && isTransientGatewayError(response.status, code)) {
+      try {
+        await sleepWithAbort(REQUEST_RETRY_DELAYS_MS[attempt], controller.signal);
+      } catch (abortErr) {
+        release();
+        throw abortErr;
+      }
+      if (generation !== requestGeneration) {
+        release();
+        throw new DOMException("Session changed", "AbortError");
+      }
+      continue;
+    }
+    release();
     if (
       response.status === 401 &&
       path.startsWith("/api/") &&
       path !== "/api/auth/login"
     ) window.dispatchEvent(new Event("auth-expired"));
-    const error = (body.error || {}) as Record<string, unknown>;
     throw new ApiError(
       response.status,
-      String(error.code || "http_error"),
+      code,
       String(
         error.message ||
           tx(`Request failed (${response.status}). Please try again.`, `Yêu cầu thất bại (${response.status}). Vui lòng thử lại sau.`),
@@ -341,19 +385,41 @@ export async function uploadJson<T>(
 ): Promise<T> {
   const generation = requestGeneration;
   if (typeof window !== "undefined" && !isLocalOrTestHost(window.location.host) && path.startsWith("/api/")) {
-    const direct = await resolveDirectTunnel(signal);
-    if (direct) {
-      const videoEntry = body.get("video");
-      if (path === "/api/v1/reconstructions" && videoEntry instanceof File && videoEntry.size > CHUNKED_VIDEO_THRESHOLD_BYTES) {
-        return uploadChunkedVideo<T>(direct, body, videoEntry, generation, signal, onProgress);
+    const maxRetries = UPLOAD_RETRY_DELAYS_MS.length;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        const direct = await resolveDirectTunnel(signal);
+        if (direct) {
+          const videoEntry = body.get("video");
+          if (path === "/api/v1/reconstructions" && videoEntry instanceof File && videoEntry.size > CHUNKED_VIDEO_THRESHOLD_BYTES) {
+            return await uploadChunkedVideo<T>(direct, body, videoEntry, generation, signal, onProgress);
+          }
+          return await sendXhr<T>("POST", `${direct.httpOrigin}${path}`, body, {
+            headers: { Authorization: `Bearer ${direct.ticket}` },
+            withCredentials: false,
+            generation,
+            signal,
+            onProgress,
+          });
+        }
+        const headers: Record<string, string> = {};
+        if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+        return await sendXhr<T>("POST", path, body, {
+          headers,
+          withCredentials: true,
+          generation,
+          signal,
+          onProgress,
+        });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") throw err;
+        const retryable =
+          (err instanceof ApiError && isTransientGatewayError(err.status, err.code)) ||
+          err instanceof TypeError;
+        if (!retryable || attempt >= maxRetries) throw err;
+        await sleepWithAbort(UPLOAD_RETRY_DELAYS_MS[attempt], signal);
+        if (generation !== requestGeneration) throw new DOMException("Session changed", "AbortError");
       }
-      return sendXhr<T>("POST", `${direct.httpOrigin}${path}`, body, {
-        headers: { Authorization: `Bearer ${direct.ticket}` },
-        withCredentials: false,
-        generation,
-        signal,
-        onProgress,
-      });
     }
   }
   const headers: Record<string, string> = {};
