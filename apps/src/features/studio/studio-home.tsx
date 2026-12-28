@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import * as Select from "@radix-ui/react-select";
 import { Activity, ArrowLeft, ArrowUpRight, Box, Check, ChevronDown, CircleAlert, CircleCheck, CircleMinus, Clock, FolderOpen, LayoutGrid, List, Pencil, Search, Trash2, X } from "lucide-react";
-import { ErrorMessage, Field, Loading, PageHeader, Status } from "@/shared/components/common";
+import { ErrorMessage, Field, Loading, Status } from "@/shared/components/common";
 import { CaseHeader, CaseViews } from "@/shared/components/case-views";
 import { CreateJob, jobProgressText } from "@/features/reconstruction";
 import { useAuth } from "@/features/auth";
@@ -112,6 +112,55 @@ export function StudioHomePage() {
 
   return (
     <div className="studio-library">
+      <div className="reco-topbar">
+        <div
+          className="reco-cmd-trigger cursor-pointer"
+          onClick={() => {
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
+          }}
+        >
+          <Search size={15} className="shrink-0 text-cyan-400" aria-hidden="true" />
+          <span className="truncate">{t("Quick jump: cases, markers, accounts…", "Tìm nhanh ca bệnh, marker, tài khoản…")}</span>
+          <kbd className="reco-cmd-kbd">Ctrl K</kbd>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="reco-network-pill">
+            <span className="reco-network-dot" aria-hidden="true" />
+            {t("Hospital Network · Online", "Mạng Hội chẩn · Trực tuyến")}
+          </span>
+        </div>
+      </div>
+
+      <div className="reco-modules-grid" aria-hidden="true">
+        <div className="reco-module-card">
+          <img src="/brand/reco-3d.webp" alt="" width={46} height={46} className="reco-module-icon" />
+          <div className="reco-module-meta">
+            <span className="reco-module-tag">RECO 3D</span>
+            <p className="reco-module-desc">
+              {t("Facial Scan, CBCT Bone & IOS Dental Reconstruction", "Tái tạo 3D Khuôn mặt, Xương CBCT & Răng IOS")}
+            </p>
+          </div>
+        </div>
+        <div className="reco-module-card">
+          <img src="/brand/reco-consult.webp" alt="" width={46} height={46} className="reco-module-icon" />
+          <div className="reco-module-meta">
+            <span className="reco-module-tag">RECO Consult</span>
+            <p className="reco-module-desc">
+              {t("Live Multi-Doctor 3D Sync, Voice/Video & Surgical Plan", "Hội chẩn 3D đồng bộ góc nhìn, Đàm thoại & Kế hoạch mổ")}
+            </p>
+          </div>
+        </div>
+        <div className="reco-module-card">
+          <img src="/brand/reco-connect.webp" alt="" width={46} height={46} className="reco-module-icon" />
+          <div className="reco-module-meta">
+            <span className="reco-module-tag">RECO Connect</span>
+            <p className="reco-module-desc">
+              {t("1-Click QR Livestream & Clinical PDF Export", "Chia sẻ mã QR Livestream & Xuất báo cáo PDF lâm sàng")}
+            </p>
+          </div>
+        </div>
+      </div>
+
       <CaseViews current="projects" />
       <CaseHeader
         jobs={showProjects ? items : undefined}
@@ -914,41 +963,67 @@ export function StudioProjectPage() {
           : <ErrorMessage error={project.error} retry={() => project.refetch()} />
       ) : job ? (
         <>
-          <PageHeader title={title} action={job.role === "owner" && (
-            <div className="flex shrink-0 items-center gap-2">
-              <ShareDialog jobId={jobId} projectTitle={title} />
-              {job.can_delete && (
-                <AlertDialog open={deleteOpen} onOpenChange={(open) => {
-                  if (!remove.isPending) {
-                    remove.reset();
-                    setDeleteOpen(open);
-                  }
-                }}>
-                  <AlertDialogTrigger asChild>
-                    <Button variant="outline" aria-label={t("Delete project", "Xóa dự án")} title={t("Delete project", "Xóa dự án")}
-                      className="text-destructive hover:bg-destructive-muted hover:text-destructive max-sm:w-10 max-sm:px-0">
-                      <Trash2 aria-hidden="true" /> <span className="hidden sm:inline">{t("Delete project", "Xóa dự án")}</span>
-                    </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogTitle className="text-xl font-semibold">{t("Delete project?", "Xóa dự án?")}</AlertDialogTitle>
-                    <AlertDialogDescription className="break-words text-sm text-muted-foreground">
-                      {t("The 3D model, source files, notes, version history, and share links for ", "Mô hình, video nguồn còn lưu, ghi chú, lịch sử phiên bản và các liên kết chia sẻ của ")}
-                      <strong>{title}</strong>
-                      {t(" will be permanently deleted.", " sẽ bị xóa vĩnh viễn.")}
-                    </AlertDialogDescription>
-                    {remove.isError && <ErrorMessage error={remove.error} />}
-                    <div className="flex flex-wrap justify-end gap-2">
-                      <AlertDialogCancel disabled={remove.isPending}>{t("Keep", "Giữ lại")}</AlertDialogCancel>
-                      <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate()}>
-                        {remove.isPending ? t("Deleting…", "Đang xóa…") : t("Delete project", "Xóa dự án")}
-                      </Button>
-                    </div>
-                  </AlertDialogContent>
-                </AlertDialog>
-              )}
+          <header className="reco-case-banner">
+            <div className="reco-case-fields">
+              <div className="reco-case-field">
+                <span>{t("Case ID", "Mã ca bệnh")}</span>
+                <span className="mono text-xs font-semibold text-cyan-300">RECO-{job.id.slice(0, 8).toUpperCase()}</span>
+              </div>
+              <div className="reco-case-divider" aria-hidden="true" />
+              <div className="reco-case-field">
+                <span>{t("Clinical Case", "Hồ sơ 3D")}</span>
+                <h1 className="text-xl font-bold leading-tight text-white sm:text-2xl">{title}</h1>
+              </div>
+              <div className="reco-case-divider" aria-hidden="true" />
+              <div className="reco-case-field">
+                <span>{t("3D Modality", "Loại dữ liệu")}</span>
+                <div><ModelTypeBadge type={inferClientModelType(job)} /></div>
+              </div>
+              <div className="reco-case-divider" aria-hidden="true" />
+              <div className="reco-case-field">
+                <span>{t("Case Status", "Trạng thái")}</span>
+                <span className="reco-network-pill py-0.5 text-[11px]">
+                  <span className="reco-network-dot" aria-hidden="true" />
+                  {job.status === "succeeded" ? t("3D Studio Ready", "Sẵn sàng hội chẩn") : t("Processing", "Đang xử lý")}
+                </span>
+              </div>
             </div>
-          )} />
+            {job.role === "owner" && (
+              <div className="flex shrink-0 items-center gap-2">
+                <ShareDialog jobId={jobId} projectTitle={title} />
+                {job.can_delete && (
+                  <AlertDialog open={deleteOpen} onOpenChange={(open) => {
+                    if (!remove.isPending) {
+                      remove.reset();
+                      setDeleteOpen(open);
+                    }
+                  }}>
+                    <AlertDialogTrigger asChild>
+                      <Button variant="outline" aria-label={t("Delete project", "Xóa dự án")} title={t("Delete project", "Xóa dự án")}
+                        className="text-destructive hover:bg-destructive-muted hover:text-destructive max-sm:w-10 max-sm:px-0">
+                        <Trash2 aria-hidden="true" /> <span className="hidden sm:inline">{t("Delete project", "Xóa dự án")}</span>
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogTitle className="text-xl font-semibold">{t("Delete project?", "Xóa dự án?")}</AlertDialogTitle>
+                      <AlertDialogDescription className="break-words text-sm text-muted-foreground">
+                        {t("The 3D model, source files, notes, version history, and share links for ", "Mô hình, video nguồn còn lưu, ghi chú, lịch sử phiên bản và các liên kết chia sẻ của ")}
+                        <strong>{title}</strong>
+                        {t(" will be permanently deleted.", " sẽ bị xóa vĩnh viễn.")}
+                      </AlertDialogDescription>
+                      {remove.isError && <ErrorMessage error={remove.error} />}
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <AlertDialogCancel disabled={remove.isPending}>{t("Keep", "Giữ lại")}</AlertDialogCancel>
+                        <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate()}>
+                          {remove.isPending ? t("Deleting…", "Đang xóa…") : t("Delete project", "Xóa dự án")}
+                        </Button>
+                      </div>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                )}
+              </div>
+            )}
+          </header>
           {job.status === "succeeded" ? (
             <StudioViewer key={jobId} jobId={jobId} role={job.role} onClosed={(reason) => {
               if (reason === "revoked" || reason === "not_found") setUnavailable(true);

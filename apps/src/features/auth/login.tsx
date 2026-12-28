@@ -61,21 +61,41 @@ export function LoginPage() {
 
       <section className="login-side" aria-labelledby="login-heading">
         <div className="flex items-center justify-between gap-3">
-          <p className="login-brand">
-            <img src="/icon.svg" alt="" width={28} height={28} />
-            Reface
-          </p>
-          <LanguageToggle />
+          <div className="login-brand">
+            <img src="/brand/reco-monogram.webp" alt="" width={36} height={36} className="object-contain" />
+            <div className="leading-tight">
+              <span className="block font-display text-xl font-extrabold tracking-wider text-white">RECO</span>
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan-400">
+                Reconstruction &amp; Collaboration
+              </span>
+            </div>
+          </div>
+          <LanguageToggle variant="dark" />
         </div>
 
         <div className="login-form-wrap">
           <h1 id="login-heading">{t("Sign in", "Đăng nhập")}</h1>
           <p className="login-promise">
             {t(
-              "3D facial & craniofacial workspace for virtual surgical planning",
-              "Tái tạo khuôn mặt 3D để lập kế hoạch phẫu thuật ảo",
+              "From Reconstruction to Collaboration — 3D surgical planning & live remote consultation.",
+              "Từ Tái tạo 3D đến Hội chẩn trực tuyến — nền tảng lập kế hoạch phẫu thuật số.",
             )}
           </p>
+          <div className="mt-4 flex flex-wrap gap-2" aria-hidden="true">
+            {[
+              { icon: "/brand/reco-3d.webp", name: "RECO 3D" },
+              { icon: "/brand/reco-consult.webp", name: "RECO Consult" },
+              { icon: "/brand/reco-connect.webp", name: "RECO Connect" },
+            ].map((mod) => (
+              <span
+                key={mod.name}
+                className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/25 bg-slate-900/70 px-2.5 py-1 text-[11px] font-semibold text-cyan-100"
+              >
+                <img src={mod.icon} alt="" width={15} height={15} className="size-3.5 object-contain" />
+                {mod.name}
+              </span>
+            ))}
+          </div>
 
           <form className="mt-8 space-y-5" noValidate onSubmit={submit}>
             <Field label="Email" id="login-email">

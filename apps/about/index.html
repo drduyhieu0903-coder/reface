@@ -3,38 +3,56 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>3D Facial Reconstruction for Virtual Surgical Planning | Reface</title>
+    <title>RECO · 3D Clinical Collaboration Platform</title>
     <meta
       name="description"
-      content="Reface is a multi-view video-based 3D facial reconstruction workflow for virtual surgical planning."
+      content="RECO (Reconstruction & Collaboration) — 3D Facial & Anatomical Reconstruction, Interactive Remote Consultation, and Clinical Data Sharing."
     />
-    <link rel="canonical" href="https://app.scikms.com/about/" />
-    <link rel="icon" type="image/svg+xml" sizes="any" href="/icon.svg" />
-    <meta name="theme-color" content="#F8FAFF" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+    <meta name="theme-color" content="#0A1128" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Reface" />
-    <meta property="og:url" content="https://app.scikms.com/about/" />
-    <meta property="og:title" content="3D Facial Reconstruction for Virtual Surgical Planning | Reface" />
+    <meta property="og:site_name" content="RECO" />
+    <meta property="og:title" content="RECO · 3D Clinical Collaboration Platform" />
     <meta
       property="og:description"
-      content="Reface is a multi-view video-based 3D facial reconstruction workflow for virtual surgical planning."
+      content="From Reconstruction to Collaboration — 3D surgical planning and live clinical tele-consultation."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700;800&display=swap"
+      rel="stylesheet"
     />
     <style>
       :root {
-        color-scheme: light;
-        --bg: #f8faff;
-        --ink: #141821;
-        --muted: #515560;
-        --line: #e2e6ef;
-        --blue: #2349f0;
-        font: 1rem/1.65 system-ui, sans-serif;
-        background: var(--bg);
+        color-scheme: dark;
+        --navy: #0a1128;
+        --navy-deep: #060c1d;
+        --card: rgba(14, 28, 54, 0.82);
+        --line: rgba(30, 96, 255, 0.28);
+        --cyan: #00e5ff;
+        --electric: #1e60ff;
+        --ice: #e0f7fa;
+        --ink: #f0faff;
+        --muted: #95b0d1;
+        font: 1rem/1.65 Inter, system-ui, -apple-system, sans-serif;
+        background:
+          radial-gradient(900px 500px at 12% -10%, rgba(30, 96, 255, 0.26), transparent 60%),
+          radial-gradient(760px 460px at 88% 8%, rgba(0, 229, 255, 0.16), transparent 60%),
+          linear-gradient(180deg, var(--navy) 0%, var(--navy-deep) 100%);
         color: var(--ink);
       }
       *, *::before, *::after { box-sizing: border-box; }
-      body { margin: 0; }
-      .wrap { width: min(100% - 2rem, 48rem); margin-inline: auto; }
-      header { border-bottom: 1px solid var(--line); }
+      body { margin: 0; min-height: 100dvh; }
+      .wrap { width: min(100% - 2.5rem, 68rem); margin-inline: auto; }
+      header {
+        border-bottom: 1px solid var(--line);
+        background: rgba(6, 12, 29, 0.72);
+        backdrop-filter: blur(14px);
+        position: sticky;
+        top: 0;
+        z-index: 10;
+      }
       header .wrap {
         min-height: 4.5rem;
         display: flex;
@@ -42,42 +60,178 @@
         justify-content: space-between;
         gap: 1rem;
       }
-      .brand { display: flex; align-items: center; gap: .625rem; font-weight: 650; }
-      a { color: var(--blue); text-underline-offset: .18em; }
-      a:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; border-radius: 2px; }
-      main { padding-block: clamp(2rem, 6vw, 4.5rem) 3rem; }
-      h1, h2 { margin: 0; line-height: 1.14; text-wrap: balance; }
-      h1 { max-width: 22ch; font-size: clamp(1.9rem, 5vw, 3.1rem); letter-spacing: -.035em; }
-      h2 { font-size: 1.3rem; letter-spacing: -.015em; }
-      p { margin: .75rem 0 0; color: var(--muted); max-width: 70ch; }
-      .intro { margin-top: 1rem; font-size: 1.1rem; }
-      section { margin-top: 2rem; border-top: 1px solid var(--line); padding-top: 1.5rem; }
-      ol { margin: .75rem 0 0; padding-inline-start: 1.5rem; max-width: 70ch; }
-      li { padding-inline-start: .35rem; margin-top: .55rem; color: var(--muted); }
-      li strong { color: var(--ink); }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        text-decoration: none;
+        color: var(--ink);
+      }
+      .brand strong {
+        font-family: Montserrat, Inter, sans-serif;
+        font-size: 1.45rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+      }
+      .brand span {
+        display: block;
+        font-size: 0.68rem;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--cyan);
+        font-weight: 600;
+      }
+      .btn-signin {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.55rem 1.25rem;
+        border-radius: 999px;
+        background: linear-gradient(135deg, var(--electric) 0%, #00b8ff 100%);
+        color: #fff;
+        font-weight: 600;
+        font-size: 0.92rem;
+        text-decoration: none;
+        box-shadow: 0 6px 20px rgba(30, 96, 255, 0.38);
+      }
+      .btn-signin:hover { filter: brightness(1.08); }
+      main { padding-block: clamp(2.5rem, 6vw, 4.5rem) 4rem; }
+      .hero {
+        display: grid;
+        grid-template-columns: 1.05fr 0.95fr;
+        gap: 2.5rem;
+        align-items: center;
+      }
+      @media (max-width: 860px) {
+        .hero { grid-template-columns: 1fr; }
+      }
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.3rem 0.85rem;
+        border-radius: 999px;
+        border: 1px solid rgba(0, 229, 255, 0.35);
+        background: rgba(0, 229, 255, 0.08);
+        color: var(--cyan);
+        font-size: 0.78rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      h1, h2, h3 {
+        font-family: Montserrat, Inter, sans-serif;
+        margin: 0;
+        line-height: 1.16;
+      }
+      h1 {
+        margin-top: 1rem;
+        font-size: clamp(2rem, 4.4vw, 3.15rem);
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+      h1 em {
+        font-style: normal;
+        background: linear-gradient(90deg, var(--cyan), #69a7ff);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .intro {
+        margin: 1rem 0 0;
+        font-size: 1.06rem;
+        color: var(--muted);
+        max-width: 58ch;
+      }
+      .hero-card {
+        border-radius: 18px;
+        border: 1px solid var(--line);
+        background: var(--card);
+        padding: 0.75rem;
+        box-shadow: 0 24px 56px rgba(2, 6, 18, 0.65);
+      }
+      .hero-card img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 12px;
+      }
+      .modules {
+        margin-top: 3rem;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1.25rem;
+      }
+      @media (max-width: 820px) {
+        .modules { grid-template-columns: 1fr; }
+      }
+      .module-card {
+        border-radius: 16px;
+        border: 1px solid var(--line);
+        background: var(--card);
+        padding: 1.5rem;
+        box-shadow: 0 12px 32px rgba(2, 8, 22, 0.45);
+      }
+      .module-card img {
+        width: 56px;
+        height: 56px;
+        object-fit: contain;
+        margin-bottom: 0.85rem;
+      }
+      .module-card h2 {
+        font-size: 1.15rem;
+        color: var(--ice);
+      }
+      .module-card p {
+        margin: 0.55rem 0 0;
+        font-size: 0.92rem;
+        color: var(--muted);
+      }
     </style>
   </head>
   <body>
     <header>
       <div class="wrap">
-        <div class="brand"><img src="/icon.svg" alt="" width="32" height="32" /> Reface</div>
-        <a href="/login">Sign in</a>
+        <a class="brand" href="/studio">
+          <img src="/brand/reco-monogram.webp" alt="RECO" width="40" height="40" />
+          <div>
+            <strong>RECO</strong>
+            <span>Reconstruction &amp; Collaboration</span>
+          </div>
+        </a>
+        <a class="btn-signin" href="/login">Sign in</a>
       </div>
     </header>
     <main class="wrap">
-      <h1>3D facial reconstruction for virtual surgical planning</h1>
-      <p class="intro">Reface is a multi-view video-based 3D facial reconstruction workflow for virtual surgical planning. It turns a video of the face into a 3D surface model for review and annotation.</p>
-      <section aria-labelledby="workflow-heading">
-        <h2 id="workflow-heading">From video to 3D model</h2>
-        <ol>
-          <li><strong>Capture several views.</strong> Record the face from different angles with physical reference markers for scale.</li>
-          <li><strong>Reconstruct the facial surface.</strong> Upload the video and track reconstruction until the model is ready.</li>
-          <li><strong>Review the model.</strong> Inspect the surface from different angles, add notes and measurements, and download model files for further work.</li>
-        </ol>
+      <section class="hero">
+        <div>
+          <span class="eyebrow">3D Clinical Collaboration Platform</span>
+          <h1>From <em>Reconstruction</em> to <em>Collaboration</em>.</h1>
+          <p class="intro">
+            RECO unifies multi-view 3D facial reconstruction, CBCT &amp; intraoral scan (IOS) visualization, virtual surgical planning, and real-time multi-doctor 3D tele-consultation in one clinical workspace.
+          </p>
+        </div>
+        <div class="hero-card">
+          <img src="/brand/reco-platform.webp" alt="RECO 3D Clinical Collaboration Platform" width="960" height="540" />
+        </div>
       </section>
-      <section aria-labelledby="planning-heading">
-        <h2 id="planning-heading">Use in virtual surgical planning</h2>
-        <p>Reface supports research workflows that use the reconstructed facial surface as a visual reference. Measurements can be interpreted in millimetres when the model has been scaled to millimetres.</p>
+
+      <section class="modules" aria-label="RECO Platform Modules">
+        <article class="module-card">
+          <img src="/brand/reco-3d.webp" alt="" width="56" height="56" />
+          <h2>RECO 3D</h2>
+          <p>3D Facial &amp; Anatomical Reconstruction with ArUco metric calibration, realistic CBCT cortical bone shaders, and clinical IOS enamel/gingiva rendering.</p>
+        </article>
+        <article class="module-card">
+          <img src="/brand/reco-consult.webp" alt="" width="56" height="56" />
+          <h2>RECO Consult</h2>
+          <p>Interactive Remote Consultation with synchronized 3D camera &amp; surface drawing, live WebRTC voice/video, and shared surgical planning checklists.</p>
+        </article>
+        <article class="module-card">
+          <img src="/brand/reco-connect.webp" alt="" width="56" height="56" />
+          <h2>RECO Connect</h2>
+          <p>Instant QR &amp; link-based clinical data sharing across hospital teams, mobile &amp; tablet guest rooms, and structured PDF surgical reports.</p>
+        </article>
       </section>
     </main>
   </body>

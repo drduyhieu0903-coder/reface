@@ -1,0 +1,130 @@
+import { next, rewrite } from "@vercel/functions";
+
+// Dynamic zero-rebuild tunnel router for RECO (refacehidu.vercel.app).
+// Resolves the live Cloudflare Quick Tunnel URL published by watchdog_tunnel.ps1
+// to branch `tunnel-live` on GitHub so tunnel rotations take effect in <1s
+// without waiting 60-120s for a static Vercel rebuild.
+
+const GITHUB_API_TUNNEL =
+  "https://api.github.com/repos/drduyhieu0903-coder/reface/contents/tunnel.json?ref=tunnel-live";
+const GITHUB_RAW_TUNNEL =
+  "https://raw.githubusercontent.com/drduyhieu0903-coder/reface/tunnel-live/tunnel.json";
+const SAFE_ORIGIN_RE = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i;
+const CACHE_TTL_MS = 12000;
+
+let cached = {
+  httpOrigin: "",
+  wsOrigin: "",
+  updatedAt: "",
+  expiresAt: 0,
+};
+
+async function fetchJsonWithTimeout(url, headers, timeoutMs = 2200) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      headers,
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function resolveLiveTunnel() {
+  const now = Date.now();
+  if (cached.httpOrigin && now < cached.expiresAt) {
+    return cached;
+  }
+
+  // 1. Primary: GitHub Contents API (uncached, reflects tunnel-live pushes in <0.5s)
+  let data = await fetchJsonWithTimeout(GITHUB_API_TUNNEL, {
+    Accept: "application/vnd.github.raw+json",
+    "User-Agent": "reco-vercel-edge-router",
+    "Cache-Control": "no-cache",
+  });
+
+  // 2. Fallback: raw.githubusercontent.com with cache-busting query
+  if (!data || typeof data.http_origin !== "string") {
+    data = await fetchJsonWithTimeout(
+      `${GITHUB_RAW_TUNNEL}?_t=${Math.floor(now / 5000)}`,
+      { "User-Agent": "reco-vercel-edge-router", "Cache-Control": "no-cache" },
+    );
+  }
+
+  const candidate = String(data?.http_origin || "").trim().replace(/\/+$/, "");
+  if (SAFE_ORIGIN_RE.test(candidate)) {
+    const ws = candidate.replace(/^https:/i, "wss:");
+    cached = {
+      httpOrigin: candidate,
+      wsOrigin: ws,
+      updatedAt: String(data?.updated_at || new Date(now).toISOString()),
+      expiresAt: now + CACHE_TTL_MS,
+    };
+    return cached;
+  }
+
+  if (cached.httpOrigin) {
+    return cached;
+  }
+  return null;
+}
+
+export const config = {
+  matcher: [
+    "/tunnel.json",
+    "/health",
+    "/api/auth/:path*",
+    "/api/users/:path*",
+    "/api/v1/tunnel",
+    "/api/v1/capabilities",
+    "/api/v1/markers/:path*",
+    "/api/v1/canvases/:path*",
+    "/api/v1/reconstructions",
+    "/api/v1/reconstructions/:path*",
+  ],
+};
+
+export default async function middleware(request) {
+  const url = new URL(request.url);
+
+  // Skip large multipart uploads (>3.5 MB) so they fall through to static vercel.json rewrite
+  const contentLength = Number(request.headers.get("content-length") || "0");
+  if (contentLength > 3_500_000) {
+    return next();
+  }
+
+  const live = await resolveLiveTunnel();
+
+  if (url.pathname === "/tunnel.json") {
+    if (!live) return next();
+    return new Response(
+      JSON.stringify({
+        http_origin: live.httpOrigin,
+        ws_origin: live.wsOrigin,
+        updated_at: live.updatedAt,
+      }),
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store, max-age=0",
+        },
+      },
+    );
+  }
+
+  if (!live) {
+    // Fall back to static vercel.json rewrites if GitHub lookup is unreachable
+    return next();
+  }
+
+  const target = new URL(url.pathname + url.search, live.httpOrigin);
+  return rewrite(target);
+}

@@ -392,10 +392,11 @@ function PublicCanvas({ token }: { token: string }) {
           paddingRight: "max(0.625rem, env(safe-area-inset-right, 0px))",
         }}
       >
-        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full border border-slate-700/70 bg-slate-950/85 px-2.5 py-1.5 text-white shadow-xl backdrop-blur sm:gap-2 sm:px-3">
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full border border-cyan-400/30 bg-slate-950/90 px-2.5 py-1.5 text-white shadow-xl backdrop-blur sm:gap-2 sm:px-3">
+          <img src="/brand/reco-monogram.webp" alt="RECO" width={20} height={20} className="size-5 shrink-0 object-contain" />
           <h1 className="whitespace-nowrap text-xs font-bold tracking-tight text-white sm:text-sm">
-            <span className="sm:hidden">{t("3D Consult", "Hội chẩn 3D")}</span>
-            <span className="hidden sm:inline">{t("3D Consultation Room", "Phòng hội chẩn 3D")}</span>
+            <span className="sm:hidden">{t("RECO Consult", "RECO Hội chẩn")}</span>
+            <span className="hidden sm:inline">{t("RECO 3D Consultation", "Phòng hội chẩn RECO 3D")}</span>
           </h1>
           <span
             className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold sm:px-2 sm:text-[11px] ${

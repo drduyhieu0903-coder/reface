@@ -57,17 +57,23 @@ export default {
         viewport: "hsl(var(--viewport))",
         brand: {
           blue: {
-            50: "#F3F7FF",
-            100: "#E2EBFF",
-            200: "#C8D9FF",
-            300: "#A0BCFF",
-            400: "#7199FF",
-            500: "#4372FF",
-            600: "#2349F0",
-            700: "#1937CE",
-            800: "#142D94",
-            900: "#0B1E67",
-            950: "#040F3E",
+            50: "#E8F4FF",
+            100: "#CCE5FF",
+            200: "#99CAFF",
+            300: "#66ADFF",
+            400: "#3388FF",
+            500: "#1E60FF",
+            600: "#1E60FF",
+            700: "#164CE0",
+            800: "#103BB3",
+            900: "#0B2675",
+            950: "#061442",
+          },
+          reco: {
+            navy: "#0A1128",
+            cyan: "#00E5FF",
+            electric: "#1E60FF",
+            ice: "#E0F7FA",
           },
           lime: {
             50: "#F4FFE4",
@@ -120,7 +126,7 @@ export default {
         },
       },
       fontFamily: {
-        display: ['"Space Grotesk"', "Inter", "system-ui", "sans-serif"],
+        display: ['"Montserrat"', "Inter", "system-ui", "sans-serif"],
         sans: [
           "Inter",
           "-apple-system",

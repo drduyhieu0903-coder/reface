@@ -34,7 +34,7 @@ function SessionGate() {
         if (!cancelled) setRetrying(false);
       }
     };
-    const timer = window.setInterval(() => void attempt(), 4000);
+    const timer = window.setInterval(() => void attempt(), 3000);
     const onOnline = () => void attempt();
     const onVisible = () => {
       if (document.visibilityState === "visible") void attempt();
@@ -56,17 +56,21 @@ function SessionGate() {
     return (
       <main className="auth-page">
         <section className="surface auth-panel">
-          <div className="flex items-start justify-between gap-3">
-            <h1>{t("API Server Disconnected", "Chưa kết nối máy chủ API")}</h1>
-            <LanguageToggle />
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <img src="/brand/reco-monogram.webp" alt="RECO" width={34} height={34} className="object-contain" />
+              <span className="font-display text-lg font-extrabold tracking-wider text-white">RECO</span>
+            </div>
+            <LanguageToggle variant="dark" />
           </div>
+          <h1>{t("API Server Disconnected", "Chưa kết nối máy chủ API")}</h1>
           <p className="hint mt-3">
             {t(
-              "Server is restarting or syncing its tunnel. Reconnecting automatically every 4 seconds",
-              "Máy chủ đang khởi động lại hoặc đồng bộ đường truyền mới. Hệ thống đang tự động kết nối lại mỗi 4 giây",
+              "RECO backend is waking up or syncing its live tunnel. Reconnecting automatically every 3 seconds",
+              "Máy chủ RECO đang khởi động hoặc đồng bộ đường truyền trực tiếp. Tự động kết nối lại mỗi 3 giây",
             )}
             {retryCount > 0 ? t(` (attempt ${retryCount})`, ` (đã thử ${retryCount} lần)`) : ""}
-            {t(" — the page will open automatically once connected.", " — trang sẽ tự mở ngay khi kết nối thông suốt.")}
+            {t(" — the workspace will open automatically once connected.", " — trang sẽ tự mở ngay khi kết nối thông suốt.")}
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Button
@@ -80,7 +84,7 @@ function SessionGate() {
               {retrying ? t("Reconnecting…", "Đang kết nối lại…") : t("Retry now", "Thử lại ngay")}
             </Button>
             <Button variant="outline" asChild>
-              <a href="/about">{t("About Reface", "Xem trang giới thiệu")}</a>
+              <a href="/about">{t("About RECO", "Giới thiệu RECO")}</a>
             </Button>
           </div>
         </section>

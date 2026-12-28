@@ -50,12 +50,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearClinicalState]);
   const hydrate = useCallback(async () => {
     const id = ++operation.current;
-    try {
-      const session = await json<AuthSession>("/api/auth/me");
-      if (id === operation.current) accept(session);
-    } catch (error) {
-      if (id !== operation.current || (error instanceof DOMException && error.name === "AbortError")) return;
-      clear(error instanceof ApiError && error.status === 401 ? "anonymous" : "error");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const session = await json<AuthSession>("/api/auth/me");
+        if (id === operation.current) accept(session);
+        return;
+      } catch (error) {
+        if (id !== operation.current || (error instanceof DOMException && error.name === "AbortError")) return;
+        const transientGateway = error instanceof ApiError && [502, 503, 504].includes(error.status);
+        if (transientGateway && attempt === 0) {
+          await new Promise((r) => window.setTimeout(r, 900));
+          if (id !== operation.current) return;
+          continue;
+        }
+        clear(error instanceof ApiError && error.status === 401 ? "anonymous" : "error");
+        return;
+      }
     }
   }, [accept, clear]);
   useEffect(() => {

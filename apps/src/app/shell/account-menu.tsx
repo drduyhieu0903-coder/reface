@@ -30,13 +30,15 @@ export function AccountMenu() {
   }
   const user = auth.user;
   const role = user && roleLabels[user.role];
+  const displayName = user?.name?.trim() || user?.email || "";
   return (
     <details className="account-menu">
       <summary aria-label={t("Account", "Tài khoản")}>
         <span className="account-avatar" aria-hidden="true">{initials(user?.name, user?.email)}</span>
         <span className="account-text">
-          <b className="account-email" title={user?.email}>{user?.email}</b>
+          <b className="account-email" title={user?.email}>{displayName}</b>
           <span className="account-role">{role}</span>
+          <span className="account-online-dot">{t("Online", "Trực tuyến")}</span>
         </span>
         <ChevronsUpDown size={16} aria-hidden="true" className="account-chevron" />
       </summary>

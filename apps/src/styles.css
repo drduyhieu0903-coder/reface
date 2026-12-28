@@ -3,77 +3,43 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --background: 223 100% 99%;          /* ink-50   #F8FAFF */
-    --foreground: 222 25% 10%;           /* ink-900  #141821 */
-    --card: 0 0% 100%;
-    --card-foreground: 222 25% 10%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 25% 10%;
-
-    --primary: 229 87% 54%;              /* blue-600 #2349F0 */
-    --primary-foreground: 0 0% 100%;
-    --secondary: 220 100% 98%;           /* blue-50  #F3F7FF */
-    --secondary-foreground: 228 76% 33%; /* blue-800 #142D94 */
-    --accent: 221 100% 94%;              /* blue-100 #E2EBFF */
-    --accent-foreground: 228 76% 33%;
-    --muted: 225 67% 96%;                /* ink-100  #F0F3FC */
-    --muted-foreground: 224 8% 35%;      /* ink-600  #515560 */
-
-    --destructive: 357 68% 48%;          /* red-600  #CC272E */
-    --destructive-foreground: 0 0% 100%;
-    --destructive-muted: 8 100% 97%;     /* red-50   #FFF2F0 */
-
-    --border: 222 29% 91%;               /* ink-200  #E2E6EF */
-    --input: 222 6% 58%;                 /* #8E929B, 3.12:1 trên trắng */
-    --ring: 229 87% 54%;
-    --radius: 8px;
-
-    --scan: 77 100% 62%;                 /* lime-300 #C8FF3E */
-    --scan-foreground: 224 35% 6%;       /* ink-950  #0A0D15 */
-    --signal: 12 100% 67%;               /* coral-400 #FF7A59 */
-    --signal-foreground: 224 35% 6%;
-    --success: 79 45% 25%;               /* lime-800 #4B5D23 */
-    --success-muted: 84 100% 95%;        /* lime-50  #F4FFE4 */
-    --warning: 12 54% 35%;               /* coral-700 #8B3D29 */
-    --warning-muted: 13 100% 97%;        /* coral-50 #FFF4F1 */
-    --viewport: 224 35% 6%;              /* ink-950, nền viewport 3D */
-  }
-
+  :root,
   .dark {
-    --background: 224 35% 6%;            /* ink-950 */
-    --foreground: 223 100% 99%;          /* ink-50 */
-    --card: 222 25% 10%;                 /* ink-900 */
-    --card-foreground: 223 100% 99%;
-    --popover: 222 25% 10%;
-    --popover-foreground: 223 100% 99%;
+    color-scheme: dark;
+    --background: 223 64% 8%;            /* RECO Deep Navy #070F21 / #0A1128 */
+    --foreground: 204 100% 97%;          /* RECO Surgical Ice #F0FAFF */
+    --card: 218 58% 13%;                 /* RECO Clinical Card #0E1C35 */
+    --card-foreground: 204 100% 97%;
+    --popover: 220 60% 11%;              /* #0B162C */
+    --popover-foreground: 204 100% 97%;
 
-    --primary: 223 100% 72%;             /* blue-400 #7199FF */
-    --primary-foreground: 224 35% 6%;
-    --secondary: 222 15% 17%;            /* ink-800 */
-    --secondary-foreground: 223 100% 99%;
-    --accent: 228 81% 22%;               /* blue-900 #0B1E67 */
-    --accent-foreground: 221 100% 89%;   /* blue-200 #C8D9FF */
-    --muted: 222 15% 17%;
-    --muted-foreground: 224 6% 64%;      /* ink-400 #9EA1A9 */
+    --primary: 222 100% 56%;             /* RECO Electric Blue #1E60FF */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 217 52% 18%;            /* #162946 */
+    --secondary-foreground: 192 100% 94%;
+    --accent: 214 68% 22%;               /* #12335F */
+    --accent-foreground: 186 100% 82%;   /* Clinical Cyan tint */
+    --muted: 219 52% 15%;                /* #12213B */
+    --muted-foreground: 213 36% 71%;     /* #97B2D3 */
 
-    --destructive: 2 82% 66%;            /* red-400 #EF6661 */
-    --destructive-foreground: 224 35% 6%;
-    --destructive-muted: 2 61% 12%;      /* red-950 #310D0C */
+    --destructive: 356 84% 62%;          /* #F04E56 */
+    --destructive-foreground: 0 0% 100%;
+    --destructive-muted: 355 58% 17%;
 
-    --border: 222 15% 17%;               /* ink-800 */
-    --input: 220 7% 41%;                 /* #60656F, 3.03:1 trên ink-900 */
-    --ring: 223 100% 72%;
+    --border: 214 52% 24%;               /* #1D3A5D luminous clinical border */
+    --input: 214 48% 30%;                /* #284972 */
+    --ring: 186 100% 50%;                /* RECO Clinical Cyan #00E5FF */
+    --radius: 10px;
 
-    --scan: 77 100% 62%;
-    --scan-foreground: 224 35% 6%;
-    --signal: 12 100% 67%;
-    --signal-foreground: 224 35% 6%;
-    --success: 77 100% 62%;              /* lime-300 làm chữ trên nền tối */
-    --success-muted: 83 33% 12%;         /* lime-950 #222A15 */
-    --warning: 12 100% 77%;              /* coral-300 #FFA28A */
-    --warning-muted: 11 80% 12%;         /* coral-950 #350F06 */
-    --viewport: 224 35% 6%;
+    --scan: 186 100% 50%;                /* RECO Clinical Cyan #00E5FF */
+    --scan-foreground: 226 60% 10%;
+    --signal: 199 100% 56%;              /* #1FB6FF */
+    --signal-foreground: 226 60% 10%;
+    --success: 156 78% 54%;              /* Clinical Emerald #2EE59D */
+    --success-muted: 160 64% 15%;        /* #0E3F2E */
+    --warning: 38 96% 62%;               /* #FBBF24 */
+    --warning-muted: 36 65% 16%;
+    --viewport: 224 66% 6%;              /* #050C1A 3D viewport */
   }
 
   * {
@@ -83,7 +49,11 @@
 
   body {
     margin: 0;
-    background: hsl(var(--background));
+    background-color: hsl(var(--background));
+    background-image:
+      radial-gradient(960px 520px at 16% -8%, rgba(30, 96, 255, 0.18), transparent 62%),
+      radial-gradient(780px 460px at 90% 4%, rgba(0, 229, 255, 0.10), transparent 60%);
+    background-attachment: fixed;
     color: hsl(var(--foreground));
     font-family:
       Inter,
@@ -105,27 +75,27 @@
 
   h1 {
     font-family:
-      "Space Grotesk",
+      "Montserrat",
       Inter,
       system-ui,
       sans-serif;
-    font-size: 30px;
+    font-size: 28px;
     line-height: 1.2;
-    letter-spacing: -0.02em;
-    font-weight: 600;
+    letter-spacing: -0.015em;
+    font-weight: 700;
     color: hsl(var(--foreground));
     overflow-wrap: anywhere;
   }
 
   h2 {
     font-family:
-      "Space Grotesk",
+      "Montserrat",
       Inter,
       system-ui,
       sans-serif;
-    font-size: 24px;
+    font-size: 22px;
     line-height: 1.25;
-    font-weight: 600;
+    font-weight: 700;
     color: hsl(var(--foreground));
     letter-spacing: -0.01em;
   }
@@ -322,13 +292,15 @@
   padding: 32px;
 }
 :where([data-ui]) .login-layout {
-  --login-blue: #123de9; /* khớp nền ảnh tượng */
+  --login-blue: #0a1128;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-height: 100dvh;
   max-width: none;
   padding: 0;
-  background: hsl(var(--background));
+  background:
+    radial-gradient(880px 540px at 80% 15%, rgba(30, 96, 255, 0.22), transparent 62%),
+    hsl(var(--background));
 }
 :where([data-ui]) .login-layout > * {
   animation: none;
@@ -340,7 +312,10 @@
   height: 34dvh;
   min-height: 240px;
   overflow: hidden;
-  background: var(--login-blue);
+  background:
+    radial-gradient(640px 440px at 50% 45%, rgba(30, 96, 255, 0.34), rgba(0, 229, 255, 0.08) 48%, transparent 75%),
+    linear-gradient(160deg, #060d20 0%, #0a1633 55%, #071126 100%);
+  border-right: 1px solid rgba(0, 229, 255, 0.16);
   color: #fff;
   touch-action: pan-y;
 }
@@ -795,10 +770,13 @@ main {
    ========================================================================== */
 
 :where([data-ui]) .surface {
-  background: hsl(var(--card));
+  background: linear-gradient(180deg, rgba(16, 32, 62, 0.88) 0%, rgba(11, 23, 46, 0.92) 100%);
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgb(10 13 21 / 0.06);
+  border-radius: 14px;
+  box-shadow:
+    0 12px 32px rgba(2, 8, 23, 0.42),
+    inset 0 1px 0 rgba(224, 247, 250, 0.05);
+  backdrop-filter: blur(10px);
   overflow: hidden;
 }
 
@@ -3199,44 +3177,84 @@ main > .studio-project:has(.studio-shell.is-focused) {
 }
 
 /* ==========================================================================
-   Instrument rail: ink-950 sidebar (DESIGN.md: 60% ink + paper)
+   Instrument rail: RECO Deep Navy sidebar (RECO Brand Kit)
    ========================================================================== */
 :where([data-ui]) .sidebar {
-  background: hsl(var(--viewport));
-  border-right: 1px solid #252932;
-  color: #d0d4dc;
+  background:
+    radial-gradient(260px 220px at 20% 96%, rgba(0, 229, 255, 0.14), transparent 72%),
+    radial-gradient(280px 240px at 85% 88%, rgba(30, 96, 255, 0.20), transparent 72%),
+    linear-gradient(180deg, #071024 0%, #09152e 60%, #060e20 100%);
+  border-right: 1px solid rgba(30, 96, 255, 0.26);
+  color: #d8e8ff;
+}
+:where([data-ui]) .brand {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 2px 44px 32px 6px;
+}
+:where([data-ui]) .brand-mark {
+  height: 44px;
+  width: 44px;
+  display: block;
+  flex-shrink: 0;
+  border-radius: 12px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 12px rgba(0, 229, 255, 0.28));
 }
 :where([data-ui]) .brand strong {
-  color: #f8faff;
+  display: block;
+  font-family: "Montserrat", Inter, system-ui, sans-serif;
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+  color: #ffffff;
+}
+:where([data-ui]) .brand-tagline {
+  display: block;
+  margin-top: 3px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #00e5ff;
 }
 :where([data-ui]) .sidebar nav > a {
-  color: #9ea1a9;
+  color: #95b0d1;
+  border-radius: 11px;
+  border: 1px solid transparent;
 }
 :where([data-ui]) .sidebar nav > a:hover {
-  background: #252932;
-  color: #f8faff;
+  background: rgba(30, 96, 255, 0.14);
+  border-color: rgba(30, 96, 255, 0.25);
+  color: #f0faff;
 }
 :where([data-ui]) .sidebar .nav-active {
-  background: #0b1e67; /* blue-900 */
+  background: linear-gradient(135deg, rgba(30, 96, 255, 0.92) 0%, rgba(14, 132, 255, 0.85) 100%);
   color: #ffffff;
-  box-shadow: inset 0 0 0 1px #2349f0;
+  border-color: rgba(0, 229, 255, 0.42);
+  box-shadow:
+    0 6px 18px rgba(30, 96, 255, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 :where([data-ui]) .sidebar .nav-active svg {
-  color: #7199ff; /* blue-400 */
+  color: #e0f7fa;
 }
 :where([data-ui]) .sidebar > .sidebar-toggle,
 :where([data-ui]) .sidebar-toggle {
-  color: #9ea1a9;
-  background: #141821;
+  color: #95b0d1;
+  background: rgba(14, 28, 54, 0.92);
+  border: 1px solid rgba(30, 96, 255, 0.28);
 }
 :where([data-ui]) .sidebar-toggle:hover {
-  color: #f8faff;
-  background: #252932;
+  color: #00e5ff;
+  background: rgba(22, 44, 82, 0.95);
 }
 :where([data-ui]) .sidebar a:focus-visible,
 :where([data-ui]) .sidebar summary:focus-visible,
 :where([data-ui]) .sidebar button:focus-visible {
-  outline-color: #7199ff;
+  outline-color: #00e5ff;
 }
 
 /* ==========================================================================
@@ -3531,40 +3549,62 @@ main > .studio-project:has(.studio-shell.is-focused) {
   position: relative;
   min-width: 0;
   padding-top: 12px;
-  border-top: 1px solid #252932;
+  border-top: 1px solid rgba(30, 96, 255, 0.24);
 }
 :where([data-ui]) .account-menu summary {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 52px;
-  padding: 8px;
-  border-radius: var(--radius);
-  color: #f8faff;
+  min-height: 56px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(14, 28, 54, 0.55);
+  border: 1px solid rgba(30, 96, 255, 0.2);
+  color: #f0faff;
   list-style: none;
   cursor: pointer;
-  transition: background 120ms;
+  transition: background 120ms, border-color 120ms;
 }
 :where([data-ui]) .account-menu summary::-webkit-details-marker {
   display: none;
 }
 :where([data-ui]) .account-menu summary:hover,
 :where([data-ui]) .account-menu[open] summary {
-  background: #252932;
+  background: rgba(22, 43, 80, 0.85);
+  border-color: rgba(0, 229, 255, 0.35);
 }
 :where([data-ui]) .account-avatar {
+  position: relative;
   display: grid;
   flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  background: #2349f0;
+  background: linear-gradient(135deg, #1e60ff 0%, #00b8ff 100%);
+  box-shadow: 0 0 0 2px rgba(0, 229, 255, 0.32);
   color: #fff;
-  font-family: "Space Grotesk", Inter, system-ui, sans-serif;
+  font-family: "Montserrat", Inter, system-ui, sans-serif;
   font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+:where([data-ui]) .account-online-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #2ee59d;
+}
+:where([data-ui]) .account-online-dot::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #2ee59d;
+  box-shadow: 0 0 8px #2ee59d;
 }
 :where([data-ui]) .account-text {
   display: grid;
@@ -4001,6 +4041,202 @@ main > .studio-project:has(.studio-shell.is-focused) {
   }
   /* Phones keep the done and current steps; the bar already shows what is left. */
   :where([data-ui]) .run-step.run-pending {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   RECO Clinical Dashboard, Top Network Bar, Module Cards & Case Banner
+   ========================================================================== */
+:where([data-ui]) .ui-button.bg-primary {
+  background-image: linear-gradient(135deg, #1e60ff 0%, #009dff 100%);
+  box-shadow: 0 4px 16px rgba(30, 96, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+:where([data-ui]) .ui-button.bg-primary:hover {
+  filter: brightness(1.08);
+}
+
+:where([data-ui]) .reco-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(30, 96, 255, 0.24);
+  background: linear-gradient(90deg, rgba(12, 24, 48, 0.88) 0%, rgba(15, 30, 58, 0.78) 100%);
+  box-shadow: 0 8px 24px rgba(2, 8, 22, 0.35);
+}
+:where([data-ui]) .reco-cmd-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  flex: 1 1 240px;
+  max-width: 440px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 139, 255, 0.24);
+  background: rgba(7, 15, 33, 0.72);
+  color: hsl(var(--muted-foreground));
+  font-size: 13px;
+  text-align: left;
+  transition: border-color 140ms, color 140ms, background 140ms;
+}
+:where([data-ui]) .reco-cmd-trigger:hover {
+  border-color: rgba(0, 229, 255, 0.45);
+  color: hsl(var(--foreground));
+  background: rgba(11, 24, 49, 0.9);
+}
+:where([data-ui]) .reco-cmd-kbd {
+  margin-inline-start: auto;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(149, 176, 209, 0.24);
+  background: rgba(22, 41, 70, 0.65);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  color: #b7d2f2;
+}
+:where([data-ui]) .reco-network-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(46, 229, 157, 0.34);
+  background: rgba(14, 63, 46, 0.55);
+  color: #dcfff0;
+  font-size: 12px;
+  font-weight: 600;
+}
+:where([data-ui]) .reco-network-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #2ee59d;
+  box-shadow: 0 0 9px #2ee59d;
+}
+
+:where([data-ui]) .reco-modules-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+@media (max-width: 920px) {
+  :where([data-ui]) .reco-modules-grid {
+    grid-template-columns: 1fr;
+  }
+}
+:where([data-ui]) .reco-module-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(30, 96, 255, 0.26);
+  background:
+    radial-gradient(180px 120px at 0% 0%, rgba(0, 229, 255, 0.09), transparent 75%),
+    linear-gradient(180deg, rgba(16, 33, 64, 0.88) 0%, rgba(11, 22, 44, 0.92) 100%);
+  box-shadow: 0 10px 26px rgba(2, 8, 22, 0.36);
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+:where([data-ui]) .reco-module-card:hover {
+  border-color: rgba(0, 229, 255, 0.48);
+  transform: translateY(-1px);
+}
+:where([data-ui]) .reco-module-icon {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 12px rgba(0, 229, 255, 0.24));
+}
+:where([data-ui]) .reco-module-meta {
+  min-width: 0;
+}
+:where([data-ui]) .reco-module-tag {
+  display: inline-block;
+  font-family: "Montserrat", Inter, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: #e0f7fa;
+  letter-spacing: 0.01em;
+}
+:where([data-ui]) .reco-module-desc {
+  margin-top: 2px;
+  font-size: 12px;
+  color: hsl(var(--muted-foreground));
+  line-height: 1.4;
+}
+
+:where([data-ui]) .studio-project-card {
+  border-color: rgba(30, 96, 255, 0.26);
+  background: linear-gradient(180deg, rgba(16, 33, 64, 0.86) 0%, rgba(10, 21, 43, 0.94) 100%);
+  box-shadow: 0 10px 28px rgba(2, 8, 23, 0.4);
+}
+:where([data-ui]) .studio-project-card:hover {
+  background: linear-gradient(180deg, rgba(21, 43, 82, 0.92) 0%, rgba(13, 27, 54, 0.96) 100%);
+  border-color: rgba(0, 229, 255, 0.52);
+  box-shadow: 0 14px 34px rgba(0, 12, 36, 0.58), 0 0 0 1px rgba(0, 229, 255, 0.16);
+}
+:where([data-ui]) .studio-project-preview {
+  background: radial-gradient(circle at 50% 45%, #122445 0%, #070f21 100%);
+}
+:where([data-ui]) .studio-project-preview::before {
+  --vf-c: rgba(0, 229, 255, 0.65);
+}
+
+:where([data-ui]) .reco-case-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 20px;
+  margin-bottom: 16px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(30, 96, 255, 0.3);
+  background:
+    radial-gradient(280px 140px at 8% 50%, rgba(30, 96, 255, 0.16), transparent 75%),
+    linear-gradient(90deg, rgba(13, 27, 53, 0.94) 0%, rgba(10, 21, 43, 0.92) 100%);
+  box-shadow: 0 12px 30px rgba(2, 8, 22, 0.45);
+}
+:where([data-ui]) .reco-case-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  min-width: 0;
+}
+:where([data-ui]) .reco-case-field {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+:where([data-ui]) .reco-case-field > span {
+  font-size: 11px;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+  letter-spacing: 0.03em;
+}
+:where([data-ui]) .reco-case-field > strong {
+  font-family: "Montserrat", Inter, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: #f0faff;
+}
+:where([data-ui]) .reco-case-divider {
+  width: 1px;
+  height: 30px;
+  background: rgba(56, 139, 255, 0.22);
+}
+@media (max-width: 680px) {
+  :where([data-ui]) .reco-case-divider {
     display: none;
   }
 }
