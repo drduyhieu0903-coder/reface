@@ -21,6 +21,44 @@ export function abortApiRequests() {
   pendingRequests.forEach((controller) => controller.abort());
   pendingRequests.clear();
 }
+const SAFE_ORIGIN_RE = /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+(:\d+)?$/i;
+const DIRECT_BODY_THRESHOLD_BYTES = 3_000_000;
+const CHUNKED_VIDEO_THRESHOLD_BYTES = 75 * 1024 * 1024;
+const DEFAULT_CHUNK_BYTES = 25 * 1024 * 1024;
+
+function isLocalOrTestHost(host: string): boolean {
+  if (!host) return true;
+  const h = host.split(":")[0].toLowerCase();
+  return h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h === "test";
+}
+
+async function resolveDirectTunnel(signal?: AbortSignal): Promise<{ httpOrigin: string; ticket: string } | null> {
+  if (typeof window === "undefined" || isLocalOrTestHost(window.location.host)) return null;
+  try {
+    const res = await request("/api/auth/direct-ticket", { method: "POST", signal });
+    const data = (await res.json()) as { ticket?: unknown; http_origin?: unknown };
+    const ticket = typeof data.ticket === "string" ? data.ticket.trim() : "";
+    let httpOrigin = typeof data.http_origin === "string" ? data.http_origin.trim().replace(/\/+$/, "") : "";
+    if (!ticket) return null;
+    if (!httpOrigin) {
+      const tRes = await fetch(`/tunnel.json?_t=${Date.now()}`, {
+        cache: "no-store",
+        credentials: "omit",
+        signal,
+      });
+      if (tRes.ok) {
+        const tData = (await tRes.json()) as { http_origin?: unknown };
+        httpOrigin = typeof tData.http_origin === "string" ? tData.http_origin.trim().replace(/\/+$/, "") : "";
+      }
+    }
+    if (!httpOrigin || !SAFE_ORIGIN_RE.test(httpOrigin)) return null;
+    return { httpOrigin, ticket };
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    return null;
+  }
+}
+
 export async function request(
   path: string,
   init: RequestInit = {},
@@ -30,6 +68,13 @@ export async function request(
   headers.delete("Authorization");
   headers.delete("X-CSRF-Token");
   const method = (init.method || "GET").toUpperCase();
+  const isLargeBody =
+    typeof window !== "undefined" &&
+    !isLocalOrTestHost(window.location.host) &&
+    path.startsWith("/api/") &&
+    ["POST", "PUT", "PATCH"].includes(method) &&
+    typeof init.body === "string" &&
+    init.body.length > DIRECT_BODY_THRESHOLD_BYTES;
   if (
     path.startsWith("/api/") &&
     path !== "/api/auth/login" &&
@@ -46,12 +91,23 @@ export async function request(
     pendingRequests.delete(controller);
     init.signal?.removeEventListener("abort", externalAbort);
   };
+  let targetUrl = path;
+  let credentials: RequestCredentials = "include";
+  if (isLargeBody) {
+    const direct = await resolveDirectTunnel(controller.signal);
+    if (direct) {
+      targetUrl = `${direct.httpOrigin}${path}`;
+      credentials = "omit";
+      headers.delete("X-CSRF-Token");
+      headers.set("Authorization", `Bearer ${direct.ticket}`);
+    }
+  }
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await fetch(targetUrl, {
       ...init,
       headers,
-      credentials: "include",
+      credentials,
       signal: controller.signal,
     });
     if (generation !== requestGeneration)
@@ -122,15 +178,27 @@ export type UploadProgress = { loaded: number; total: number };
  * `request`: cookie auth, CSRF header, aborted when the session changes, ApiError on
  * failure, "auth-expired" on 401.
  */
-export function uploadJson<T>(
-  path: string,
-  body: FormData,
-  { signal, onProgress }: { signal?: AbortSignal; onProgress?: (progress: UploadProgress) => void } = {},
+function sendXhr<T>(
+  method: "POST" | "PUT",
+  url: string,
+  payload: FormData | Blob,
+  {
+    headers = {},
+    withCredentials = true,
+    generation,
+    signal,
+    onProgress,
+  }: {
+    headers?: Record<string, string>;
+    withCredentials?: boolean;
+    generation: number;
+    signal?: AbortSignal;
+    onProgress?: (progress: UploadProgress) => void;
+  },
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const controller = new AbortController();
-    const generation = requestGeneration;
     const abort = () => controller.abort();
     const release = () => {
       pendingRequests.delete(controller);
@@ -144,10 +212,12 @@ export function uploadJson<T>(
     pendingRequests.add(controller);
     signal?.addEventListener("abort", abort, { once: true });
     controller.signal.addEventListener("abort", () => xhr.abort(), { once: true });
-    xhr.open("POST", path);
-    xhr.withCredentials = true;
+    xhr.open(method, url);
+    xhr.withCredentials = withCredentials;
     xhr.responseType = "text";
-    if (csrfToken) xhr.setRequestHeader("X-CSRF-Token", csrfToken);
+    for (const [key, value] of Object.entries(headers)) {
+      xhr.setRequestHeader(key, value);
+    }
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress?.({ loaded: event.loaded, total: event.total });
     };
@@ -175,7 +245,125 @@ export function uploadJson<T>(
         error.detail || parsed.detail,
       ));
     };
-    xhr.send(body);
+    xhr.send(payload);
+  });
+}
+
+async function uploadChunkedVideo<T>(
+  direct: { httpOrigin: string; ticket: string },
+  body: FormData,
+  file: File,
+  generation: number,
+  signal?: AbortSignal,
+  onProgress?: (progress: UploadProgress) => void,
+): Promise<T> {
+  const authHeaders = { Authorization: `Bearer ${direct.ticket}` };
+  const initRes = await fetch(`${direct.httpOrigin}/api/v1/reconstructions/chunked/init`, {
+    method: "POST",
+    credentials: "omit",
+    headers: { ...authHeaders, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      filename: file.name,
+      size: file.size,
+      options: String(body.get("options") || "{}"),
+      project_name: String(body.get("project_name") || ""),
+      patient_name: String(body.get("patient_name") || ""),
+    }),
+    signal,
+  });
+  if (generation !== requestGeneration) throw new DOMException("Session changed", "AbortError");
+  if (!initRes.ok) {
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = await initRes.json();
+    } catch {
+      /* ignore non-JSON */
+    }
+    if (initRes.status === 401) window.dispatchEvent(new Event("auth-expired"));
+    const error = (parsed.error || {}) as Record<string, unknown>;
+    throw new ApiError(
+      initRes.status,
+      String(error.code || "http_error"),
+      String(error.message || tx(`Request failed (${initRes.status}). Please try again.`, `Yêu cầu thất bại (${initRes.status}). Vui lòng thử lại sau.`)),
+      error.detail || parsed.detail,
+    );
+  }
+  const initData = (await initRes.json()) as { upload_id: string; chunk_bytes?: number };
+  const chunkBytes = Math.max(1024 * 1024, initData.chunk_bytes || DEFAULT_CHUNK_BYTES);
+  for (let offset = 0; offset < file.size; offset += chunkBytes) {
+    const slice = file.slice(offset, Math.min(offset + chunkBytes, file.size));
+    await sendXhr<{ received: number }>(
+      "PUT",
+      `${direct.httpOrigin}/api/v1/reconstructions/chunked/${encodeURIComponent(initData.upload_id)}?offset=${offset}`,
+      slice,
+      {
+        headers: { ...authHeaders, "Content-Type": "application/octet-stream" },
+        withCredentials: false,
+        generation,
+        signal,
+        onProgress: (ev) => onProgress?.({ loaded: offset + ev.loaded, total: file.size }),
+      },
+    );
+  }
+  const completeRes = await fetch(
+    `${direct.httpOrigin}/api/v1/reconstructions/chunked/${encodeURIComponent(initData.upload_id)}/complete`,
+    {
+      method: "POST",
+      credentials: "omit",
+      headers: authHeaders,
+      signal,
+    },
+  );
+  if (generation !== requestGeneration) throw new DOMException("Session changed", "AbortError");
+  if (!completeRes.ok) {
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = await completeRes.json();
+    } catch {
+      /* ignore non-JSON */
+    }
+    if (completeRes.status === 401) window.dispatchEvent(new Event("auth-expired"));
+    const error = (parsed.error || {}) as Record<string, unknown>;
+    throw new ApiError(
+      completeRes.status,
+      String(error.code || "http_error"),
+      String(error.message || tx(`Request failed (${completeRes.status}). Please try again.`, `Yêu cầu thất bại (${completeRes.status}). Vui lòng thử lại sau.`)),
+      error.detail || parsed.detail,
+    );
+  }
+  return (await completeRes.json()) as T;
+}
+
+export async function uploadJson<T>(
+  path: string,
+  body: FormData,
+  { signal, onProgress }: { signal?: AbortSignal; onProgress?: (progress: UploadProgress) => void } = {},
+): Promise<T> {
+  const generation = requestGeneration;
+  if (typeof window !== "undefined" && !isLocalOrTestHost(window.location.host) && path.startsWith("/api/")) {
+    const direct = await resolveDirectTunnel(signal);
+    if (direct) {
+      const videoEntry = body.get("video");
+      if (path === "/api/v1/reconstructions" && videoEntry instanceof File && videoEntry.size > CHUNKED_VIDEO_THRESHOLD_BYTES) {
+        return uploadChunkedVideo<T>(direct, body, videoEntry, generation, signal, onProgress);
+      }
+      return sendXhr<T>("POST", `${direct.httpOrigin}${path}`, body, {
+        headers: { Authorization: `Bearer ${direct.ticket}` },
+        withCredentials: false,
+        generation,
+        signal,
+        onProgress,
+      });
+    }
+  }
+  const headers: Record<string, string> = {};
+  if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  return sendXhr<T>("POST", path, body, {
+    headers,
+    withCredentials: true,
+    generation,
+    signal,
+    onProgress,
   });
 }
 export function saveBlob(blob: Blob, name: string) {

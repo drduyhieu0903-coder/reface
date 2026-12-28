@@ -84,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=settings.cors_origins,
+            allow_origin_regex=r"^https://refacehidu(?:-[a-z0-9]+-hidu)?\.vercel\.app$",
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
             allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "X-Studio-Base-Saved-At",
                            "X-Canvas-Lock", "X-Canvas-Reason", "X-Canvas-Expect-Files"],

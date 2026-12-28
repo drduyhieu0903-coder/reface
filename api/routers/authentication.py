@@ -8,8 +8,8 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy import select
 
-from ..auth import (Principal, _dummy_hash, _passwords, csrf_token, login_limiter,
-                    normalize_email, require_user, token_hash, user_payload,
+from ..auth import (DIRECT_TICKET_TTL_SEC, Principal, _dummy_hash, _passwords, csrf_token, direct_tickets,
+                    login_limiter, normalize_email, require_user, token_hash, user_payload,
                     validate_origin, verify_password)
 from ..collab.ws_auth import WS_TICKET_TTL_SEC, ws_tickets
 from ..config import Settings, get_settings
@@ -76,6 +76,19 @@ def issue_ws_ticket(body: WsTicketInput, response: Response,
     response.headers["Cache-Control"] = "no-store"
     ticket = ws_tickets.issue(principal.id, principal.session_id, body.job_id)
     return {"ticket": ticket, "expires_in": int(WS_TICKET_TTL_SEC)}
+
+
+@router.post("/direct-ticket")
+def issue_direct_ticket(request: Request, response: Response,
+                        principal: Principal = Depends(require_user),
+                        settings: Settings = Depends(get_settings)):
+    """Short-lived Bearer ticket + live API origin for large uploads that must skip the CDN proxy."""
+    from .health import read_live_tunnel
+    validate_origin(request, settings)
+    response.headers["Cache-Control"] = "no-store"
+    tunnel_url, _ = read_live_tunnel()
+    ticket = direct_tickets.issue(str(principal.id), str(principal.session_id))
+    return {"ticket": ticket, "expires_in": int(DIRECT_TICKET_TTL_SEC), "http_origin": tunnel_url}
 
 
 @router.post("/logout", status_code=204)

@@ -1400,7 +1400,7 @@
             <!-- Contrast -->
             <div class="setting-row">
                 <span class="setting-label">Contrast</span>
-                <input type="range" id="light-contrast" class="slider" min="0.3" max="2.0" step="0.05" value="1.0" oninput="updateLightingSettings()">
+                <input type="range" id="light-contrast" class="slider" min="0.10" max="2.0" step="0.05" value="1.0" oninput="updateLightingSettings()">
                 <span class="value-display" id="val-contrast">1.0</span>
             </div>
             <!-- Shininess / Glossiness -->
@@ -6034,12 +6034,12 @@
                             '        // 5: Invisalign (Vibrant Vascular Red-Pink Gingiva + Crisp Bright Enamel Separation)\n' +
                             '        // 6: iTero Clinical (Deep Coral-Red Mucosa + Warm Vita A2 Enamel)\n' +
                             '        bool isItero = (uClinMode > 5.5);\n' +
-                            '        vec3 gumLight   = isItero ? vec3(0.815, 0.305, 0.295) : vec3(0.855, 0.355, 0.365);\n' +
-                            '        vec3 gumDeep    = isItero ? vec3(0.635, 0.175, 0.178) : vec3(0.680, 0.205, 0.225);\n' +
-                            '        vec3 sulcus     = isItero ? vec3(0.495, 0.120, 0.130) : vec3(0.540, 0.145, 0.168);\n' +
-                            '        vec3 toothCerv  = isItero ? vec3(0.870, 0.790, 0.635) : vec3(0.915, 0.872, 0.772);\n' +
-                            '        vec3 toothCrown = isItero ? vec3(0.952, 0.918, 0.835) : vec3(0.980, 0.968, 0.935);\n' +
-                            '        vec3 fissureCol = isItero ? vec3(0.745, 0.625, 0.458) : vec3(0.815, 0.748, 0.625);\n' +
+                            '        vec3 gumLight   = isItero ? vec3(0.815, 0.305, 0.295) : vec3(0.808, 0.392, 0.402);\n' +
+                            '        vec3 gumDeep    = isItero ? vec3(0.635, 0.175, 0.178) : vec3(0.685, 0.258, 0.274);\n' +
+                            '        vec3 sulcus     = isItero ? vec3(0.495, 0.120, 0.130) : vec3(0.578, 0.198, 0.218);\n' +
+                            '        vec3 toothCerv  = isItero ? vec3(0.870, 0.790, 0.635) : vec3(0.868, 0.812, 0.706);\n' +
+                            '        vec3 toothCrown = isItero ? vec3(0.952, 0.918, 0.835) : vec3(0.926, 0.900, 0.840);\n' +
+                            '        vec3 fissureCol = isItero ? vec3(0.745, 0.625, 0.458) : vec3(0.792, 0.724, 0.608);\n' +
                             '        if (uClinHasOrigColor > 0.5) {\n' +
                             '            vec3 sc = diffuseColor.rgb;\n' +
                             '            float luma = dot(sc, vec3(0.299, 0.587, 0.114));\n' +
@@ -6052,18 +6052,19 @@
                             '            float pinkMask = smoothstep(uClinColorThresh - 0.050, uClinColorThresh + 0.040, hemoScore);\n' +
                             '            float marginRing = 4.0 * pinkMask * (1.0 - pinkMask);\n' +
                             '            float gumVar = smoothstep(0.20, 0.82, nMacro * 0.58 + nMicro * 0.42);\n' +
-                            '            vec3 baseGum = mix(gumDeep, gumLight, gumVar) * (0.78 + 0.34 * clamp(luma, 0.25, 0.95));\n' +
+                            '            vec3 baseGum = mix(gumDeep, gumLight, gumVar) * (isItero ? (0.78 + 0.34 * clamp(luma, 0.25, 0.95)) : (0.85 + 0.20 * clamp(luma, 0.30, 0.92)));\n' +
                             '            baseGum = mix(baseGum, sulcus, clinValley * 0.30 + smoothstep(0.60, 0.92, nFine) * 0.12);\n' +
                             '            vec3 gradedGum = mix(sc * 0.18 + baseGum * 0.82, baseGum, 0.70);\n' +
-                            '            float enamelShade = clamp((luma - 0.38) * 1.75, 0.0, 1.0);\n' +
+                            '            float enamelShade = isItero ? clamp((luma - 0.38) * 1.75, 0.0, 1.0) : smoothstep(0.26, 0.94, luma);\n' +
                             '            vec3 pureTooth = mix(toothCerv, toothCrown, enamelShade);\n' +
-                            '            pureTooth = mix(pureTooth, fissureCol, clinValley * 0.28);\n' +
-                            '            pureTooth = mix(pureTooth, vec3(0.995, 0.990, 0.978), clinCrest * 0.20);\n' +
-                            '            vec3 gradedTooth = mix(sc, pureTooth, 0.72);\n' +
+                            '            pureTooth = mix(pureTooth, fissureCol, clinValley * (isItero ? 0.28 : 0.18));\n' +
+                            '            pureTooth = mix(pureTooth, isItero ? vec3(0.995, 0.990, 0.978) : vec3(0.946, 0.926, 0.880), clinCrest * (isItero ? 0.20 : 0.08));\n' +
+                            '            vec3 softSc = isItero ? sc : mix(vec3(0.84, 0.80, 0.73), sc, 0.45);\n' +
+                            '            vec3 gradedTooth = mix(softSc, pureTooth, isItero ? 0.72 : 0.84);\n' +
                             '            vec3 combined = mix(gradedTooth, gradedGum, pinkMask);\n' +
-                            '            combined = mix(combined, sulcus * 0.92, marginRing * 0.18);\n' +
+                            '            combined = mix(combined, sulcus * 0.92, marginRing * (isItero ? 0.18 : 0.10));\n' +
                             '            diffuseColor.rgb = combined;\n' +
-                            '            clinSpecMod = mix(1.48, 1.16, pinkMask);\n' +
+                            '            clinSpecMod = isItero ? mix(1.48, 1.16, pinkMask) : mix(0.62, 0.52, pinkMask);\n' +
                             '        } else {\n' +
                             '            float ySpan = max(0.001, uClinWorldMaxY - uClinWorldMinY);\n' +
                             '            float yNorm = clamp((vClinWorldPos.y - uClinWorldMinY) / ySpan, 0.0, 1.0);\n' +
@@ -6087,11 +6088,11 @@
                             '            float occlusalDir = (uClinArch < 0.5) ? clamp(clinN.y, 0.0, 1.0) : ((uClinArch < 1.5) ? clamp(-clinN.y, 0.0, 1.0) : clamp(abs(clinN.y), 0.0, 1.0));\n' +
                             '            float fissure = max(clinValley * 0.32, smoothstep(0.32, 0.78, occlusalDir) * smoothstep(0.45, 0.78, 1.0 - nMicro) * 0.36);\n' +
                             '            toothCol = mix(toothCol, fissureCol, fissure);\n' +
-                            '            toothCol = mix(toothCol, vec3(0.995, 0.990, 0.975), clinCrest * 0.16);\n' +
+                            '            toothCol = mix(toothCol, isItero ? vec3(0.995, 0.990, 0.975) : vec3(0.946, 0.926, 0.880), clinCrest * (isItero ? 0.16 : 0.08));\n' +
                             '            vec3 combined = mix(gumCol, toothCol, toothMask);\n' +
-                            '            combined = mix(combined, sulcus, sulcusBand * 0.46);\n' +
+                            '            combined = mix(combined, sulcus, sulcusBand * (isItero ? 0.46 : 0.28));\n' +
                             '            diffuseColor.rgb = combined;\n' +
-                            '            clinSpecMod = mix(1.14, 1.45, toothMask);\n' +
+                            '            clinSpecMod = isItero ? mix(1.14, 1.45, toothMask) : mix(0.52, 0.62, toothMask);\n' +
                             '        }\n' +
                             '    } else if (uClinMode < 7.5) {\n' +
                             '        // 7: Vita A2 Enamel with subtle cervical warmth & fissure depth\n' +
@@ -6186,7 +6187,7 @@
                 boneCortical: { color: 0xffffff, shininess: 26, specular: 0x56412c, ambient: 0.46, head: 0.45, dir1: 0.52, dir2: 0.28, clinMode: 2.0, defaultBrightness: 0.25, defaultContrast: 1.50 },
                 boneRadiology: { color: 0xffffff, shininess: 32, specular: 0x626c78, ambient: 0.44, head: 0.58, dir1: 0.46, dir2: 0.26, clinMode: 3.0, defaultBrightness: 0.30, defaultContrast: 1.45 },
                 boneSurgical: { color: 0xffffff, shininess: 28, specular: 0x5c4a26, ambient: 0.48, head: 0.46, dir1: 0.50, dir2: 0.28, clinMode: 4.0, defaultBrightness: 0.28, defaultContrast: 1.50 },
-                toothInvisalign: { color: 0xffffff, shininess: 92, specular: 0xa6a29c, ambient: 0.56, head: 0.62, dir1: 0.36, dir2: 0.26, clinMode: 5.0, preserveOrigColor: true, showGumControls: true, defaultBrightness: 0.75, defaultContrast: 0.30 },
+                toothInvisalign: { color: 0xffffff, shininess: 46, specular: 0x5c5852, ambient: 0.64, head: 0.36, dir1: 0.22, dir2: 0.18, clinMode: 5.0, preserveOrigColor: true, showGumControls: true, defaultBrightness: 0.72, defaultContrast: 0.18 },
                 toothItero: { color: 0xffffff, shininess: 98, specular: 0xb0a69a, ambient: 0.55, head: 0.64, dir1: 0.38, dir2: 0.26, clinMode: 6.0, preserveOrigColor: true, showGumControls: true, defaultBrightness: 0.75, defaultContrast: 0.30 },
                 toothA2: { color: 0xffffff, shininess: 78, specular: 0x8e8a80, ambient: 0.55, head: 0.60, dir1: 0.34, dir2: 0.24, clinMode: 7.0, defaultBrightness: 0.75, defaultContrast: 0.40 },
                 toothA1: { color: 0xf1eee3, shininess: 85, specular: 0x8a8c90, ambient: 0.48, head: 0.58, dir1: 0.28, dir2: 0.22, clinMode: 0.0, defaultBrightness: 0.75, defaultContrast: 0.45 },

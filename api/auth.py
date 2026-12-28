@@ -124,11 +124,16 @@ def require_user(
         raw_token = request.cookies.get(settings.session_cookie_name, "")
     if not raw_token or len(raw_token) > 512:
         raise ApiError(401, "unauthorized", "Authentication required.")
+    ticket_pair = None if via_cookie else direct_tickets.verify(raw_token)
     database: Database = request.app.state.database
     with database.session() as session:
+        if ticket_pair is not None:
+            condition = (AuthSession.id == uuid.UUID(ticket_pair[1])) & (AuthSession.user_id == uuid.UUID(ticket_pair[0]))
+        else:
+            condition = AuthSession.token_hash == token_hash(raw_token)
         result = session.execute(
             select(AuthSession, User).join(User, User.id == AuthSession.user_id)
-            .where(AuthSession.token_hash == token_hash(raw_token), AuthSession.revoked_at.is_(None),
+            .where(condition, AuthSession.revoked_at.is_(None),
                    AuthSession.expires_at > utcnow(), User.is_active.is_(True))
         ).one_or_none()
         if result is None:
@@ -186,6 +191,49 @@ class LoginRateLimiter:
 
 
 login_limiter = LoginRateLimiter()
+
+
+DIRECT_TICKET_TTL_SEC = 600.0
+
+
+class DirectTicketStore:
+    """Short-lived Bearer tickets so the browser can upload straight to the API origin
+    (bypassing the Vercel proxy body limit) without exposing the HttpOnly session cookie."""
+
+    def __init__(self, ttl_sec: float = DIRECT_TICKET_TTL_SEC, capacity: int = 4096) -> None:
+        self._ttl = ttl_sec
+        self._capacity = capacity
+        self._lock = threading.Lock()
+        self._tickets: dict[str, tuple[str, str, float]] = {}
+
+    def _prune(self, now: float) -> None:
+        for key in [k for k, v in self._tickets.items() if v[2] <= now]:
+            self._tickets.pop(key, None)
+
+    def issue(self, user_id: str, session_id: str) -> str:
+        now = time.monotonic()
+        ticket = "dt_" + secrets.token_urlsafe(32)
+        with self._lock:
+            self._prune(now)
+            if len(self._tickets) >= self._capacity:
+                oldest = min(self._tickets, key=lambda k: self._tickets[k][2])
+                self._tickets.pop(oldest, None)
+            self._tickets[ticket] = (user_id, session_id, now + self._ttl)
+        return ticket
+
+    def verify(self, ticket: str) -> tuple[str, str] | None:
+        if not ticket or not ticket.startswith("dt_") or len(ticket) > 128:
+            return None
+        now = time.monotonic()
+        with self._lock:
+            item = self._tickets.get(ticket)
+            if item is None or item[2] <= now:
+                self._tickets.pop(ticket, None)
+                return None
+        return item[0], item[1]
+
+
+direct_tickets = DirectTicketStore()
 
 
 def bootstrap_admin(database: Database, settings: Settings) -> bool:
