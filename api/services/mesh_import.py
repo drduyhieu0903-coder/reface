@@ -31,7 +31,7 @@ MIN_LAYER_DECIMATE_FACES = 4_000
 MAX_TEXTURE_SIDE = 4096
 PREVIEW_WIDTH = 640
 PREVIEW_HEIGHT = 480
-PREVIEW_MAX_FACES = 18_000
+PREVIEW_MAX_FACES = 80_000
 
 _LUT_COLS = 256
 _LUT_ROWS = 16
@@ -652,6 +652,23 @@ def _clean_geometry(
     faces = faces[non_deg]
     if len(faces) < 1:
         return None
+
+    # Drop corrupted wrap-around outlier sliver triangles (e.g. broken NIH3D/ChimeraX GLB exports)
+    if len(faces) >= 200:
+        span = float(np.max(verts.max(axis=0) - verts.min(axis=0)))
+        if span > 1e-6:
+            edge_lens = np.linalg.norm(
+                verts[faces[:, [0, 1, 2]]] - verts[faces[:, [1, 2, 0]]],
+                axis=2,
+            ).max(axis=1)
+            p99 = float(np.percentile(edge_lens, 99))
+            if 0.0 < p99 < 0.08 * span:
+                thresh = max(8.0 * p99, 0.25 * span)
+                bad = edge_lens > thresh
+                if 0 < int(np.count_nonzero(bad)) <= max(10, int(0.005 * len(faces))):
+                    faces = faces[~bad]
+                    if len(faces) < 1:
+                        return None
 
     vn = _compute_vertex_normals(verts, faces)
     return verts.astype(np.float32), vn, faces.astype(np.int32), keep_idx
