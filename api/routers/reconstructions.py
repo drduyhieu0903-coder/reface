@@ -291,7 +291,7 @@ async def chunked_complete(upload_id: str, request: Request):
     "/import-meshes",
     status_code=201,
     response_model=JobDetail,
-    summary="Nhập trực tiếp nhiều tệp 3D (STL / PLY / OBJ + MTL / texture) từ CBCT, facial scan hoặc IOS",
+    summary="Nhập trực tiếp nhiều tệp 3D (STL / PLY / OBJ / GLB / GLTF + MTL / BIN / texture) từ CBCT, facial scan, IOS hoặc nội tạng 3D",
 )
 async def import_meshes_job(request: Request, settings: Settings = Depends(get_settings)):
     store = get_store(request)
@@ -325,8 +325,8 @@ async def import_meshes_job(request: Request, settings: Settings = Depends(get_s
         if orientation not in ALLOWED_ORIENTATION_MODES:
             raise ApiError(422, "validation_error", message="Chế độ chuẩn hóa hướng 3D không hợp lệ.")
         model_type_req = (upload.fields.get("model_type") or "auto").strip().lower()
-        if model_type_req not in ("auto", "facial", "cbct", "ios"):
-            raise ApiError(422, "validation_error", message="Loại dữ liệu 3D không hợp lệ (auto, facial, cbct, ios).")
+        if model_type_req not in ("auto", "facial", "cbct", "ios", "organ"):
+            raise ApiError(422, "validation_error", message="Loại dữ liệu 3D không hợp lệ (auto, facial, cbct, ios, organ).")
         try:
             stats = await run_in_threadpool(
                 import_clinical_meshes,
@@ -345,7 +345,7 @@ async def import_meshes_job(request: Request, settings: Settings = Depends(get_s
         imported_files = [item.filename for item in upload.files]
         resolved_model_type = (
             model_type_req
-            if model_type_req in ("facial", "cbct", "ios")
+            if model_type_req in ("facial", "cbct", "ios", "organ")
             else detect_model_type(
                 imported_files,
                 has_texture=bool(stats.get("has_texture")),
@@ -358,6 +358,9 @@ async def import_meshes_job(request: Request, settings: Settings = Depends(get_s
             resolved_model_type,
             has_texture=bool(stats.get("has_texture")),
             has_vertex_colors=(stats.get("color_mode") == "vertex_colors"),
+            has_varied_colors=bool(stats.get("has_varied_colors")),
+            names=imported_files,
+            project_name=names.project_name or "",
         )
 
         display_name = (
@@ -392,6 +395,198 @@ async def import_meshes_job(request: Request, settings: Settings = Depends(get_s
         await run_in_threadpool(request.app.state.canvas_versions.ensure_original, job_id)
     except BaseException:
         store.delete(job_id, strict=False)
+        raise
+    return {**to_job(store, data), "can_delete": True}
+
+
+# --- Chunked multi-file 3D mesh import (batches > ~75 MB stay below proxy limits) ---
+MESH_CHUNK_META = ".mesh_chunk_upload.json"
+
+
+def _mesh_chunk_meta(store: JobStore, upload_id: str) -> tuple[dict[str, Any], Path]:
+    if not upload_id or "/" in upload_id or "\\" in upload_id or ".." in upload_id:
+        raise ApiError(404, "job_not_found")
+    folder = store.input_dir(upload_id)
+    meta_path = folder / MESH_CHUNK_META
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise ApiError(404, "job_not_found") from None
+    if meta.get("owner_id") != str(store.actor_id):
+        raise ApiError(404, "job_not_found")
+    return meta, folder
+
+
+@router.post("/import-meshes/chunked/init", summary="Bắt đầu tải nhiều tệp 3D theo từng phần")
+async def import_meshes_chunked_init(request: Request, settings: Settings = Depends(get_settings)):
+    store = get_store(request)
+    try:
+        body = await request.json()
+    except ValueError:
+        raise ApiError(422, "validation_error", message="Yêu cầu phải là JSON.") from None
+    raw_files = body.get("files")
+    if not isinstance(raw_files, list) or not (1 <= len(raw_files) <= 12):
+        raise ApiError(422, "validation_error", message="Danh sách tệp 3D không hợp lệ (1–12 tệp).")
+    manifest: list[dict[str, Any]] = []
+    total_bytes = 0
+    has_primary = False
+    for idx, entry in enumerate(raw_files):
+        if not isinstance(entry, dict):
+            raise ApiError(422, "validation_error", message="Thông tin tệp 3D không hợp lệ.")
+        filename = Path(str(entry.get("filename") or "").replace("\\", "/")).name or f"model_{idx}.glb"
+        ext = Path(filename).suffix.lower()
+        if ext not in ALLOWED_IMPORT_EXTENSIONS:
+            raise ApiError(415, "unsupported_file_type", detail={"allowed": sorted(ALLOWED_IMPORT_EXTENSIONS)})
+        size = entry.get("size")
+        if not isinstance(size, int) or size <= 0:
+            raise ApiError(422, "validation_error", message=f"Kích thước tệp không hợp lệ: {filename}.")
+        total_bytes += size
+        if ext in PRIMARY_MESH_EXTENSIONS:
+            has_primary = True
+        manifest.append({"index": idx, "filename": filename, "ext": ext, "size": size})
+    if not has_primary:
+        raise ApiError(422, "validation_error", message="Cần ít nhất một tệp lưới 3D chính (.stl, .ply, .obj, .glb hoặc .gltf).")
+    if total_bytes > settings.max_mesh_mb * 1024 * 1024:
+        raise ApiError(413, "file_too_large", detail={"max_mb": settings.max_mesh_mb})
+    try:
+        names = ReconstructionNames(
+            project_name=(body.get("project_name") or "").strip() or None,
+            patient_name=(body.get("patient_name") or "").strip() or None,
+        )
+    except ValidationError as exc:
+        raise ApiError(
+            422, "validation_error",
+            message=f"Tên dự án và tên bệnh nhân phải hợp lệ và không quá {RECONSTRUCTION_NAME_MAX_LENGTH} ký tự.",
+            detail=exc.errors(include_input=False, include_url=False),
+        ) from None
+    unit = str(body.get("unit") or "auto").strip().lower()
+    if unit not in ("auto", "mm", "cm", "m"):
+        raise ApiError(422, "validation_error", message="Đơn vị kích thước không hợp lệ (auto, mm, cm, m).")
+    orientation = str(body.get("orientation") or "auto").strip().lower()
+    if orientation not in ALLOWED_ORIENTATION_MODES:
+        raise ApiError(422, "validation_error", message="Chế độ chuẩn hóa hướng 3D không hợp lệ.")
+    model_type_req = str(body.get("model_type") or "auto").strip().lower()
+    if model_type_req not in ("auto", "facial", "cbct", "ios", "organ"):
+        raise ApiError(422, "validation_error", message="Loại dữ liệu 3D không hợp lệ (auto, facial, cbct, ios, organ).")
+
+    upload_id = new_job_id()
+    folder = store.input_dir(upload_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    for item in manifest:
+        (folder / f"file_{item['index']}{item['ext']}").write_bytes(b"")
+    (folder / MESH_CHUNK_META).write_text(json.dumps({
+        "owner_id": str(store.actor_id),
+        "files": manifest,
+        "names": names.model_dump(),
+        "unit": unit,
+        "orientation": orientation,
+        "model_type": model_type_req,
+    }), encoding="utf-8")
+    return {"upload_id": upload_id, "chunk_bytes": CHUNK_BYTES}
+
+
+@router.put("/import-meshes/chunked/{upload_id}/{file_index}", summary="Gửi một phần của tệp 3D")
+async def import_meshes_chunked_put(upload_id: str, file_index: int, request: Request, offset: int = 0):
+    store = get_store(request)
+    meta, folder = _mesh_chunk_meta(store, upload_id)
+    files = meta.get("files") or []
+    if not (0 <= file_index < len(files)):
+        raise ApiError(404, "job_not_found")
+    item = files[file_index]
+    target = folder / f"file_{file_index}{item['ext']}"
+    current = target.stat().st_size if target.exists() else 0
+    if offset != current:
+        raise ApiError(409, "chunk_offset_mismatch", detail={"received": current})
+    written = 0
+    with open(target, "ab") as fh:
+        async for chunk in request.stream():
+            written += len(chunk)
+            if written > MAX_CHUNK_BYTES or current + written > item["size"]:
+                fh.truncate(current)
+                raise ApiError(413, "file_too_large", detail={"max_chunk_mb": MAX_CHUNK_BYTES // (1024 * 1024)})
+            fh.write(chunk)
+    return {"received": current + written}
+
+
+@router.post("/import-meshes/chunked/{upload_id}/complete", status_code=201, response_model=JobDetail,
+             summary="Hoàn tất tải tệp 3D theo phần và mở trong 3D Studio")
+async def import_meshes_chunked_complete(upload_id: str, request: Request):
+    store = get_store(request)
+    meta, folder = _mesh_chunk_meta(store, upload_id)
+    manifest = meta.get("files") or []
+    paths: list[Path] = []
+    orig_names: list[str] = []
+    for item in manifest:
+        target = folder / f"file_{item['index']}{item['ext']}"
+        if not target.exists() or target.stat().st_size != item["size"]:
+            raise ApiError(422, "upload_incomplete", detail={"file": item["filename"], "received": target.stat().st_size if target.exists() else 0})
+        paths.append(target)
+        orig_names.append(item["filename"])
+    try:
+        try:
+            stats = await run_in_threadpool(
+                import_clinical_meshes,
+                paths,
+                store.output_dir(upload_id),
+                original_names=orig_names,
+                unit=meta["unit"],
+                orientation=meta["orientation"],
+            )
+        except ValueError as exc:
+            code = "mesh_too_complex" if "tam giác" in str(exc) else "invalid_mesh"
+            raise ApiError(422, code, message=str(exc)) from None
+
+        from ..services.studio_viewer import default_render_mode_for_type, detect_model_type
+
+        model_type_req = meta.get("model_type") or "auto"
+        names_dict = meta.get("names") or {}
+        resolved_model_type = (
+            model_type_req
+            if model_type_req in ("facial", "cbct", "ios", "organ")
+            else detect_model_type(
+                orig_names,
+                has_texture=bool(stats.get("has_texture")),
+                has_vertex_colors=(stats.get("color_mode") == "vertex_colors"),
+                project_name=names_dict.get("project_name") or "",
+                source="mesh_import",
+            )
+        )
+        default_mode = default_render_mode_for_type(
+            resolved_model_type,
+            has_texture=bool(stats.get("has_texture")),
+            has_vertex_colors=(stats.get("color_mode") == "vertex_colors"),
+            has_varied_colors=bool(stats.get("has_varied_colors")),
+            names=orig_names,
+            project_name=names_dict.get("project_name") or "",
+        )
+        display_name = orig_names[0] if len(orig_names) == 1 else f"{orig_names[0]} (+{len(orig_names) - 1} tệp)"
+        store.create(
+            upload_id,
+            display_name,
+            ReconstructionOptions(engine="cpu", preset="deep").model_dump(),
+            **names_dict,
+        )
+        shutil.rmtree(folder, ignore_errors=True)
+        await run_in_threadpool(store.publish_outputs, upload_id)
+        now = job_utcnow()
+        data = store.update(
+            upload_id,
+            status="succeeded",
+            stage=None,
+            progress=1.0,
+            started_at=now,
+            finished_at=now,
+            summary={
+                **stats,
+                "imported_files": orig_names,
+                "model_type": resolved_model_type,
+                "model_type_requested": model_type_req,
+                "default_render_mode": default_mode,
+            },
+        )
+        await run_in_threadpool(request.app.state.canvas_versions.ensure_original, upload_id)
+    except BaseException:
+        store.delete(upload_id, strict=False)
         raise
     return {**to_job(store, data), "can_delete": True}
 

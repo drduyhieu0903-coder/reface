@@ -75,8 +75,21 @@ def update_canvas(job_id: str, body: CanvasUpdateInput, request: Request):
         if body.model_type is not None:
             has_tex = bool(summary.get("has_texture"))
             has_vcol = summary.get("color_mode") == "vertex_colors"
+            has_varied = bool(summary.get("has_varied_colors"))
+            organ_names: list[str] = []
+            if isinstance(payload.get("input_filename"), str):
+                organ_names.append(payload["input_filename"])
+            for key in ("imported_files", "layer_names"):
+                raw_list = summary.get(key)
+                if isinstance(raw_list, list):
+                    organ_names.extend(str(item) for item in raw_list if item)
             default_mode = viewer.default_render_mode_for_type(
-                body.model_type, has_texture=has_tex, has_vertex_colors=has_vcol,
+                body.model_type,
+                has_texture=has_tex,
+                has_vertex_colors=has_vcol,
+                has_varied_colors=has_varied,
+                names=organ_names,
+                project_name=str(payload.get("project_name") or ""),
             )
             summary["model_type"] = body.model_type
             summary["model_type_requested"] = body.model_type
@@ -101,6 +114,9 @@ def update_canvas(job_id: str, body: CanvasUpdateInput, request: Request):
                                     ls["contrast"] = 0.30
                                     ls.setdefault("iosArch", 0)
                                     ls.setdefault("iosGumLevel", 0.48)
+                                elif body.model_type == "organ":
+                                    ls["brightness"] = 0.88
+                                    ls["contrast"] = 0.85
                                 else:
                                     ls["brightness"] = 1.0
                                     ls["contrast"] = 1.0

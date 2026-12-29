@@ -139,7 +139,7 @@ export function StudioHomePage() {
           <div className="reco-module-meta">
             <span className="reco-module-tag">RECO 3D</span>
             <p className="reco-module-desc">
-              {t("Facial Scan, CBCT Bone & IOS Dental Reconstruction", "Tái tạo 3D Khuôn mặt, Xương CBCT & Răng IOS")}
+              {t("Facial Scan, CBCT Bone, IOS & GLB Organs (Heart, Lung, Kidney)", "Tái tạo 3D Khuôn mặt, Xương CBCT, Răng IOS & Nội tạng GLB (Tim, Phổi, Thận)")}
             </p>
           </div>
         </div>
@@ -334,6 +334,14 @@ const MODEL_TYPE_META: Record<ModelType, {
     swatch: "linear-gradient(135deg,#EFE6D2,#D0BC95)",
     badgeClass: "border-amber-300/80 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200",
   },
+  organ: {
+    labelEn: "Organ 3D",
+    labelVi: "Nội tạng 3D",
+    filterDescEn: "Anatomical organ shader (Heart / Lung / Kidney / Liver)",
+    filterDescVi: "Màu giải phẫu nội tạng (Tim / Phổi / Thận / Gan)",
+    swatch: "linear-gradient(135deg,#D44042 45%,#E3949B 75%,#7A201E 100%)",
+    badgeClass: "border-red-300/80 bg-red-50 text-red-900 dark:border-red-500/40 dark:bg-red-500/15 dark:text-red-200",
+  },
 };
 
 function inferClientModelType(item: {
@@ -341,10 +349,13 @@ function inferClientModelType(item: {
   project_name?: string | null;
   input_filename?: string | null;
 }): ModelType {
-  if (item.model_type === "facial" || item.model_type === "ios" || item.model_type === "cbct") {
+  if (item.model_type === "facial" || item.model_type === "ios" || item.model_type === "cbct" || item.model_type === "organ") {
     return item.model_type;
   }
   const text = `${item.project_name ?? ""} ${item.input_filename ?? ""}`.toLowerCase();
+  if (/(?:^|[^a-z0-9])(heart|cardiac|coronary|lung|pulmon|bronch|trachea|pleura|kidney|renal|liver|hepat|spleen|pancrea|viscer|organ|nih3d|tim|phoi|phổi|than|thận|gan)(?:$|[^a-z0-9])|\.(glb|gltf)\b/.test(text)) {
+    return "organ";
+  }
   if (/(?:^|[^a-z0-9])(ios|itero|invisalign|clincheck|intraoral|dental|tooth|teeth|arch|upper|lower|rang|răng|nuou|nướu|cung|ham_tren|ham_duoi)(?:$|[^a-z0-9])/.test(text) && !/(cbct|dicom|dcm|mimics)/.test(text)) {
     return "ios";
   }
@@ -448,8 +459,8 @@ function EditProjectDialog({
           <DialogTitle className="text-xl font-semibold">{t("Edit Project & 3D Modality", "Chỉnh sửa dự án & loại file 3D")}</DialogTitle>
           <DialogDescription className="mt-1 text-sm text-muted-foreground">
             {t(
-              "Update details and apply the matching color preset (Facial Scan / IOS / CBCT) in 3D Studio.",
-              "Cập nhật thông tin và tự động áp bộ lọc màu tương ứng (Facial Scan / IOS / CT Conebeam) trong 3D Studio.",
+              "Update details and apply the matching color preset (Facial Scan / IOS / CBCT / Organ 3D) in 3D Studio.",
+              "Cập nhật thông tin và tự động áp bộ lọc màu tương ứng (Facial Scan / IOS / CT Conebeam / Nội tạng 3D) trong 3D Studio.",
             )}
           </DialogDescription>
         </div>
@@ -481,7 +492,7 @@ function EditProjectDialog({
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">{t("3D modality & default color filter", "Loại file 3D & bộ lọc màu tương ứng")}</legend>
             <div className="grid gap-2">
-              {(["facial", "ios", "cbct"] as ModelType[]).map((key) => {
+              {(["facial", "ios", "cbct", "organ"] as ModelType[]).map((key) => {
                 const meta = MODEL_TYPE_META[key];
                 const active = modelType === key;
                 return (
@@ -735,6 +746,7 @@ function StudioProjectGallery({ projects, pending, shared, onDismiss, focusJobId
             { key: "facial", label: "Facial Scan" },
             { key: "ios", label: "IOS" },
             { key: "cbct", label: isEn ? "CBCT" : "CT Conebeam" },
+            { key: "organ", label: isEn ? "Organ 3D" : "Nội tạng 3D" },
           ] as const
         ).map(({ key, label }) => {
           const active = typeFilter === key;

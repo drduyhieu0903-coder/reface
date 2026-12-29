@@ -21,20 +21,23 @@ import { tx, useLocale } from "@/shared/i18n/locale";
 type UploadOptions = Pick<Options, "engine" | "preset">;
 type CreateMode = "video" | "meshes";
 type MeshUnit = "auto" | "mm" | "cm" | "m";
-type MeshModelType = "auto" | "facial" | "cbct" | "ios";
-type MeshOrientation = "auto" | "dicom_lps" | "dicom_ras" | "opencv" | "yup_back_z" | "zup_front_x" | "none";
+type MeshModelType = "auto" | "facial" | "cbct" | "ios" | "organ";
+type MeshOrientation = "auto" | "yup_front_z" | "dicom_lps" | "dicom_ras" | "opencv" | "yup_back_z" | "zup_front_x" | "none";
 
+const ORGAN_TYPE_RE = /(?:^|[^a-z0-9])(heart|cardiac|coronary|ventric\w*|atrium|myocard\w*|pericard\w*|aorta|lung\w*|pulmon\w*|bronch\w*|trachea\w*|pleura\w*|alveol\w*|thorax|kidney\w*|renal|nephr\w*|ureter\w*|liver|hepat\w*|spleen|pancrea\w*|stomach|colon|viscer\w*|organ\w*|nih3d|tim|phoi|phổi|than|thận|gan)(?:$|[^a-z0-9])|(nội\s*tạng|noi[_\s-]*tang|tim[_\s-]*phoi|heart[_\s-]*kidney|lungs?[_\s-]*heart)/i;
 const IOS_TYPE_RE = /(?:^|[^a-z0-9])(ios|itero|invisalign|clincheck|intraoral|trios|3shape|medit|exocad|aligner|dental|tooth|teeth|gingiva|occlus|bite|arch|upper|lower|rang|răng|nuou|nướu|cung)(?:$|[^a-z0-9])|(ham[_\s-]*tren|ham[_\s-]*duoi|hàm\s*trên|hàm\s*dưới|trong\s*miệng|trong[_\s-]*mieng)/i;
 const CBCT_TYPE_RE = /(?:^|[^a-z0-9])(cbct|ct|dicom|dcm|bone|skull|crani\w*|mandib\w*|maxill\w*|zygoma\w*|orbit\w*|sinus|mimics|vsp|slicer|nifti|osteo\w*|lefort|xuong|xương|sọ)(?:$|[^a-z0-9])|(x[_\s-]*ray|hàm\s*mặt|ham[_\s-]*mat|xuong[_\s-]*ham|xương\s*hàm)/i;
 const FACIAL_TYPE_RE = /(?:^|[^a-z0-9])(face|facial|skin|portrait|aruco|bellus|scaniverse|metashape|meshroom|polycam|da[_\s-]*mat|khuon[_\s-]*mat|khuôn\s*mặt)(?:$|[^a-z0-9])/i;
 
 function inferMeshModelType(files: File[], projectName: string): Exclude<MeshModelType, "auto"> {
   const text = [projectName, ...files.map((f) => f.name)].join(" ");
+  if (ORGAN_TYPE_RE.test(text)) return "organ";
   if (IOS_TYPE_RE.test(text) && !/(?:^|[^a-z0-9])(cbct|dicom|dcm|mimics)(?:$|[^a-z0-9])/i.test(text)) {
     return "ios";
   }
   if (CBCT_TYPE_RE.test(text)) return "cbct";
   if (FACIAL_TYPE_RE.test(text)) return "facial";
+  if (files.some((f) => /\.(glb|gltf)$/i.test(f.name))) return "organ";
   if (files.some((f) => /\.(png|jpe?g|webp|mtl)$/i.test(f.name))) return "facial";
   return "cbct";
 }
@@ -58,15 +61,21 @@ const MODEL_TYPE_META: Record<Exclude<MeshModelType, "auto">, { label: string; c
     colorDescVi: "Mặc định: Màu Invisalign (nướu đỏ hồng + men răng sáng)",
     swatch: "linear-gradient(135deg,#CC3F42 48%,#F7F3EA 52%)",
   },
+  organ: {
+    label: "Visceral Organs (3D)",
+    colorDescEn: "Default: Realistic Organ (Heart / Lung / Kidney / Liver)",
+    colorDescVi: "Mặc định: Nội tạng thực tế (Tim / Phổi / Thận / Gan)",
+    swatch: "linear-gradient(135deg,#D44042 45%,#E3949B 75%,#7A201E 100%)",
+  },
 };
 
 const defaultOptions: UploadOptions = { engine: "cpu", preset: "deep" };
 const maxNameLength = 120;
 const maxMeshFiles = 12;
-const maxMeshBytes = 200 * 1024 * 1024;
-const meshAccept = ".stl,.ply,.obj,.mtl,.png,.jpg,.jpeg,.webp";
-const primaryMeshRe = /\.(stl|ply|obj)$/i;
-const allowedMeshRe = /\.(stl|ply|obj|mtl|png|jpe?g|webp)$/i;
+const maxMeshBytes = 400 * 1024 * 1024;
+const meshAccept = ".stl,.ply,.obj,.glb,.gltf,.bin,.mtl,.png,.jpg,.jpeg,.webp";
+const primaryMeshRe = /\.(stl|ply|obj|glb|gltf)$/i;
+const allowedMeshRe = /\.(stl|ply|obj|glb|gltf|bin|mtl|png|jpe?g|webp)$/i;
 
 // MIME types alongside extensions so mobile pickers that don't map extensions
 // still offer the gallery and camera (iOS Safari already does with either).
@@ -246,8 +255,8 @@ export function CreateJob({
     const bad = added.find((f) => !allowedMeshRe.test(f.name));
     if (bad) {
       setValidation(new Error(t(
-        `Unsupported format: ${bad.name}. Only STL, PLY, OBJ, MTL, PNG, JPG, WEBP are accepted.`,
-        `Định dạng không hỗ trợ: ${bad.name}. Chỉ nhận STL, PLY, OBJ, MTL, PNG, JPG, WEBP.`,
+        `Unsupported format: ${bad.name}. Only STL, PLY, OBJ, GLB, GLTF, BIN, MTL, PNG, JPG, WEBP are accepted.`,
+        `Định dạng không hỗ trợ: ${bad.name}. Chỉ nhận STL, PLY, OBJ, GLB, GLTF, BIN, MTL, PNG, JPG, WEBP.`,
       )));
       return;
     }
@@ -288,13 +297,13 @@ export function CreateJob({
     try {
       if (!projectName.trim()) throw new Error(t("Enter a project name.", "Nhập tên dự án."));
       if (mode === "meshes") {
-        if (meshFiles.length === 0) throw new Error(t("Please select at least one 3D file (STL, PLY, or OBJ).", "Vui lòng chọn ít nhất một tệp 3D (STL, PLY hoặc OBJ)."));
+        if (meshFiles.length === 0) throw new Error(t("Please select at least one 3D file (STL, PLY, OBJ, or GLB).", "Vui lòng chọn ít nhất một tệp 3D (STL, PLY, OBJ hoặc GLB)."));
         if (!meshFiles.some((f) => primaryMeshRe.test(f.name))) {
-          throw new Error(t("At least one primary 3D mesh (.stl, .ply, or .obj) is required.", "Cần ít nhất một tệp lưới 3D chính (.stl, .ply hoặc .obj)."));
+          throw new Error(t("At least one primary 3D mesh (.stl, .ply, .obj, .glb, or .gltf) is required.", "Cần ít nhất một tệp lưới 3D chính (.stl, .ply, .obj, .glb hoặc .gltf)."));
         }
         const totalSize = meshFiles.reduce((sum, f) => sum + f.size, 0);
         if (totalSize > maxMeshBytes) {
-          throw new Error(t("Total 3D file size exceeds 200 MB.", "Tổng dung lượng các tệp 3D vượt 200 MB."));
+          throw new Error(t("Total 3D file size exceeds 400 MB.", "Tổng dung lượng các tệp 3D vượt 400 MB."));
         }
         mutation.mutate();
         return;
@@ -351,7 +360,7 @@ export function CreateJob({
           }`}
         >
           <Box className="size-4" aria-hidden="true" />
-          {t("Import 3D Files (STL / PLY / OBJ)", "Tải file 3D (STL / PLY / OBJ)")}
+          {t("Import 3D Files (STL / PLY / OBJ / GLB)", "Tải file 3D (STL / PLY / OBJ / GLB)")}
         </button>
       </div>
 
@@ -469,7 +478,7 @@ export function CreateJob({
           <>
             <div className="field">
               <label htmlFor="mesh-files" className="text-sm font-medium" id="mesh-files-label">
-                {t("3D Files (CBCT, Facial Scan, IOS)", "Tệp 3D (CBCT, Facial Scan, IOS)")}
+                {t("3D Files (CBCT, Facial Scan, IOS, Organ GLB)", "Tệp 3D (CBCT, Facial Scan, IOS, Nội tạng GLB)")}
               </label>
               <input
                 ref={meshInput}
@@ -494,8 +503,8 @@ export function CreateJob({
                   </strong>
                   <span id="mesh-files-hint" className="hint">
                     {t(
-                      `Supports STL, PLY, OBJ with MTL / textures (PNG, JPG, WEBP). Up to ${maxMeshFiles} files, 200 MB total.`,
-                      `Hỗ trợ STL, PLY, OBJ kèm MTL / texture (PNG, JPG, WEBP). Tối đa ${maxMeshFiles} tệp, tổng 200 MB.`,
+                      `Supports STL, PLY, OBJ, GLB, GLTF with BIN / MTL / textures (PNG, JPG, WEBP). Up to ${maxMeshFiles} files, 400 MB total.`,
+                      `Hỗ trợ STL, PLY, OBJ, GLB, GLTF kèm BIN / MTL / texture (PNG, JPG, WEBP). Tối đa ${maxMeshFiles} tệp, tổng 400 MB.`,
                     )}
                   </span>
                 </span>
@@ -544,6 +553,7 @@ export function CreateJob({
                 <option value="facial">{t("Facial Scan — Original photo / skin texture", "Facial Scan — Màu ảnh thật / da mặt")}</option>
                 <option value="cbct">{t("CBCT / CT — Realistic Bone", "CTCB / CT — Màu Xương Thực Tế")}</option>
                 <option value="ios">{t("IOS (Intraoral) — Invisalign teeth & gingiva", "IOS (Trong miệng) — Màu răng & nướu Invisalign")}</option>
+                <option value="organ">{t("Visceral Organs (Heart, Lung, Kidney, Liver — GLB / CT)", "Nội tạng 3D (Tim, Phổi, Thận, Gan — GLB / CT)")}</option>
               </select>
               <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
                 <span
@@ -579,6 +589,7 @@ export function CreateJob({
                   onChange={(e) => setMeshOrientation(e.target.value as MeshOrientation)}
                 >
                   <option value="auto">{t("Auto-align Up/Down · Left/Right · Front", "Tự động chuẩn hóa Trên/Dưới · Trái/Phải · Trước")}</option>
+                  <option value="yup_front_z">{t("glTF / Blender (Y-up, front +Z)", "glTF / Blender (Y-lên, mặt +Z)")}</option>
                   <option value="dicom_lps">{t("CBCT / DICOM LPS (Z-up, front -Y)", "CBCT / DICOM chuẩn LPS (Z-lên, mặt -Y)")}</option>
                   <option value="dicom_ras">{t("3DSlicer / NIfTI RAS (Z-up, front +Y)", "3DSlicer / NIfTI chuẩn RAS (Z-lên, mặt +Y)")}</option>
                   <option value="opencv">{t("Camera / OpenCV (Y-down, front -Z)", "Camera / OpenCV (Y-xuống, mặt -Z)")}</option>
@@ -651,7 +662,7 @@ export function CreateJob({
           </DialogTitle>
           <DialogDescription className="mt-2 text-muted-foreground">
             {mode === "meshes"
-              ? t("Upload STL, PLY, or OBJ files from CBCT, Facial Scan, or IOS directly into 3D Studio.", "Tải trực tiếp STL, PLY, OBJ từ CBCT, Facial Scan hoặc IOS để mở ngay trong 3D Studio.")
+              ? t("Upload STL, PLY, OBJ, or GLB files from CBCT, Facial Scan, IOS, or visceral organs (Heart, Lung, Kidney, Liver) directly into 3D Studio.", "Tải trực tiếp STL, PLY, OBJ, GLB từ CBCT, Facial Scan, IOS hoặc nội tạng (Tim, Phổi, Thận, Gan) để mở ngay trong 3D Studio.")
               : t("Use a multi-view video recorded with ArUco markers.", "Dùng video quay nhiều góc với marker ArUco.")}
           </DialogDescription>
         </div>

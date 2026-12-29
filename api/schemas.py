@@ -131,7 +131,7 @@ class ReconstructionNames(BaseModel):
     patient_name: ReconstructionName | None = None
 
 
-ModelType = Literal["facial", "cbct", "ios"]
+ModelType = Literal["facial", "cbct", "ios", "organ"]
 
 
 class Job(BaseModel):

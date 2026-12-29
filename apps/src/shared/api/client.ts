@@ -378,6 +378,98 @@ async function uploadChunkedVideo<T>(
   return (await completeRes.json()) as T;
 }
 
+async function uploadChunkedMeshes<T>(
+  direct: { httpOrigin: string; ticket: string },
+  body: FormData,
+  files: File[],
+  generation: number,
+  signal?: AbortSignal,
+  onProgress?: (progress: UploadProgress) => void,
+): Promise<T> {
+  const authHeaders = { Authorization: `Bearer ${direct.ticket}` };
+  const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
+  const initRes = await fetch(`${direct.httpOrigin}/api/v1/reconstructions/import-meshes/chunked/init`, {
+    method: "POST",
+    credentials: "omit",
+    headers: { ...authHeaders, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      files: files.map((f) => ({ filename: f.name, size: f.size })),
+      project_name: String(body.get("project_name") || ""),
+      patient_name: String(body.get("patient_name") || ""),
+      model_type: String(body.get("model_type") || "auto"),
+      unit: String(body.get("unit") || "auto"),
+      orientation: String(body.get("orientation") || "auto"),
+    }),
+    signal,
+  });
+  if (generation !== requestGeneration) throw new DOMException("Session changed", "AbortError");
+  if (!initRes.ok) {
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = await initRes.json();
+    } catch {
+      /* ignore non-JSON */
+    }
+    if (initRes.status === 401) window.dispatchEvent(new Event("auth-expired"));
+    const error = (parsed.error || {}) as Record<string, unknown>;
+    throw new ApiError(
+      initRes.status,
+      String(error.code || "http_error"),
+      String(error.message || tx(`Request failed (${initRes.status}). Please try again.`, `Yêu cầu thất bại (${initRes.status}). Vui lòng thử lại sau.`)),
+      error.detail || parsed.detail,
+    );
+  }
+  const initData = (await initRes.json()) as { upload_id: string; chunk_bytes?: number };
+  const chunkBytes = Math.max(1024 * 1024, initData.chunk_bytes || DEFAULT_CHUNK_BYTES);
+  let completedFilesBytes = 0;
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    for (let offset = 0; offset < file.size; offset += chunkBytes) {
+      const slice = file.slice(offset, Math.min(offset + chunkBytes, file.size));
+      await sendXhr<{ received: number }>(
+        "PUT",
+        `${direct.httpOrigin}/api/v1/reconstructions/import-meshes/chunked/${encodeURIComponent(initData.upload_id)}/${i}?offset=${offset}`,
+        slice,
+        {
+          headers: { ...authHeaders, "Content-Type": "application/octet-stream" },
+          withCredentials: false,
+          generation,
+          signal,
+          onProgress: (ev) => onProgress?.({ loaded: completedFilesBytes + offset + ev.loaded, total: totalBytes }),
+        },
+      );
+    }
+    completedFilesBytes += file.size;
+  }
+  const completeRes = await fetch(
+    `${direct.httpOrigin}/api/v1/reconstructions/import-meshes/chunked/${encodeURIComponent(initData.upload_id)}/complete`,
+    {
+      method: "POST",
+      credentials: "omit",
+      headers: authHeaders,
+      signal,
+    },
+  );
+  if (generation !== requestGeneration) throw new DOMException("Session changed", "AbortError");
+  if (!completeRes.ok) {
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = await completeRes.json();
+    } catch {
+      /* ignore non-JSON */
+    }
+    if (completeRes.status === 401) window.dispatchEvent(new Event("auth-expired"));
+    const error = (parsed.error || {}) as Record<string, unknown>;
+    throw new ApiError(
+      completeRes.status,
+      String(error.code || "http_error"),
+      String(error.message || tx(`Request failed (${completeRes.status}). Please try again.`, `Yêu cầu thất bại (${completeRes.status}). Vui lòng thử lại sau.`)),
+      error.detail || parsed.detail,
+    );
+  }
+  return (await completeRes.json()) as T;
+}
+
 export async function uploadJson<T>(
   path: string,
   body: FormData,
@@ -393,6 +485,13 @@ export async function uploadJson<T>(
           const videoEntry = body.get("video");
           if (path === "/api/v1/reconstructions" && videoEntry instanceof File && videoEntry.size > CHUNKED_VIDEO_THRESHOLD_BYTES) {
             return await uploadChunkedVideo<T>(direct, body, videoEntry, generation, signal, onProgress);
+          }
+          if (path === "/api/v1/reconstructions/import-meshes") {
+            const meshEntries = body.getAll("files").filter((entry): entry is File => entry instanceof File);
+            const totalMeshSize = meshEntries.reduce((sum, f) => sum + f.size, 0);
+            if (meshEntries.length > 0 && totalMeshSize > CHUNKED_VIDEO_THRESHOLD_BYTES) {
+              return await uploadChunkedMeshes<T>(direct, body, meshEntries, generation, signal, onProgress);
+            }
           }
           return await sendXhr<T>("POST", `${direct.httpOrigin}${path}`, body, {
             headers: { Authorization: `Bearer ${direct.ticket}` },

@@ -1,7 +1,8 @@
-"""Clinical multi-file 3D mesh importer (STL / PLY / OBJ + MTL / textures).
+"""Clinical multi-file 3D mesh importer (STL / PLY / OBJ / GLB / GLTF + MTL / BIN / textures).
 
-Supports co-registered CBCT (.stl), Intraoral Scan (.ply/.stl/.obj), and
-Facial Scan (.obj/.ply + texture) uploads. Exports ONE unified OBJ mesh so
+Supports co-registered CBCT (.stl), Intraoral Scan (.ply/.stl/.obj),
+Facial Scan (.obj/.ply + texture), and visceral organ models (.glb/.gltf:
+heart, lungs, kidneys, liver, multi-organ). Exports ONE unified OBJ mesh so
 studio.html's ``getTargetMesh()`` raycasts, measures (mm), paints, crops,
 smooths, and saves across all imported layers seamlessly.
 """
@@ -20,10 +21,10 @@ import trimesh
 from PIL import Image
 from trimesh.visual import ColorVisuals, TextureVisuals
 
-PRIMARY_MESH_EXTENSIONS = {".stl", ".ply", ".obj"}
-COMPANION_EXTENSIONS = {".mtl", ".png", ".jpg", ".jpeg", ".webp"}
+PRIMARY_MESH_EXTENSIONS = {".stl", ".ply", ".obj", ".glb", ".gltf"}
+COMPANION_EXTENSIONS = {".mtl", ".bin", ".png", ".jpg", ".jpeg", ".webp"}
 ALLOWED_IMPORT_EXTENSIONS = PRIMARY_MESH_EXTENSIONS | COMPANION_EXTENSIONS
-MAX_COMBINED_FACES = 2_000_000
+MAX_COMBINED_FACES = 5_000_000
 TARGET_SMOOTH_FACES = 65_000
 TARGET_SMOOTH_VERTS = 35_000
 MIN_LAYER_DECIMATE_FACES = 4_000
@@ -39,6 +40,14 @@ _LUT_STRIP_HEIGHT = 64  # 4 px per row so bilinear filtering never bleeds across
 _BONE_RE = re.compile(r"(cbct|bone|skull|mandib|maxill|crani|\bct\b|xuong)", re.IGNORECASE)
 _TEETH_RE = re.compile(r"(ios|teeth|tooth|arch|upper|lower|dental|gingiva|intraoral|rang|ham)", re.IGNORECASE)
 _SKIN_RE = re.compile(r"(face|facial|skin|soft|scaniverse|mat)", re.IGNORECASE)
+_HEART_RE = re.compile(r"(heart|cardiac|coronary|ventric|atrium|myocard|pericard|aorta|\btim\b)", re.IGNORECASE)
+_LUNG_RE = re.compile(r"(lung|pulmon|bronch|trachea|pleura|alveol|thorax|phoi|phổi)", re.IGNORECASE)
+_KIDNEY_LIVER_RE = re.compile(r"(kidney|renal|nephr|ureter|liver|hepat|spleen|pancrea|stomach|colon|viscer|than|thận|\bgan\b)", re.IGNORECASE)
+_ORGAN_RE = re.compile(
+    r"(heart|cardiac|coronary|ventric|atrium|myocard|pericard|aorta|lung|pulmon|bronch|trachea|pleura|thorax|"
+    r"kidney|renal|nephr|ureter|liver|hepat|spleen|pancrea|organ|viscer|nih3d|\btim\b|phoi|phổi|than|thận|\bgan\b|nội\s*tạng|noi[_\s-]*tang)",
+    re.IGNORECASE,
+)
 _UPPER_ARCH_RE = re.compile(r"(upper|maxill|crani|tren|ham[-_ ]?tren)", re.IGNORECASE)
 _LOWER_ARCH_RE = re.compile(r"(lower|mandib|duoi|ham[-_ ]?duoi)", re.IGNORECASE)
 _FALLBACK_PALETTE: list[tuple[float, float, float]] = [
@@ -49,9 +58,9 @@ _FALLBACK_PALETTE: list[tuple[float, float, float]] = [
 ]
 
 UnitMode = Literal["auto", "mm", "cm", "m"]
-OrientationMode = Literal["auto", "dicom_lps", "dicom_ras", "opencv", "yup_back_z", "zup_front_x", "none"]
+OrientationMode = Literal["auto", "yup_front_z", "dicom_lps", "dicom_ras", "opencv", "yup_back_z", "zup_front_x", "none"]
 ALLOWED_ORIENTATION_MODES: tuple[str, ...] = (
-    "auto", "dicom_lps", "dicom_ras", "opencv", "yup_back_z", "zup_front_x", "none",
+    "auto", "yup_front_z", "dicom_lps", "dicom_ras", "opencv", "yup_back_z", "zup_front_x", "none",
 )
 
 # Proper SO(3) preset rotations mapping input coordinates -> Studio canonical frame:
@@ -179,6 +188,27 @@ def _compute_uv_up_vector(verts: np.ndarray, uv: np.ndarray | None) -> np.ndarra
 
 def _detect_canonical_rotation(layers: list[_LayerMesh]) -> tuple[np.ndarray, str]:
     """Choose the best proper SO(3) axis rotation mapping clinical meshes into Studio canonical space."""
+    all_glb = bool(layers) and all(l.ext in {".glb", ".gltf"} for l in layers)
+    any_organ = any(bool(_ORGAN_RE.search(l.name or "")) for l in layers)
+    any_stl_early = any(l.ext == ".stl" for l in layers)
+    if all_glb:
+        # Raw DICOM Z-up STLs wrapped inside a GLB by trimesh keep their original .stl geometry name.
+        stl_wrapped = any(
+            l.name.lower().endswith(".stl") or ".stl:" in l.name.lower()
+            for l in layers
+        )
+        if stl_wrapped:
+            return _ORIENTATION_PRESETS["dicom_lps"].copy(), "dicom_lps"
+        # Khronos glTF 2.0 assets are natively authored right-handed Y-up (+Y Up, +Z Front).
+        return _ORIENTATION_PRESETS["yup_front_z"].copy(), "yup_front_z"
+    if any_organ and any_stl_early:
+        has_face_hint = any(
+            bool(_SKIN_RE.search(l.name or "")) or (l.uv is not None and l.image is not None)
+            for l in layers
+        )
+        if not has_face_hint:
+            return _ORIENTATION_PRESETS["dicom_lps"].copy(), "dicom_lps"
+
     all_min = np.min([l.vertices.min(axis=0) for l in layers], axis=0).astype(np.float64)
     all_max = np.max([l.vertices.max(axis=0) for l in layers], axis=0).astype(np.float64)
     bbox_center = 0.5 * (all_min + all_max)
@@ -410,9 +440,16 @@ class _LayerMesh:
     uv: np.ndarray | None       # (V, 2) float32 or None
     image: Image.Image | None   # RGB PIL image or None
     colors: np.ndarray          # (V, 3) float32 in [0, 1]
+    has_varied_colors: bool = False
 
 
 def _pick_layer_color(name: str, ext: str, index: int) -> tuple[float, float, float]:
+    if _LUNG_RE.search(name):
+        return (0.84, 0.49, 0.53)  # pleural rose-pink
+    if _KIDNEY_LIVER_RE.search(name) and not _HEART_RE.search(name):
+        return (0.66, 0.24, 0.23)  # renal/hepatic mahogany
+    if _HEART_RE.search(name) or _ORGAN_RE.search(name):
+        return (0.78, 0.23, 0.25)  # myocardium crimson
     if _BONE_RE.search(name):
         return (0.93, 0.89, 0.82)
     if _TEETH_RE.search(name):
@@ -459,36 +496,69 @@ def _sample_texture_to_vertex_colors(uv: np.ndarray, img: Image.Image) -> np.nda
     return arr[py, px].astype(np.float32)
 
 
-def _extract_vertex_colors(mesh: trimesh.Trimesh, fallback: tuple[float, float, float]) -> np.ndarray:
+def _is_uniform_placeholder_grey(rgb: np.ndarray) -> bool:
+    """Return True if vertex colors are a flat neutral grey (e.g. Blender grey_mat / trimesh default)."""
+    if len(rgb) == 0:
+        return True
+    std = float(rgb.std())
+    mean = rgb.mean(axis=0)
+    chroma = float(mean.max() - mean.min())
+    return std < 0.012 and chroma < 0.035
+
+
+def _extract_vertex_colors(mesh: trimesh.Trimesh, fallback: tuple[float, float, float]) -> tuple[np.ndarray, bool]:
     n_verts = len(mesh.vertices)
     default = np.tile(np.array(fallback, dtype=np.float32), (n_verts, 1))
     visual = mesh.visual
-    if not isinstance(visual, ColorVisuals):
-        return default
-    try:
-        if visual.kind == "vertex" and visual.vertex_colors is not None and len(visual.vertex_colors) == n_verts:
-            vc = np.asarray(visual.vertex_colors, dtype=np.float32)[:, :3]
-            if vc.max() > 1.0:
-                vc = vc / 255.0
-            if np.isfinite(vc).all():
-                return np.clip(vc, 0.0, 1.0)
-        if visual.kind == "face" and visual.face_colors is not None and len(visual.face_colors) == len(mesh.faces):
-            fc = np.asarray(visual.face_colors, dtype=np.float32)[:, :3]
-            if fc.max() > 1.0:
-                fc = fc / 255.0
-            if np.isfinite(fc).all() and len(mesh.faces) > 0:
-                acc = np.zeros((n_verts, 3), dtype=np.float32)
-                cnt = np.zeros((n_verts, 1), dtype=np.float32)
-                for col in range(3):
-                    np.add.at(acc, mesh.faces[:, col], fc)
-                    np.add.at(cnt[:, 0], mesh.faces[:, col], 1.0)
-                mask = cnt[:, 0] > 0
-                out = default.copy()
-                out[mask] = np.clip(acc[mask] / cnt[mask], 0.0, 1.0)
-                return out
-    except Exception:
-        pass
-    return default
+    if isinstance(visual, ColorVisuals):
+        try:
+            if visual.kind == "vertex" and visual.vertex_colors is not None and len(visual.vertex_colors) == n_verts:
+                vc = np.asarray(visual.vertex_colors, dtype=np.float32)[:, :3]
+                if vc.max() > 1.0:
+                    vc = vc / 255.0
+                if np.isfinite(vc).all():
+                    vc = np.clip(vc, 0.0, 1.0)
+                    if _is_uniform_placeholder_grey(vc):
+                        return default, False
+                    return vc, True
+            if visual.kind == "face" and visual.face_colors is not None and len(visual.face_colors) == len(mesh.faces):
+                fc = np.asarray(visual.face_colors, dtype=np.float32)[:, :3]
+                if fc.max() > 1.0:
+                    fc = fc / 255.0
+                if np.isfinite(fc).all() and len(mesh.faces) > 0:
+                    if _is_uniform_placeholder_grey(fc):
+                        return default, False
+                    acc = np.zeros((n_verts, 3), dtype=np.float32)
+                    cnt = np.zeros((n_verts, 1), dtype=np.float32)
+                    for col in range(3):
+                        np.add.at(acc, mesh.faces[:, col], fc)
+                        np.add.at(cnt[:, 0], mesh.faces[:, col], 1.0)
+                    mask = cnt[:, 0] > 0
+                    out = default.copy()
+                    out[mask] = np.clip(acc[mask] / cnt[mask], 0.0, 1.0)
+                    return out, True
+        except Exception:
+            pass
+    elif isinstance(visual, TextureVisuals):
+        mat = getattr(visual, "material", None)
+        if mat is not None:
+            for attr in ("baseColorFactor", "main_color"):
+                raw = getattr(mat, attr, None)
+                if raw is None:
+                    continue
+                try:
+                    arr = np.asarray(raw, dtype=np.float32).ravel()[:3]
+                    if len(arr) == 3 and np.isfinite(arr).all():
+                        if arr.max() > 1.0:
+                            arr = arr / 255.0
+                        arr = np.clip(arr, 0.0, 1.0)
+                        vc = np.tile(arr, (n_verts, 1))
+                        if _is_uniform_placeholder_grey(vc):
+                            return default, False
+                        return vc, True
+                except Exception:
+                    continue
+    return default, False
 
 
 def _compute_vertex_normals(verts: np.ndarray, faces: np.ndarray) -> np.ndarray:
@@ -536,12 +606,14 @@ def _weld_untextured_layer(
     welded_colors = np.asarray(colors, dtype=np.float32)[first_idx]
 
     # Ensure closed watertight CBCT/IOS shells have outward-pointing winding.
-    try:
-        tm_check = trimesh.Trimesh(vertices=welded_verts, faces=welded_faces, process=False)
-        if tm_check.is_watertight and float(tm_check.volume) < 0.0:
-            welded_faces = welded_faces[:, [0, 2, 1]]
-    except Exception:
-        pass
+    # Skip expensive Python volume check on very dense pre-decimated meshes (> 80k faces).
+    if len(welded_faces) <= 80_000:
+        try:
+            tm_check = trimesh.Trimesh(vertices=welded_verts, faces=welded_faces, process=False)
+            if tm_check.is_watertight and float(tm_check.volume) < 0.0:
+                welded_faces = welded_faces[:, [0, 2, 1]]
+        except Exception:
+            pass
 
     welded_normals = _compute_vertex_normals(welded_verts, welded_faces)
     return welded_verts, welded_normals, welded_faces.astype(np.int32), welded_colors
@@ -617,13 +689,14 @@ def _extract_geometries_from_file(
 
         uv: np.ndarray | None = None
         image: Image.Image | None = None
+        has_varied_colors = False
         if isinstance(geom.visual, TextureVisuals) and geom.visual.uv is not None:
             raw_uv = np.asarray(geom.visual.uv, dtype=np.float32)
             if raw_uv.ndim == 2 and raw_uv.shape[1] >= 2 and len(raw_uv) == len(geom.vertices):
                 uv = np.nan_to_num(raw_uv[keep_idx, :2], nan=0.5).astype(np.float32)
                 mat = geom.visual.material
                 if mat is not None:
-                    mat_img = getattr(mat, "image", None)
+                    mat_img = getattr(mat, "image", None) or getattr(mat, "baseColorTexture", None)
                     if isinstance(mat_img, Image.Image):
                         image = _normalize_image(mat_img)
                 if image is None and companion_images:
@@ -642,10 +715,11 @@ def _extract_geometries_from_file(
 
         if uv is not None and image is not None:
             colors = _sample_texture_to_vertex_colors(uv, image)
+            has_varied_colors = True
         else:
             uv = None
             image = None
-            vc_full = _extract_vertex_colors(geom, fallback)
+            vc_full, has_varied_colors = _extract_vertex_colors(geom, fallback)
             colors = vc_full[keep_idx]
             if len(faces) > 0:
                 welded = _weld_untextured_layer(verts, faces, colors)
@@ -661,6 +735,7 @@ def _extract_geometries_from_file(
             uv=uv,
             image=image,
             colors=colors,
+            has_varied_colors=has_varied_colors,
         ))
     return layers
 
@@ -766,6 +841,13 @@ def _decimate_layer_qem(layer: _LayerMesh, target_faces: int) -> _LayerMesh:
                 new_image = layer.image
 
         new_verts = new_verts_f64.astype(np.float32)
+        if len(new_faces) <= 80_000 and new_uv is None:
+            try:
+                tm_check = trimesh.Trimesh(vertices=new_verts, faces=new_faces, process=False)
+                if tm_check.is_watertight and float(tm_check.volume) < 0.0:
+                    new_faces = new_faces[:, [0, 2, 1]]
+            except Exception:
+                pass
         new_normals = _compute_vertex_normals(new_verts, new_faces)
         return _LayerMesh(
             name=layer.name,
@@ -776,6 +858,7 @@ def _decimate_layer_qem(layer: _LayerMesh, target_faces: int) -> _LayerMesh:
             uv=new_uv,
             image=new_image,
             colors=new_colors,
+            has_varied_colors=layer.has_varied_colors,
         )
     except Exception:
         return layer
@@ -952,7 +1035,7 @@ def import_clinical_meshes(
                 companion_images.append(dst)
 
         if not staged_meshes:
-            raise ValueError("Không tìm thấy tệp lưới 3D chính (.stl, .ply hoặc .obj).")
+            raise ValueError("Không tìm thấy tệp lưới 3D chính (.stl, .ply, .obj, .glb hoặc .gltf).")
 
         layers: list[_LayerMesh] = []
         used_images: set[Path] = set()
@@ -980,12 +1063,22 @@ def import_clinical_meshes(
         all_max = np.max([layer.vertices.max(axis=0) for layer in layers], axis=0)
         max_dim = float(np.max(all_max - all_min))
 
+        is_organ_or_glb = any((l.ext in {".glb", ".gltf"} or bool(_ORGAN_RE.search(l.name or ""))) for l in layers)
         if unit == "m":
             scale = 1000.0
         elif unit == "cm":
             scale = 10.0
         elif unit == "mm":
             scale = 1.0
+        elif is_organ_or_glb:  # auto scale for visceral organ / NIH3D GLB files
+            if 0.0 < max_dim < 0.65:
+                scale = 1000.0
+            elif 0.65 <= max_dim < 3.5:
+                scale = 200.0
+            elif 3.5 <= max_dim < 55.0:
+                scale = 10.0
+            else:
+                scale = 1.0
         else:  # auto
             scale = 1000.0 if (0.0 < max_dim < 2.5) else 1.0
 
@@ -999,6 +1092,7 @@ def import_clinical_meshes(
                 uv=l.uv,
                 image=l.image,
                 colors=l.colors,
+                has_varied_colors=l.has_varied_colors,
             )
             for l in layers
         ]
@@ -1032,6 +1126,7 @@ def import_clinical_meshes(
                     uv=l.uv,
                     image=l.image,
                     colors=l.colors,
+                    has_varied_colors=l.has_varied_colors,
                 ))
             # Re-center combined bounding box precisely at (0, 0, 0)
             r_min = np.min([l.vertices.min(axis=0) for l in rotated_layers], axis=0)
@@ -1047,6 +1142,7 @@ def import_clinical_meshes(
                     uv=l.uv,
                     image=l.image,
                     colors=l.colors,
+                    has_varied_colors=l.has_varied_colors,
                 )
                 for l in rotated_layers
             ]
@@ -1161,4 +1257,5 @@ def import_clinical_meshes(
             "scale_applied": float(scale),
             "dimensions_mm": [round(float(x), 2) for x in final_size],
             "has_texture": tex_filename is not None,
+            "has_varied_colors": bool(any(l.has_varied_colors for l in scaled_layers)),
         }

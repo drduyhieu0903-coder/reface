@@ -34,7 +34,7 @@ class Settings:
     data_dir: Path = API_DIR.parent / "data" / "api"
     cors_origins: list[str] = field(default_factory=list)
     max_video_mb: int = 1024
-    max_mesh_mb: int = 200
+    max_mesh_mb: int = 400
     max_queued_jobs: int = 10
     job_timeout_min: int = 60
     retention_days: int = 7
@@ -77,7 +77,7 @@ def load_settings() -> Settings:
         data_dir=Path(data_dir).resolve() if data_dir else Settings.data_dir,
         cors_origins=_csv("API_CORS_ORIGINS"),
         max_video_mb=_int("API_MAX_VIDEO_MB", 1024),
-        max_mesh_mb=_int("API_MAX_MESH_MB", 200),
+        max_mesh_mb=_int("API_MAX_MESH_MB", 400),
         max_queued_jobs=_int("API_MAX_QUEUED_JOBS", 10),
         job_timeout_min=_int("API_JOB_TIMEOUT_MIN", 60),
         retention_days=_int("API_RETENTION_DAYS", 7),

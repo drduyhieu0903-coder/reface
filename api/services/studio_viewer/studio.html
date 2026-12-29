@@ -1674,6 +1674,16 @@
                     </div>
                 </div>
             </div>
+            <!-- Visceral Organs (Heart, Lung, Kidney, Liver — GLB / CT) -->
+            <div style="margin-top: 2px;">
+                <div class="setting-label" style="margin-bottom: 4px; font-size: 11px; color: #FDA4AF;">Visceral Organs (GLB / CT)</div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px;">
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-organHeart" onclick="setRenderMode('organHeart')" title="Oxygenated myocardium crimson with epicardial groove shading"><span class="mat-swatch" style="background:linear-gradient(135deg,#D44042,#8B181C);"></span>Heart / Cardiac</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-organLung" onclick="setRenderMode('organLung')" title="Pleural rose-pink with subtle secondary lobule septa"><span class="mat-swatch" style="background:linear-gradient(135deg,#E3949B,#B05460);"></span>Lung / Pleura</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-organKidney" onclick="setRenderMode('organKidney')" title="Rich renal and hepatic mahogany parenchyma with glossy capsule"><span class="mat-swatch" style="background:linear-gradient(135deg,#B3423D,#6E201D);"></span>Kidney &amp; Liver</button>
+                    <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-organAtlas" onclick="setRenderMode('organAtlas')" title="Preserve multi-organ GLB colors with soft clinical crevice shading"><span class="mat-swatch" style="background:linear-gradient(135deg,#C8464A 35%,#E5A09D 65%,#7E2B2A 100%);"></span>Multi-Organ</button>
+                </div>
+            </div>
             <!-- Collapsible Advanced Lighting & Skin Tone -->
             <details class="studio-advanced">
                 <summary>Skin tone &amp; lighting tuning</summary>
@@ -2424,7 +2434,17 @@
                 ['More options', 'Tùy chọn thêm'],
                 ['Rotate & Flip', 'Xoay & Lật'],
                 ['Switch Light / Dark mode', 'Đổi chế độ Sáng / Tối'],
-                ['↩ Reset', '↩ Khôi phục'], ['OBJ', 'OBJ']
+                ['↩ Reset', '↩ Khôi phục'], ['OBJ', 'OBJ'],
+                // Visceral organs presets
+                ['Visceral Organs (GLB / CT)', 'Nội tạng 3D (GLB / CT)'],
+                ['Heart / Cardiac', 'Tim & Mạch'],
+                ['Lung / Pleura', 'Phổi & Phế quản'],
+                ['Kidney & Liver', 'Thận & Gan'],
+                ['Multi-Organ', 'Đa tạng phẫu thuật'],
+                ['Oxygenated myocardium crimson with epicardial groove shading', 'Màu cơ tim đỏ tươi kèm bóng rãnh mạch vành'],
+                ['Pleural rose-pink with subtle secondary lobule septa', 'Màu nhu mô phổi hồng kèm vân vách tiểu thùy'],
+                ['Rich renal and hepatic mahogany parenchyma with glossy capsule', 'Màu nhu mô thận/gan đỏ nâu kèm độ bóng bao xơ'],
+                ['Preserve multi-organ GLB colors with soft clinical crevice shading', 'Giữ màu gốc đa tạng GLB kèm bóng đổ giải phẫu']
             ];
             const STUDIO_EN_TO_VI = Object.create(null);
             STUDIO_EN_VI_PAIRS.forEach(([en, vi]) => { STUDIO_EN_TO_VI[en] = vi; });
@@ -6303,6 +6323,60 @@
                             '        float grad = clamp(0.45 + clinN.y * 0.35 + (nMacro - 0.5) * 0.16, 0.0, 1.0);\n' +
                             '        diffuseColor.rgb = mix(a2Cerv, a2Crown, grad);\n' +
                             '        clinSpecMod = 1.25;\n' +
+                            '    } else if (uClinMode < 8.5) {\n' +
+                            '        // 8: Cardiac / Myocardium (oxygenated crimson + epicardial sulcus fat tint)\n' +
+                            '        vec3 myoDeep = vec3(0.60, 0.11, 0.13);\n' +
+                            '        vec3 myoMid  = vec3(0.76, 0.18, 0.20);\n' +
+                            '        vec3 myoHi   = vec3(0.86, 0.28, 0.28);\n' +
+                            '        vec3 epiFat  = vec3(0.88, 0.72, 0.46);\n' +
+                            '        float mTex = smoothstep(0.18, 0.82, nMacro * 0.58 + nMicro * 0.42);\n' +
+                            '        vec3 hCol = mix(myoDeep, myoMid, mTex);\n' +
+                            '        hCol = mix(hCol, myoHi, clinCrest * 0.32);\n' +
+                            '        hCol = mix(hCol, myoDeep * 0.78, clinValley * 0.46);\n' +
+                            '        float fatMask = smoothstep(0.40, 0.85, clinValley) * smoothstep(0.46, 0.80, nMacro) * 0.38;\n' +
+                            '        hCol = mix(hCol, epiFat, fatMask);\n' +
+                            '        hCol = mix(hCol, myoDeep * 0.70, pow(clamp(1.0 - clinViewCos, 0.0, 1.0), 1.6) * 0.20);\n' +
+                            '        diffuseColor.rgb = hCol;\n' +
+                            '        clinSpecMod = mix(1.45, 0.92, fatMask);\n' +
+                            '    } else if (uClinMode < 9.5) {\n' +
+                            '        // 9: Pulmonary / Pleura (healthy rose-pink + subtle lobular septa)\n' +
+                            '        vec3 lungDeep  = vec3(0.68, 0.33, 0.39);\n' +
+                            '        vec3 lungLight = vec3(0.89, 0.58, 0.62);\n' +
+                            '        vec3 septaCol  = vec3(0.52, 0.24, 0.30);\n' +
+                            '        float pTex = smoothstep(0.18, 0.82, nMacro * 0.60 + nMicro * 0.40);\n' +
+                            '        vec3 lCol = mix(lungDeep, lungLight, pTex);\n' +
+                            '        float septa = (1.0 - smoothstep(0.0, 0.14, abs(nMicro - 0.50))) * 0.24;\n' +
+                            '        lCol = mix(lCol, septaCol, septa + clinValley * 0.40);\n' +
+                            '        lCol = mix(lCol, vec3(0.95, 0.70, 0.72), clinCrest * 0.22);\n' +
+                            '        diffuseColor.rgb = lCol;\n' +
+                            '        clinSpecMod = 1.18;\n' +
+                            '    } else if (uClinMode < 10.5) {\n' +
+                            '        // 10: Renal & Hepatic Parenchyma (mahogany-red + glossy Glisson/renal capsule)\n' +
+                            '        vec3 parDeep = vec3(0.47, 0.14, 0.13);\n' +
+                            '        vec3 parMid  = vec3(0.64, 0.21, 0.20);\n' +
+                            '        vec3 parHi   = vec3(0.75, 0.30, 0.27);\n' +
+                            '        float kTex = smoothstep(0.20, 0.80, nMacro * 0.64 + nMicro * 0.36);\n' +
+                            '        vec3 kCol = mix(parDeep, parMid, kTex);\n' +
+                            '        kCol = mix(kCol, parHi, clinCrest * 0.28);\n' +
+                            '        kCol = mix(kCol, parDeep * 0.75, clinValley * 0.46 + smoothstep(0.62, 0.90, nFine) * 0.10);\n' +
+                            '        diffuseColor.rgb = kCol;\n' +
+                            '        clinSpecMod = 1.55;\n' +
+                            '    } else if (uClinMode < 11.5) {\n' +
+                            '        // 11: Multi-Organ Surgical Atlas\n' +
+                            '        if (uClinHasOrigColor > 0.5) {\n' +
+                            '            vec3 baseC = diffuseColor.rgb * (0.90 + 0.16 * nMacro + 0.12 * clinCrest - 0.22 * clinValley);\n' +
+                            '            diffuseColor.rgb = clamp(baseC, 0.0, 1.0);\n' +
+                            '        } else {\n' +
+                            '            float hBand = clamp(clinNormP.y, 0.0, 1.0);\n' +
+                            '            vec3 lowOrg = vec3(0.62, 0.20, 0.19);\n' +
+                            '            vec3 midOrg = vec3(0.78, 0.23, 0.25);\n' +
+                            '            vec3 topOrg = vec3(0.84, 0.50, 0.54);\n' +
+                            '            vec3 aCol = (hBand < 0.5) ? mix(lowOrg, midOrg, hBand * 2.0) : mix(midOrg, topOrg, (hBand - 0.5) * 2.0);\n' +
+                            '            aCol = mix(aCol, aCol * 0.74, clinValley * 0.42);\n' +
+                            '            aCol = mix(aCol, min(aCol * 1.18, vec3(1.0)), clinCrest * 0.24);\n' +
+                            '            diffuseColor.rgb = aCol;\n' +
+                            '        }\n' +
+                            '        clinSpecMod = 1.35;\n' +
                             '    }\n' +
                             '}\n'
                         )
@@ -6395,6 +6469,10 @@
                 toothA1: { color: 0xf1eee3, shininess: 85, specular: 0x8a8c90, ambient: 0.48, head: 0.58, dir1: 0.28, dir2: 0.22, clinMode: 0.0, defaultBrightness: 0.75, defaultContrast: 0.45 },
                 toothStone: { color: 0x9dbad1, shininess: 10, specular: 0x222c36, ambient: 0.54, head: 0.64, dir1: 0.32, dir2: 0.22, clinMode: 0.0, defaultBrightness: 0.65, defaultContrast: 1.15 },
                 toothIvoryMatte: { color: 0xdfd3b8, shininess: 8, specular: 0x1e1a14, ambient: 0.56, head: 0.60, dir1: 0.28, dir2: 0.20, clinMode: 0.0, defaultBrightness: 0.65, defaultContrast: 1.15 },
+                organHeart: { color: 0xffffff, shininess: 68, specular: 0x7c4848, ambient: 0.52, head: 0.56, dir1: 0.38, dir2: 0.26, clinMode: 8.0, defaultBrightness: 0.88, defaultContrast: 0.85 },
+                organLung: { color: 0xffffff, shininess: 48, specular: 0x7a5c60, ambient: 0.56, head: 0.52, dir1: 0.36, dir2: 0.24, clinMode: 9.0, defaultBrightness: 0.88, defaultContrast: 0.85 },
+                organKidney: { color: 0xffffff, shininess: 78, specular: 0x86544e, ambient: 0.52, head: 0.58, dir1: 0.40, dir2: 0.26, clinMode: 10.0, defaultBrightness: 0.88, defaultContrast: 0.85 },
+                organAtlas: { color: 0xffffff, shininess: 60, specular: 0x785654, ambient: 0.54, head: 0.54, dir1: 0.36, dir2: 0.24, clinMode: 11.0, preserveOrigColor: true, defaultBrightness: 0.88, defaultContrast: 0.85 },
             };
             window.updateLightingSettings = function() {
                 const b = parseFloat(document.getElementById('light-brightness').value) || 1.0;

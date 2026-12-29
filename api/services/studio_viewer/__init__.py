@@ -54,13 +54,25 @@ _RENDER_MODES = {
     "texture", "vertexColor", "skin", "clay", "wireframe",
     "boneIvory", "boneCortical", "boneRadiology", "boneSurgical",
     "toothInvisalign", "toothItero", "toothA2", "toothA1", "toothStone", "toothIvoryMatte",
+    "organHeart", "organLung", "organKidney", "organAtlas",
 }
-ALLOWED_MODEL_TYPES = ("auto", "facial", "cbct", "ios")
+ALLOWED_MODEL_TYPES = ("auto", "facial", "cbct", "ios", "organ")
 _IOS_TYPE_RE = re.compile(
     r"(?<![a-z0-9])(ios|itero|invisalign|clincheck|intraoral|trios|3shape|medit|exocad|aligner|dental|tooth|teeth|gingiva|occlus|bite|arch|upper|lower|rang|răng|nuou|nướu|cung)(?![a-z0-9])|"
     r"(ham[_\s-]*tren|ham[_\s-]*duoi|hàm\s*trên|hàm\s*dưới|trong\s*miệng|trong[_\s-]*mieng)",
     re.IGNORECASE,
 )
+_ORGAN_TYPE_RE = re.compile(
+    r"(?<![a-z0-9])(heart|cardiac|coronary|ventric\w*|atrium|myocard\w*|pericard\w*|aorta|"
+    r"lung\w*|pulmon\w*|bronch\w*|trachea\w*|pleura\w*|alveol\w*|thorax|"
+    r"kidney\w*|renal|nephr\w*|ureter\w*|liver|hepat\w*|spleen|pancrea\w*|"
+    r"stomach|colon|viscer\w*|organ\w*|nih3d|tim|phoi|phổi|than|thận|gan)(?![a-z0-9])|"
+    r"(nội\s*tạng|noi[_\s-]*tang|tim[_\s-]*phoi|heart[_\s-]*kidney|lungs?[_\s-]*heart)",
+    re.IGNORECASE,
+)
+_LUNG_SUB_RE = re.compile(r"(lung\w*|pulmon\w*|bronch\w*|trachea\w*|pleura\w*|phoi|phổi)", re.IGNORECASE)
+_HEART_SUB_RE = re.compile(r"(heart|cardiac|coronary|ventric\w*|atrium|myocard\w*|pericard\w*|aorta|\btim\b)", re.IGNORECASE)
+_KIDNEY_LIVER_SUB_RE = re.compile(r"(kidney\w*|renal|nephr\w*|ureter\w*|liver|hepat\w*|spleen|pancrea\w*|than|thận|\bgan\b)", re.IGNORECASE)
 _CBCT_TYPE_RE = re.compile(
     r"(?<![a-z0-9])(cbct|ct|dicom|dcm|bone|skull|crani\w*|mandib\w*|maxill\w*|zygoma\w*|orbit\w*|sinus|mimics|vsp|slicer|nifti|osteo\w*|lefort|xuong|xương|sọ)(?![a-z0-9])|"
     r"(x[_\s-]*ray|hàm\s*mặt|ham[_\s-]*mat|ham[_\s-]*duoi[_\s-]*ct|xuong[_\s-]*ham|xương\s*hàm)",
@@ -72,6 +84,30 @@ _FACIAL_TYPE_RE = re.compile(
 )
 
 
+def detect_organ_render_mode(
+    names: list[str] | tuple[str, ...] = (),
+    *,
+    project_name: str = "",
+    has_texture: bool = False,
+    has_varied_colors: bool = False,
+) -> str:
+    """Choose the default Studio anatomical shader for an organ model."""
+    if has_texture:
+        return "texture"
+    if has_varied_colors:
+        return "organAtlas"
+    text = " ".join(part for part in (project_name, *names) if part)
+    lung_m = _LUNG_SUB_RE.search(text)
+    heart_m = _HEART_SUB_RE.search(text)
+    if lung_m and (not heart_m or lung_m.start() < heart_m.start()):
+        return "organLung"
+    if heart_m:
+        return "organHeart"
+    if _KIDNEY_LIVER_SUB_RE.search(text):
+        return "organKidney"
+    return "organHeart"
+
+
 def detect_model_type(
     names: list[str] | tuple[str, ...] = (),
     *,
@@ -80,17 +116,21 @@ def detect_model_type(
     project_name: str = "",
     source: str = "",
 ) -> str:
-    """Classify a clinical 3D job as 'facial', 'cbct', or 'ios' for default shading."""
+    """Classify a clinical 3D job as 'facial', 'cbct', 'ios', or 'organ' for default shading."""
     if source and source != "mesh_import":
         return "facial"
     text = " ".join(part for part in (project_name, *names) if part)
     if text:
+        if _ORGAN_TYPE_RE.search(text):
+            return "organ"
         if _IOS_TYPE_RE.search(text) and not re.search(r"(?<![a-z0-9])(cbct|dicom|dcm|mimics)(?![a-z0-9])", text, re.IGNORECASE):
             return "ios"
         if _CBCT_TYPE_RE.search(text):
             return "cbct"
         if _FACIAL_TYPE_RE.search(text):
             return "facial"
+    if any(str(n).lower().endswith((".glb", ".gltf")) for n in names if n):
+        return "organ"
     if has_texture or has_vertex_colors:
         return "facial"
     return "cbct"
@@ -101,11 +141,21 @@ def default_render_mode_for_type(
     *,
     has_texture: bool = False,
     has_vertex_colors: bool = False,
+    has_varied_colors: bool = False,
+    names: list[str] | tuple[str, ...] = (),
+    project_name: str = "",
 ) -> str:
     if model_type == "cbct":
         return "boneIvory"
     if model_type == "ios":
         return "toothInvisalign"
+    if model_type == "organ":
+        return detect_organ_render_mode(
+            names,
+            project_name=project_name,
+            has_texture=has_texture,
+            has_varied_colors=has_varied_colors,
+        )
     if has_texture:
         return "texture"
     if has_vertex_colors:
@@ -119,12 +169,12 @@ def resolve_job_model_type(
     has_texture: bool = False,
     has_vertex_colors: bool = False,
 ) -> str:
-    """Resolve explicit or auto-detected 3D modality ('facial' | 'cbct' | 'ios')."""
+    """Resolve explicit or auto-detected 3D modality ('facial' | 'cbct' | 'ios' | 'organ')."""
     if not isinstance(job_data, dict):
         return "facial"
     summary = job_data.get("summary") if isinstance(job_data.get("summary"), dict) else {}
     explicit = summary.get("model_type")
-    if explicit in ("facial", "cbct", "ios"):
+    if explicit in ("facial", "cbct", "ios", "organ"):
         return explicit
     source = str(summary.get("source") or "")
     names: list[str] = []
@@ -157,6 +207,14 @@ def default_lighting_for_job(
     if not isinstance(job_data, dict):
         return {}
     summary = job_data.get("summary") if isinstance(job_data.get("summary"), dict) else {}
+    names: list[str] = []
+    if isinstance(job_data.get("input_filename"), str):
+        names.append(job_data["input_filename"])
+    for key in ("imported_files", "layer_names"):
+        raw_list = summary.get(key)
+        if isinstance(raw_list, list):
+            names.extend(str(item) for item in raw_list if item)
+    project_name = str(job_data.get("project_name") or "")
     model_type = resolve_job_model_type(
         job_data, has_texture=has_texture, has_vertex_colors=has_vertex_colors,
     )
@@ -164,6 +222,9 @@ def default_lighting_for_job(
         model_type,
         has_texture=has_texture or bool(summary.get("has_texture")),
         has_vertex_colors=has_vertex_colors,
+        has_varied_colors=bool(summary.get("has_varied_colors")),
+        names=names,
+        project_name=project_name,
     )
     if render_mode == "texture" and model_type == "facial":
         return {}
@@ -176,6 +237,9 @@ def default_lighting_for_job(
         result["contrast"] = 0.30
         result["iosArch"] = 0
         result["iosGumLevel"] = 0.48
+    elif model_type == "organ" and render_mode.startswith("organ"):
+        result["brightness"] = 0.88
+        result["contrast"] = 0.85
     return result
 _VIEWER_DECIMATE_BYTES = 8_000_000
 _VIEWER_TARGET_FACES = 65_000
