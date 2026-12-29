@@ -178,7 +178,7 @@ class CanvasHub:
                     await guest.send_json(event)
                 except PEER_DISCONNECTED:
                     room.guests.discard(guest)
-        elif kind in ("presence", "chat.msg", "rtc.peers", "rtc.signal", "rtc.hands", "rtc.mute_all", "camera.sync", "cursor", "model.switch", "plan.add", "plan.update", "plan.delete"):
+        elif kind in ("presence", "chat.msg", "rtc.peers", "rtc.signal", "rtc.relay", "rtc.hands", "rtc.mute_all", "camera.sync", "cursor", "model.switch", "plan.add", "plan.update", "plan.delete"):
             for gpeer in list(room.guest_peers.values()):
                 if gpeer.conn != exclude:
                     try:
@@ -564,8 +564,13 @@ class CanvasHub:
                     return
                 if relay_kind == "video" and not data.startswith("data:image/jpeg;base64,"):
                     return
-                if to_conn in room.peers or to_conn in room.guest_peers:
+                if to_conn == "*":
                     msg: dict = {"t": "rtc.relay", "from": guest.conn, "kind": relay_kind, "data": data}
+                    if relay_kind == "audio" and isinstance(sr, int) and 8000 <= sr <= 48000:
+                        msg["sr"] = sr
+                    await self._broadcast(room, msg, exclude=guest.conn)
+                elif to_conn in room.peers or to_conn in room.guest_peers:
+                    msg = {"t": "rtc.relay", "from": guest.conn, "kind": relay_kind, "data": data}
                     if relay_kind == "audio" and isinstance(sr, int) and 8000 <= sr <= 48000:
                         msg["sr"] = sr
                     await self._send_signal(room, to_conn, msg)
@@ -885,7 +890,12 @@ class CanvasHub:
                     return
                 if relay_kind == "video" and not data.startswith("data:image/jpeg;base64,"):
                     return
-                if to_conn in room.peers or to_conn in room.guest_peers:
+                if to_conn == "*":
+                    msg = {"t": "rtc.relay", "from": peer.conn, "kind": relay_kind, "data": data}
+                    if relay_kind == "audio" and isinstance(sr, int) and 8000 <= sr <= 48000:
+                        msg["sr"] = sr
+                    await self._broadcast(room, msg, exclude=peer.conn)
+                elif to_conn in room.peers or to_conn in room.guest_peers:
                     msg = {"t": "rtc.relay", "from": peer.conn, "kind": relay_kind, "data": data}
                     if relay_kind == "audio" and isinstance(sr, int) and 8000 <= sr <= 48000:
                         msg["sr"] = sr

@@ -598,3 +598,34 @@ def test_unknown_job_accepts_then_closes_with_4404(client):
         with pytest.raises(WebSocketDisconnect) as error:
             ws.receive_json()
         assert error.value.code == 4404
+
+
+def test_rtc_relay_broadcasts_star_to_doctors_and_guests_excluding_sender(client):
+    job, owner, _ = room(client)
+    settings = f"/api/v1/canvases/{job}/public-link"
+    token = client.put(settings, headers=owner, json={"enabled": True}).json()["token"]
+    with socket(client, job, "live-owner@example.com") as host, \
+         socket(client, job, "live-editor@example.com") as doctor, \
+         client.websocket_connect("/api/v1/public/canvas/live", headers={"Origin": "http://testserver"}) as guest:
+        host_conn = receive(host, "welcome")["you"]["conn"]
+        receive(doctor, "welcome")
+        guest.send_text(json.dumps({"token": token, "name": "Guest One"}))
+        guest_conn = receive(guest, "welcome")["you"]["conn"]
+
+        # Host broadcasts audio relay to "*" -> doctor and guest both receive it
+        host.send_json({"t": "rtc.relay", "to": "*", "kind": "audio", "data": "AAAA", "sr": 16000})
+        assert receive(doctor, "rtc.relay") == {
+            "t": "rtc.relay", "from": host_conn, "kind": "audio", "data": "AAAA", "sr": 16000,
+        }
+        assert receive(guest, "rtc.relay") == {
+            "t": "rtc.relay", "from": host_conn, "kind": "audio", "data": "AAAA", "sr": 16000,
+        }
+
+        # Guest broadcasts audio relay to "*" -> host and doctor both receive it
+        guest.send_json({"t": "rtc.relay", "to": "*", "kind": "audio", "data": "BBBB", "sr": 16000})
+        assert receive(host, "rtc.relay") == {
+            "t": "rtc.relay", "from": guest_conn, "kind": "audio", "data": "BBBB", "sr": 16000,
+        }
+        assert receive(doctor, "rtc.relay") == {
+            "t": "rtc.relay", "from": guest_conn, "kind": "audio", "data": "BBBB", "sr": 16000,
+        }

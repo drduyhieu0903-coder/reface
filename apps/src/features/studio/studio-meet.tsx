@@ -581,20 +581,26 @@ export function StudioMeet({
   const [levelMap, setLevelMap] = useState<Record<string, number>>({});
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [unlockSeq, setUnlockSeq] = useState(0);
+  const [relayReady, setRelayReady] = useState(false);
+  const [hasRelayAudio, setHasRelayAudio] = useState(false);
 
   const localStreamRef = useRef<MediaStream | null>(null);
   const pcsRef = useRef<Record<string, RTCPeerConnection>>({});
+  const remoteStreamsRef = useRef<Record<string, MediaStream>>({});
+  remoteStreamsRef.current = remoteStreams;
   const remoteTracksRef = useRef<Record<string, MediaStreamTrack[]>>({});
   const iceQueuesRef = useRef<Record<string, RTCIceCandidateInit[]>>({});
   const restartAttemptsRef = useRef<Record<string, number>>({});
   const pendingRenegotiateRef = useRef<Record<string, boolean>>({});
   const signalChainsRef = useRef<Record<string, Promise<void>>>({});
+  const pendingRelayAudioRef = useRef<Record<string, Array<{ data: string; sr: number }>>>({});
+  const relayAudioTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleSignalRef = useRef<(sig: IncomingRtcSignal) => void>(() => {});
   const liveRef = useRef(live);
   liveRef.current = live;
   const youRef = useRef(you);
   youRef.current = you;
-  const analysersRef = useRef<Record<string, { source: MediaStreamAudioSourceNode; analyser: AnalyserNode; data: Uint8Array<ArrayBuffer>; trackId: string }>>({});
+  const analysersRef = useRef<Record<string, { source: MediaStreamAudioSourceNode; analyser: AnalyserNode; data: Uint8Array<ArrayBuffer>; trackId: string; clonedTrack?: MediaStreamTrack | null }>>({});
   const sharedAudioCtxRef = useRef<AudioContext | null>(null);
   const remoteAudioElsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
   const registerAudioEl = useMemo(
@@ -686,11 +692,67 @@ export function StudioMeet({
     setNotice(tx(`🔇 ${muteAllEvent.by} muted everyone in the room.`, `🔇 ${muteAllEvent.by} đã tắt mic toàn phòng.`));
   }, [muteAllEvent]);
 
+  function playRelayAudioChunk(fromConn: string, b64: string, srRaw?: number) {
+    const ctx = getSharedAudioContext();
+    if (!ctx) return;
+    const samples = base64ToFloat32(b64);
+    if (samples.length === 0) return;
+    const sr = srRaw && srRaw >= 8000 && srRaw <= 48000 ? srRaw : 16000;
+    const buf = ctx.createBuffer(1, samples.length, sr);
+    buf.getChannelData(0).set(samples);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    const now = ctx.currentTime;
+    let nextAt = relayPlayTimeRef.current[fromConn] ?? 0;
+    if (nextAt < now || nextAt - now > 0.6) nextAt = now + 0.04;
+    src.start(nextAt);
+    relayPlayTimeRef.current[fromConn] = nextAt + buf.duration;
+    // Drive speaking indicator for relayed voice
+    let energy = 0;
+    for (let i = 0; i < samples.length; i += 8) energy += Math.abs(samples[i]);
+    const avg = (energy / Math.max(1, samples.length / 8)) * 255;
+    setSpeakingMap((prev) => ({ ...prev, [fromConn]: avg > 10 }));
+    setLevelMap((prev) => ({ ...prev, [fromConn]: Math.min(100, Math.round(avg)) }));
+  }
+
+  function flushPendingRelayAudio() {
+    const ctx = sharedAudioCtxRef.current;
+    if (!ctx || ctx.state !== "running" || speakerMutedRef.current) return;
+    const queued = pendingRelayAudioRef.current;
+    pendingRelayAudioRef.current = {};
+    Object.entries(queued).forEach(([fromConn, chunks]) => {
+      if (hasActiveWebRtcAudio(fromConn)) return;
+      chunks.forEach((c) => {
+        try { playRelayAudioChunk(fromConn, c.data, c.sr); } catch { /* noop */ }
+      });
+    });
+  }
+
+  function hasActiveWebRtcAudio(fromConn: string): boolean {
+    const pc = pcsRef.current[fromConn];
+    if (!pc) return false;
+    const connected =
+      pc.connectionState === "connected" ||
+      pc.iceConnectionState === "connected" ||
+      pc.iceConnectionState === "completed";
+    if (!connected) return false;
+    const stream = remoteStreamsRef.current[fromConn];
+    if (!stream) return false;
+    const hasLiveUnmutedTrack = stream
+      .getAudioTracks()
+      .some((t) => t.readyState === "live" && t.enabled !== false && !(t as { muted?: boolean }).muted);
+    if (!hasLiveUnmutedTrack) return false;
+    const el = remoteAudioElsRef.current.get(fromConn);
+    return Boolean(el && !el.paused && !el.muted);
+  }
+
   function playAllRemoteAudioSync() {
+    const muted = speakerMutedRef.current;
     let anyBlocked = false;
     remoteAudioElsRef.current.forEach((el) => {
-      el.muted = speakerMuted;
-      if (el.srcObject && !speakerMuted) {
+      el.muted = muted;
+      if (el.srcObject && !muted) {
         const p = el.play?.();
         if (p && typeof p.catch === "function") {
           void p.catch(() => {
@@ -701,8 +763,15 @@ export function StudioMeet({
       }
     });
     if (!anyBlocked) setAudioBlocked(false);
-    const ctx = sharedAudioCtxRef.current;
-    if (ctx && ctx.state === "suspended") void ctx.resume().catch(() => {});
+    const ctx = getSharedAudioContext();
+    if (ctx && ctx.state === "suspended") {
+      void ctx.resume().then(() => {
+        setAudioBlocked(false);
+        flushPendingRelayAudio();
+      }).catch(() => {});
+    } else if (ctx && ctx.state === "running") {
+      flushPendingRelayAudio();
+    }
   }
 
   function getSharedAudioContext(): AudioContext | null {
@@ -718,6 +787,15 @@ export function StudioMeet({
     return sharedAudioCtxRef.current;
   }
 
+  function disposeAnalyser(conn: string) {
+    const a = analysersRef.current[conn];
+    if (!a) return;
+    try { a.source.disconnect(); } catch { /* noop */ }
+    try { a.analyser.disconnect(); } catch { /* noop */ }
+    try { a.clonedTrack?.stop?.(); } catch { /* noop */ }
+    delete analysersRef.current[conn];
+  }
+
   function attachAnalyser(conn: string, stream: MediaStream) {
     try {
       const audioTrack = stream.getAudioTracks()[0];
@@ -729,13 +807,27 @@ export function StudioMeet({
           if (ctx && ctx.state === "suspended") void ctx.resume().catch(() => {});
           return;
         }
-        try { existing.source.disconnect(); } catch { /* noop */ }
-        try { existing.analyser.disconnect(); } catch { /* noop */ }
-        delete analysersRef.current[conn];
+        disposeAnalyser(conn);
+      }
+      const isRemote = conn !== youRef.current;
+      // Never wrap a live remote WebRTC track directly in createMediaStreamSource —
+      // on WebKit/Safari and some Chromium builds it silences <audio srcObject> output.
+      let clonedTrack: MediaStreamTrack | null = null;
+      let trackForAnalyser: MediaStreamTrack;
+      if (typeof audioTrack.clone === "function") {
+        clonedTrack = audioTrack.clone();
+        trackForAnalyser = clonedTrack;
+      } else if (isRemote) {
+        return;
+      } else {
+        trackForAnalyser = audioTrack;
       }
       const ctx = getSharedAudioContext();
-      if (!ctx) return;
-      const source = ctx.createMediaStreamSource(new MediaStream([audioTrack]));
+      if (!ctx) {
+        try { clonedTrack?.stop?.(); } catch { /* noop */ }
+        return;
+      }
+      const source = ctx.createMediaStreamSource(new MediaStream([trackForAnalyser]));
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
       source.connect(analyser);
@@ -744,6 +836,7 @@ export function StudioMeet({
         analyser,
         data: new Uint8Array(analyser.frequencyBinCount),
         trackId: audioTrack.id,
+        clonedTrack,
       };
     } catch {
       /* ignore audio context restrictions */
@@ -768,6 +861,15 @@ export function StudioMeet({
       const fresh = new MediaStream(merged);
       attachAnalyser(remoteConn, fresh);
       setRemoteStreams((prev) => ({ ...prev, [remoteConn]: fresh }));
+    } else {
+      // Unified Plan reuses receiver track IDs on recvonly -> sendrecv upgrades; nudge paused audio elements.
+      const el = remoteAudioElsRef.current.get(remoteConn);
+      if (el && el.srcObject && el.paused && !speakerMutedRef.current) {
+        const p = el.play?.();
+        if (p && typeof p.catch === "function") {
+          void p.catch(() => setAudioBlocked(true));
+        }
+      }
     }
   }
 
@@ -791,12 +893,8 @@ export function StudioMeet({
     delete restartAttemptsRef.current[conn];
     delete pendingRenegotiateRef.current[conn];
     delete signalChainsRef.current[conn];
-    const a = analysersRef.current[conn];
-    if (a) {
-      try { a.source.disconnect(); } catch { /* noop */ }
-      try { a.analyser.disconnect(); } catch { /* noop */ }
-      delete analysersRef.current[conn];
-    }
+    delete pendingRelayAudioRef.current[conn];
+    disposeAnalyser(conn);
     setRemoteStreams((prev) => {
       if (!(conn in prev)) return prev;
       const next = { ...prev };
@@ -900,8 +998,20 @@ export function StudioMeet({
     return pc;
   }
 
+  function enableReceiveOnTransceivers(pc: RTCPeerConnection) {
+    if (typeof pc.getTransceivers !== "function") return;
+    pc.getTransceivers().forEach((tr) => {
+      if ((tr as { stopped?: boolean }).stopped) return;
+      try {
+        if (tr.direction === "sendonly") tr.direction = "sendrecv";
+        else if (tr.direction === "inactive") tr.direction = "recvonly";
+      } catch { /* noop */ }
+    });
+  }
+
   function sendOffer(remoteConn: string, recvOnlyIfNoLocal = false) {
     const pc = ensurePc(remoteConn, recvOnlyIfNoLocal);
+    enableReceiveOnTransceivers(pc);
     void pc
       .createOffer()
       .then((offer) => pc.setLocalDescription(offer).then(() => offer))
@@ -922,11 +1032,13 @@ export function StudioMeet({
   }
 
   async function ensureLocalTracksOnPc(pc: RTCPeerConnection, ls: MediaStream) {
-    const transceivers = typeof pc.getTransceivers === "function" ? pc.getTransceivers() : [];
+    const transceivers = (typeof pc.getTransceivers === "function" ? pc.getTransceivers() : []).filter(
+      (tr) => !(tr as { stopped?: boolean }).stopped,
+    );
     const replacements: Promise<unknown>[] = [];
     ls.getTracks().forEach((track) => {
       const existing = transceivers.find(
-        (tr) => tr.receiver?.track?.kind === track.kind || tr.sender?.track?.kind === track.kind,
+        (tr) => (tr.sender?.track?.kind ?? tr.receiver?.track?.kind) === track.kind,
       );
       if (existing) {
         try { existing.direction = "sendrecv"; } catch { /* noop */ }
@@ -961,18 +1073,34 @@ export function StudioMeet({
   // Deterministic offers + Auto Listen-Only ("Nghe & Xem ngay") for viewers/QR guests
   useEffect(() => {
     if (!live || !you) return;
+    const fallbackTimers: ReturnType<typeof setTimeout>[] = [];
     Object.keys(rtcPeers).forEach((conn) => {
       if (conn === you || pcsRef.current[conn]) return;
       if (inCall) {
-        if (you > conn) sendOffer(conn);
+        if (you > conn) {
+          sendOffer(conn);
+        } else {
+          // Safety net: if the peer with higher conn id never sends an offer, initiate after 1.8s.
+          fallbackTimers.push(
+            setTimeout(() => {
+              if (liveRef.current && inCallRef.current && !pcsRef.current[conn]) {
+                sendOffer(conn);
+              }
+            }, 1800),
+          );
+        }
       } else {
         sendOffer(conn, true);
       }
     });
+    // Keep listen-only viewer PCs alive as long as they remain in the room (`peerMap`).
     Object.keys(pcsRef.current).forEach((conn) => {
-      if (!(conn in rtcPeers)) closePeer(conn);
+      if (!(conn in rtcPeers) && !peerMap.has(conn)) closePeer(conn);
     });
-  }, [live, inCall, you, rtcPeers]);
+    return () => {
+      fallbackTimers.forEach((id) => clearTimeout(id));
+    };
+  }, [live, inCall, you, rtcPeers, peerMap]);
 
   // Re-announce active mic/cam state after any WebSocket reconnect so remote peers never go stale.
   useEffect(() => {
@@ -1006,6 +1134,8 @@ export function StudioMeet({
           if (localStreamRef.current) {
             await ensureLocalTracksOnPc(pc, localStreamRef.current);
           }
+          // Ensure Unified Plan answerer accepts incoming audio/video when a recvonly viewer turns on Mic/Cam later.
+          enableReceiveOnTransceivers(pc);
           const ans = await pc.createAnswer();
           await pc.setLocalDescription(ans);
           syncReceiverTracks(from, pc);
@@ -1057,54 +1187,73 @@ export function StudioMeet({
       if (pkt.kind === "video") {
         if (!pkt.data.startsWith("data:image/jpeg;base64,")) return;
         setRelayFrames((prev) => (prev[pkt.from] === pkt.data ? prev : { ...prev, [pkt.from]: pkt.data }));
-      } else if (pkt.kind === "audio" && !speakerMutedRef.current) {
+      } else if (pkt.kind === "audio") {
+        setHasRelayAudio(true);
+        if (relayAudioTimerRef.current) clearTimeout(relayAudioTimerRef.current);
+        relayAudioTimerRef.current = setTimeout(() => setHasRelayAudio(false), 4000);
+        if (speakerMutedRef.current) return;
+        // Zero-echo guard: skip relayed PCM when direct WebRTC audio is live and playing.
+        if (hasActiveWebRtcAudio(pkt.from)) return;
         try {
           const ctx = getSharedAudioContext();
           if (!ctx) return;
+          const sr = pkt.sr && pkt.sr >= 8000 && pkt.sr <= 48000 ? pkt.sr : 16000;
           if (ctx.state === "suspended") {
             setAudioBlocked(true);
+            const buf = pendingRelayAudioRef.current[pkt.from] ?? [];
+            buf.push({ data: pkt.data, sr });
+            if (buf.length > 3) buf.splice(0, buf.length - 3);
+            pendingRelayAudioRef.current[pkt.from] = buf;
+            void ctx.resume().then(() => {
+              setAudioBlocked(false);
+              flushPendingRelayAudio();
+            }).catch(() => {});
             return;
           }
-          const samples = base64ToFloat32(pkt.data);
-          if (samples.length === 0) return;
-          const sr = pkt.sr && pkt.sr >= 8000 && pkt.sr <= 48000 ? pkt.sr : 16000;
-          const buf = ctx.createBuffer(1, samples.length, sr);
-          buf.getChannelData(0).set(samples);
-          const src = ctx.createBufferSource();
-          src.buffer = buf;
-          src.connect(ctx.destination);
-          const now = ctx.currentTime;
-          let nextAt = relayPlayTimeRef.current[pkt.from] ?? 0;
-          if (nextAt < now || nextAt - now > 0.6) nextAt = now + 0.04;
-          src.start(nextAt);
-          relayPlayTimeRef.current[pkt.from] = nextAt + buf.duration;
-          // Drive speaking indicator for relayed voice
-          let energy = 0;
-          for (let i = 0; i < samples.length; i += 8) energy += Math.abs(samples[i]);
-          const avg = (energy / Math.max(1, samples.length / 8)) * 255;
-          setSpeakingMap((prev) => ({ ...prev, [pkt.from]: avg > 10 }));
-          setLevelMap((prev) => ({ ...prev, [pkt.from]: Math.min(100, Math.round(avg)) }));
+          playRelayAudioChunk(pkt.from, pkt.data, sr);
         } catch { /* ignore malformed relay chunk */ }
       }
     };
     return () => {
       relayBusRef.current = null;
+      if (relayAudioTimerRef.current) {
+        clearTimeout(relayAudioTimerRef.current);
+        relayAudioTimerRef.current = null;
+      }
     };
   }, [relayBusRef]);
 
-  // Automatically relay local camera (compact JPEG) & mic (16kHz PCM16) to any peer whose P2P ICE failed (e.g. 5G).
-  const failedPeerKey = Object.keys(connStatuses)
-    .filter((c) => connStatuses[c] === "failed")
-    .sort()
-    .join(",");
+  // Proactive fast fallback: activate room-wide WS relay immediately if any peer failed/reconnecting,
+  // or after 2.2s if any remote participant still hasn't reached WebRTC "connected".
+  const remotePeerConns = useMemo(
+    () => peers.filter((p) => p.conn !== you).map((p) => p.conn),
+    [peers, you],
+  );
+  const hasDegradedRemotePeer = remotePeerConns.some(
+    (c) => connStatuses[c] === "failed" || connStatuses[c] === "reconnecting",
+  );
+  const hasUnconnectedRemotePeer = remotePeerConns.some((c) => connStatuses[c] !== "connected");
 
   useEffect(() => {
-    if (!live || !inCall || !failedPeerKey || !onRtcRelayRef.current) return;
-    const targets = failedPeerKey.split(",").filter(Boolean);
-    if (targets.length === 0) return;
+    if (!live || !inCall || (!micOn && !camOn) || !hasUnconnectedRemotePeer) {
+      setRelayReady(false);
+      return;
+    }
+    if (hasDegradedRemotePeer) {
+      setRelayReady(true);
+      return;
+    }
+    const timer = setTimeout(() => setRelayReady(true), 2200);
+    return () => clearTimeout(timer);
+  }, [live, inCall, micOn, camOn, hasUnconnectedRemotePeer, hasDegradedRemotePeer]);
+
+  // Automatically broadcast local camera (compact JPEG) & mic (16kHz PCM16) over WS relay ("*")
+  // so cross-network / 5G / listen-only viewers hear & see immediately without waiting 35-45s for ICE timeout.
+  useEffect(() => {
+    if (!live || !inCall || !relayReady || !onRtcRelayRef.current) return;
     let stopped = false;
 
-    // 1. Video relay loop (~6 fps, 288x216 JPEG q=0.55)
+    // 1. Video relay loop (~5.5 fps, 288x216 JPEG q=0.55)
     let vidTimer: ReturnType<typeof setInterval> | null = null;
     let offVideo: HTMLVideoElement | null = null;
     const ls = localStreamRef.current;
@@ -1135,12 +1284,12 @@ export function StudioMeet({
         ctx2d.drawImage(offVideo, ox, oy, dw, dh);
         const dataUrl = canvas.toDataURL("image/jpeg", 0.55);
         if (dataUrl.length <= 60000) {
-          targets.forEach((to) => onRtcRelayRef.current?.(to, "video", dataUrl));
+          onRtcRelayRef.current("*", "video", dataUrl);
         }
-      }, 165);
+      }, 180);
     }
 
-    // 2. Audio relay capture (16kHz mono PCM16)
+    // 2. Audio relay capture (16kHz mono PCM16, 2048-sample chunks ~128ms low latency)
     let capCtx: AudioContext | null = null;
     let capSrc: MediaStreamAudioSourceNode | null = null;
     let capProc: ScriptProcessorNode | null = null;
@@ -1153,7 +1302,7 @@ export function StudioMeet({
           if (capCtx.state === "suspended") void capCtx.resume().catch(() => {});
           capSrc = capCtx.createMediaStreamSource(new MediaStream([ls.getAudioTracks()[0]]));
           if (typeof capCtx.createScriptProcessor === "function") {
-            capProc = capCtx.createScriptProcessor(4096, 1, 1);
+            capProc = capCtx.createScriptProcessor(2048, 1, 1);
             silentGain = capCtx.createGain();
             silentGain.gain.value = 0;
             capProc.onaudioprocess = (e) => {
@@ -1161,7 +1310,7 @@ export function StudioMeet({
               const pcm = e.inputBuffer.getChannelData(0);
               const b64 = pcm16ToBase64(pcm, capCtx.sampleRate, 16000);
               if (b64.length <= 60000) {
-                targets.forEach((to) => onRtcRelayRef.current?.(to, "audio", b64, 16000));
+                onRtcRelayRef.current("*", "audio", b64, 16000);
               }
             };
             capSrc.connect(capProc);
@@ -1185,7 +1334,7 @@ export function StudioMeet({
         try { void capCtx.close(); } catch { /* noop */ }
       }
     };
-  }, [live, inCall, camOn, micOn, failedPeerKey, localStream]);
+  }, [live, inCall, camOn, micOn, relayReady, localStream]);
 
   useEffect(() => {
     if (!incomingSignal) return;
@@ -1221,7 +1370,12 @@ export function StudioMeet({
   // Clean up on unmount
   useEffect(() => {
     return () => {
+      if (relayAudioTimerRef.current) {
+        clearTimeout(relayAudioTimerRef.current);
+        relayAudioTimerRef.current = null;
+      }
       Object.keys(pcsRef.current).forEach(closePeer);
+      Object.keys(analysersRef.current).forEach(disposeAnalyser);
       if (sharedAudioCtxRef.current && sharedAudioCtxRef.current.state !== "closed") {
         try { void sharedAudioCtxRef.current.close(); } catch { /* noop */ }
         sharedAudioCtxRef.current = null;
@@ -1236,6 +1390,7 @@ export function StudioMeet({
   function unlockAudio() {
     setAudioBlocked(false);
     setSpeakerMuted(false);
+    speakerMutedRef.current = false;
     // Play synchronously within the user gesture stack so iOS/iPadOS Safari allows output immediately.
     remoteAudioElsRef.current.forEach((el) => {
       el.muted = false;
@@ -1246,8 +1401,15 @@ export function StudioMeet({
         }
       }
     });
-    const ctx = sharedAudioCtxRef.current;
-    if (ctx && ctx.state === "suspended") void ctx.resume().catch(() => {});
+    const ctx = getSharedAudioContext();
+    if (ctx && ctx.state === "suspended") {
+      void ctx.resume().then(() => {
+        setAudioBlocked(false);
+        flushPendingRelayAudio();
+      }).catch(() => {});
+    } else if (ctx && ctx.state === "running") {
+      flushPendingRelayAudio();
+    }
     setUnlockSeq((s) => s + 1);
   }
 
@@ -1659,17 +1821,32 @@ export function StudioMeet({
   const hasRemoteCallers = activeTileConns.some((c) => c !== you);
   const hasFailedPeer = Object.values(connStatuses).some((st) => st === "failed");
 
-  // Unlock iOS/iPadOS Safari audio automatically on the guest's very first tap anywhere on screen.
+  // Eagerly unlock Web Audio & remote <audio> on the user's first gesture (including clicks into the 3D iframe).
   useEffect(() => {
-    if (!audioBlocked || speakerMuted || !hasRemoteCallers) return;
-    const unlockOnce = () => unlockAudio();
-    document.addEventListener("pointerdown", unlockOnce, { once: true, capture: true });
-    document.addEventListener("touchend", unlockOnce, { once: true, capture: true });
-    return () => {
-      document.removeEventListener("pointerdown", unlockOnce, true);
-      document.removeEventListener("touchend", unlockOnce, true);
+    if (!live || speakerMuted) return;
+    const maybeUnlock = () => {
+      const ctx = sharedAudioCtxRef.current;
+      if (audioBlocked || !ctx || ctx.state === "suspended") {
+        playAllRemoteAudioSync();
+      }
     };
-  }, [audioBlocked, speakerMuted, hasRemoteCallers]);
+    const onBlur = () => {
+      // Fires when user clicks directly into the 3D Studio <iframe>.
+      if (document.activeElement?.tagName === "IFRAME") {
+        maybeUnlock();
+      }
+    };
+    document.addEventListener("pointerdown", maybeUnlock, { capture: true, passive: true });
+    document.addEventListener("touchend", maybeUnlock, { capture: true, passive: true });
+    document.addEventListener("keydown", maybeUnlock, { capture: true, passive: true });
+    window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("pointerdown", maybeUnlock, true);
+      document.removeEventListener("touchend", maybeUnlock, true);
+      document.removeEventListener("keydown", maybeUnlock, true);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [live, speakerMuted, audioBlocked]);
 
   return (
     <>
@@ -1687,7 +1864,7 @@ export function StudioMeet({
       ))}
 
       {/* Browser Autoplay Audio Unlock Pill */}
-      {audioBlocked && hasRemoteCallers && !speakerMuted && (
+      {audioBlocked && (hasRemoteCallers || hasRelayAudio) && !speakerMuted && (
         <div
           className={`pointer-events-none ${pos} inset-x-0 z-50 flex justify-center px-3`}
           style={{ bottom: "calc(4.85rem + env(safe-area-inset-bottom, 0px))" }}

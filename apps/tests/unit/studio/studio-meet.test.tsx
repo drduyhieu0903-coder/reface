@@ -494,4 +494,203 @@ describe("StudioMeet viewer & calling optimizations", () => {
 
     delete (FakePeerConnection.prototype as unknown as { getReceivers?: unknown }).getReceivers;
   });
+
+  it("keeps listen-only viewer RTCPeerConnection alive when rtcPeers updates until viewer leaves peers", async () => {
+    const busRef = { current: null as ((sig: { seq: number; from: string; kind: "offer" | "answer" | "candidate" | "leave"; payload: Record<string, unknown> | null }) => void) | null };
+    const onRtcSignal = vi.fn();
+    const view = render(
+      <StudioMeet
+        jobId="job-123"
+        live
+        you="c1"
+        peers={peers}
+        messages={[]}
+        rtcPeers={{}}
+        signalBusRef={busRef}
+        onSendChat={vi.fn()}
+        onRtcState={vi.fn()}
+        onRtcSignal={onRtcSignal}
+      />,
+    );
+
+    // Listen-only viewer c2 (NOT in rtcPeers) sends a recvonly offer to host c1
+    busRef.current!({ seq: 1, from: "c2", kind: "offer", payload: { type: "offer", sdp: "v=0\r\n" } });
+    await vi.waitFor(() => {
+      expect(FakePeerConnection.instances).toHaveLength(1);
+      expect(onRtcSignal).toHaveBeenCalledWith("c2", "answer", expect.objectContaining({ type: "answer" }));
+    });
+    const viewerPc = FakePeerConnection.instances[0];
+    expect(viewerPc.connectionState).not.toBe("closed");
+
+    // Host toggles mic/cam or another peer c3 joins rtcPeers — c2 is still in `peers` so c2's PC MUST stay alive!
+    view.rerender(
+      <StudioMeet
+        jobId="job-123"
+        live
+        you="c1"
+        peers={peers}
+        messages={[]}
+        rtcPeers={{ c1: { audio: true, video: false } }}
+        signalBusRef={busRef}
+        onSendChat={vi.fn()}
+        onRtcState={vi.fn()}
+        onRtcSignal={onRtcSignal}
+      />,
+    );
+    expect(viewerPc.connectionState).not.toBe("closed");
+
+    // When c2 actually leaves the room (`peers`), its PC closes cleanly.
+    view.rerender(
+      <StudioMeet
+        jobId="job-123"
+        live
+        you="c1"
+        peers={[peers[0]]}
+        messages={[]}
+        rtcPeers={{ c1: { audio: true, video: false } }}
+        signalBusRef={busRef}
+        onSendChat={vi.fn()}
+        onRtcState={vi.fn()}
+        onRtcSignal={onRtcSignal}
+      />,
+    );
+    expect(viewerPc.connectionState).toBe("closed");
+  });
+
+  it("upgrades sendonly and inactive transceivers before answering a renegotiation offer", async () => {
+    const audioTr = { direction: "sendonly", stopped: false, receiver: { track: { kind: "audio" } }, sender: { track: { kind: "audio" }, replaceTrack: async () => {} } };
+    const videoTr = { direction: "inactive", stopped: false, receiver: { track: { kind: "video" } }, sender: { track: null, replaceTrack: async () => {} } };
+    const origGetTransceivers = FakePeerConnection.prototype.getTransceivers;
+    const origCreateAnswer = FakePeerConnection.prototype.createAnswer;
+    let directionsAtAnswer: string[] = [];
+    FakePeerConnection.prototype.getTransceivers = () => [audioTr, videoTr] as unknown as never[];
+    FakePeerConnection.prototype.createAnswer = async function () {
+      directionsAtAnswer = [audioTr.direction, videoTr.direction];
+      return { type: "answer", sdp: "v=0" };
+    };
+    const busRef = { current: null as ((sig: { seq: number; from: string; kind: "offer" | "answer" | "candidate" | "leave"; payload: Record<string, unknown> | null }) => void) | null };
+
+    try {
+      render(
+        <StudioMeet
+          jobId="job-123"
+          live
+          you="c1"
+          peers={peers}
+          messages={[]}
+          rtcPeers={{}}
+          signalBusRef={busRef}
+          onSendChat={vi.fn()}
+          onRtcState={vi.fn()}
+          onRtcSignal={vi.fn()}
+        />,
+      );
+
+      busRef.current!({ seq: 1, from: "c2", kind: "offer", payload: { type: "offer", sdp: "v=0\r\n" } });
+      await vi.waitFor(() => {
+        expect(directionsAtAnswer).toEqual(["sendrecv", "recvonly"]);
+      });
+    } finally {
+      FakePeerConnection.prototype.getTransceivers = origGetTransceivers;
+      FakePeerConnection.prototype.createAnswer = origCreateAnswer;
+    }
+  });
+
+  it("broadcasts WS relay audio via '*' when P2P is not connected and avoids duplicate echo when WebRTC is live", async () => {
+    const startSpy = vi.fn();
+    let capturedProcess: ((e: { inputBuffer: { getChannelData: () => Float32Array } }) => void) | null = null;
+    class FakeAudioContext {
+      state = "running";
+      sampleRate = 16000;
+      currentTime = 1;
+      destination = {};
+      async resume() { this.state = "running"; }
+      async close() { this.state = "closed"; }
+      createGain() { return { gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() }; }
+      createMediaStreamSource() { return { connect: vi.fn(), disconnect: vi.fn() }; }
+      createAnalyser() { return { fftSize: 256, frequencyBinCount: 128, connect: vi.fn(), disconnect: vi.fn(), getByteFrequencyData: vi.fn() }; }
+      createScriptProcessor() {
+        const node = {
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+          set onaudioprocess(fn: typeof capturedProcess) { capturedProcess = fn; },
+          get onaudioprocess() { return capturedProcess; },
+        };
+        return node;
+      }
+      createBuffer(_ch: number, len: number, sr: number) {
+        return { duration: len / sr, getChannelData: () => new Float32Array(len) };
+      }
+      createBufferSource() {
+        return { buffer: null, connect: vi.fn(), start: startSpy };
+      }
+    }
+    vi.stubGlobal("AudioContext", FakeAudioContext);
+
+    const audioTrack = { id: "a1", kind: "audio", readyState: "live", enabled: true, muted: false, stop: vi.fn(), clone: () => ({ id: "a1-c", kind: "audio", stop: vi.fn() }), addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    const rAudioTrack = { id: "ra1", kind: "audio", readyState: "live", enabled: true, muted: false, stop: vi.fn(), clone: () => ({ id: "ra1-c", kind: "audio", stop: vi.fn() }), addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    class FakeMediaStream {
+      tracks: typeof audioTrack[];
+      constructor(tracks: typeof audioTrack[] = []) { this.tracks = [...tracks]; }
+      getTracks() { return this.tracks; }
+      getAudioTracks() { return this.tracks.filter((t) => t.kind === "audio"); }
+      getVideoTracks() { return []; }
+      addEventListener() {}
+      removeEventListener() {}
+    }
+    vi.stubGlobal("MediaStream", FakeMediaStream);
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockResolvedValue(new FakeMediaStream([audioTrack])) },
+    });
+
+    const onRtcRelay = vi.fn();
+    const relayRef = { current: null as ((pkt: { from: string; kind: "video" | "audio"; data: string; sr?: number }) => void) | null };
+    const busRef = { current: null as ((sig: { seq: number; from: string; kind: "offer" | "answer" | "candidate" | "leave"; payload: Record<string, unknown> | null }) => void) | null };
+
+    render(
+      <StudioMeet
+        jobId="job-123"
+        live
+        you="c1"
+        peers={peers}
+        messages={[]}
+        rtcPeers={{ c2: { audio: true, video: false } }}
+        signalBusRef={busRef}
+        relayBusRef={relayRef}
+        onSendChat={vi.fn()}
+        onRtcState={vi.fn()}
+        onRtcSignal={vi.fn()}
+        onRtcRelay={onRtcRelay}
+      />,
+    );
+
+    // 1. Receiving relay audio while P2P is NOT connected plays via AudioContext
+    const pcmBytes = new Uint8Array(8);
+    const pcmB64 = btoa(String.fromCharCode(...pcmBytes));
+    relayRef.current!({ from: "c2", kind: "audio", data: pcmB64, sr: 16000 });
+    expect(startSpy).toHaveBeenCalledTimes(1);
+
+    // 2. Host joins with mic; ICE enters reconnecting -> immediately broadcasts relay via "*"
+    await userEvent.click(screen.getByTitle("Voice (Micro)"));
+    const pc = FakePeerConnection.instances[0];
+    pc.connectionState = "disconnected";
+    pc.iceConnectionState = "disconnected";
+    pc.onconnectionstatechange?.();
+    await vi.waitFor(() => expect(capturedProcess).not.toBeNull());
+    capturedProcess!({ inputBuffer: { getChannelData: () => new Float32Array(2048) } });
+    expect(onRtcRelay).toHaveBeenCalledWith("*", "audio", expect.any(String), 16000);
+
+    // 3. Once WebRTC connects AND `<audio>` is actively playing unmuted live track, relay skips duplicate playback
+    pc.connectionState = "connected";
+    pc.iceConnectionState = "connected";
+    pc.ontrack?.({ track: rAudioTrack, streams: [new FakeMediaStream([rAudioTrack])] } as unknown as RTCTrackEvent);
+    pc.onconnectionstatechange?.();
+    await vi.waitFor(() => expect(document.querySelector("audio")).not.toBeNull());
+    const audioEl = document.querySelector("audio") as HTMLAudioElement;
+    Object.defineProperty(audioEl, "paused", { configurable: true, value: false });
+    audioEl.muted = false;
+    relayRef.current!({ from: "c2", kind: "audio", data: pcmB64, sr: 16000 });
+    expect(startSpy).toHaveBeenCalledTimes(1);
+  });
 });
