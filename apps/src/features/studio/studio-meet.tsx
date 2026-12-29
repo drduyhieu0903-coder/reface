@@ -192,6 +192,7 @@ function mediaErrorMessage(err: unknown): string {
 function RemoteAudioSink({
   conn,
   stream,
+  audioOn,
   muted,
   unlockSeq,
   registerEl,
@@ -199,6 +200,7 @@ function RemoteAudioSink({
 }: {
   conn: string;
   stream: MediaStream | null;
+  audioOn: boolean;
   muted: boolean;
   unlockSeq: number;
   registerEl: (conn: string, el: HTMLAudioElement | null) => void;
@@ -219,28 +221,45 @@ function RemoteAudioSink({
     el.setAttribute("playsinline", "");
     el.setAttribute("webkit-playsinline", "");
     el.volume = 1;
-    if (el.srcObject !== stream) {
-      el.srcObject = stream;
-    }
     el.muted = muted;
-    const tryPlay = () => {
-      if (stream && !muted) {
+
+    const getAudioTracks = () =>
+      stream ? stream.getAudioTracks().filter((t) => t.readyState !== "ended") : [];
+
+    const bindAndPlay = (forceRebind = false) => {
+      const audioTracks = getAudioTracks();
+      if (audioTracks.length === 0) {
+        if (el.srcObject) el.srcObject = null;
+        return;
+      }
+      // Attach an audio-only MediaStream so a dead/muted remote video track never stalls Firefox/Safari audio playout.
+      const prevStream = el.srcObject as MediaStream | null;
+      const prevIds = prevStream?.getAudioTracks?.().map((t) => t.id).sort().join(",") ?? "";
+      const nextIds = audioTracks.map((t) => t.id).sort().join(",");
+      if (forceRebind || !prevStream || prevIds !== nextIds || (prevStream.getVideoTracks?.().length ?? 0) > 0) {
+        el.srcObject = new MediaStream(audioTracks);
+      }
+      if (!muted) {
         const p = el.play?.();
         if (p && typeof p.catch === "function") {
           void p.catch(() => onAudioBlocked());
         }
       }
     };
-    tryPlay();
+
+    bindAndPlay(false);
     if (!stream) return;
     const tracks = stream.getAudioTracks();
-    tracks.forEach((t) => t.addEventListener("unmute", tryPlay));
-    stream.addEventListener?.("addtrack", tryPlay);
+    // On recvonly -> sendrecv renegotiation, Firefox/Safari may need a fresh srcObject bind to reset decoder playout.
+    const handleUnmute = () => bindAndPlay(true);
+    const handleAddTrack = () => bindAndPlay(true);
+    tracks.forEach((t) => t.addEventListener("unmute", handleUnmute));
+    stream.addEventListener?.("addtrack", handleAddTrack);
     return () => {
-      tracks.forEach((t) => t.removeEventListener("unmute", tryPlay));
-      stream.removeEventListener?.("addtrack", tryPlay);
+      tracks.forEach((t) => t.removeEventListener("unmute", handleUnmute));
+      stream.removeEventListener?.("addtrack", handleAddTrack);
     };
-  }, [stream, muted, unlockSeq, onAudioBlocked]);
+  }, [stream, audioOn, muted, unlockSeq, onAudioBlocked]);
 
   return (
     <audio
@@ -583,6 +602,8 @@ export function StudioMeet({
   const [unlockSeq, setUnlockSeq] = useState(0);
   const [relayReady, setRelayReady] = useState(false);
   const [hasRelayAudio, setHasRelayAudio] = useState(false);
+  const hasRelayAudioRef = useRef(false);
+  hasRelayAudioRef.current = hasRelayAudio;
 
   const localStreamRef = useRef<MediaStream | null>(null);
   const pcsRef = useRef<Record<string, RTCPeerConnection>>({});
@@ -595,6 +616,7 @@ export function StudioMeet({
   const signalChainsRef = useRef<Record<string, Promise<void>>>({});
   const pendingRelayAudioRef = useRef<Record<string, Array<{ data: string; sr: number }>>>({});
   const relayAudioTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const relayCaptureRef = useRef<{ src: MediaStreamAudioSourceNode; proc: ScriptProcessorNode; gain: GainNode } | null>(null);
   const handleSignalRef = useRef<(sig: IncomingRtcSignal) => void>(() => {});
   const liveRef = useRef(live);
   liveRef.current = live;
@@ -737,6 +759,17 @@ export function StudioMeet({
       pc.iceConnectionState === "connected" ||
       pc.iceConnectionState === "completed";
     if (!connected) return false;
+    const trs = typeof pc.getTransceivers === "function" ? pc.getTransceivers() : [];
+    if (trs.length > 0) {
+      const hasReceivingAudio = trs.some((tr) => {
+        if ((tr as { stopped?: boolean }).stopped) return false;
+        const kind = tr.receiver?.track?.kind ?? tr.sender?.track?.kind;
+        if (kind !== "audio") return false;
+        const dir = tr.currentDirection;
+        return dir === undefined || dir === "sendrecv" || dir === "recvonly";
+      });
+      if (!hasReceivingAudio) return false;
+    }
     const stream = remoteStreamsRef.current[fromConn];
     if (!stream) return false;
     const hasLiveUnmutedTrack = stream
@@ -744,7 +777,11 @@ export function StudioMeet({
       .some((t) => t.readyState === "live" && t.enabled !== false && !(t as { muted?: boolean }).muted);
     if (!hasLiveUnmutedTrack) return false;
     const el = remoteAudioElsRef.current.get(fromConn);
-    return Boolean(el && !el.paused && !el.muted);
+    if (!el || el.paused || el.muted) return false;
+    // Firefox sets RTCRtpReceiver.track.muted=false immediately even with 0 incoming RTP frames;
+    // verify actual media playout progress when real transceivers are present.
+    if (trs.length > 0 && !(el.currentTime > 0.05)) return false;
+    return true;
   }
 
   function playAllRemoteAudioSync() {
@@ -764,11 +801,15 @@ export function StudioMeet({
     });
     if (!anyBlocked) setAudioBlocked(false);
     const ctx = getSharedAudioContext();
-    if (ctx && ctx.state === "suspended") {
+    if (ctx && (ctx.state as string) !== "running") {
       void ctx.resume().then(() => {
         setAudioBlocked(false);
         flushPendingRelayAudio();
-      }).catch(() => {});
+      }).catch(() => {
+        if (hasRelayAudioRef.current || Object.keys(rtcPeersRef.current).some((c) => c !== youRef.current)) {
+          setAudioBlocked(true);
+        }
+      });
     } else if (ctx && ctx.state === "running") {
       flushPendingRelayAudio();
     }
@@ -779,7 +820,14 @@ export function StudioMeet({
     if (!AudioCtx) return null;
     if (!sharedAudioCtxRef.current || sharedAudioCtxRef.current.state === "closed") {
       try {
-        sharedAudioCtxRef.current = new AudioCtx();
+        const ctx = new AudioCtx();
+        ctx.onstatechange = () => {
+          const st = ctx.state as string;
+          if (liveRef.current && !speakerMutedRef.current && (st === "suspended" || st === "interrupted")) {
+            void ctx.resume?.().catch(() => {});
+          }
+        };
+        sharedAudioCtxRef.current = ctx;
       } catch {
         return null;
       }
@@ -845,9 +893,23 @@ export function StudioMeet({
 
   function syncReceiverTracks(remoteConn: string, pc: RTCPeerConnection, extraTracks: MediaStreamTrack[] = []) {
     const prevTracks = remoteTracksRef.current[remoteConn] ?? [];
-    const receiverTracks = typeof pc.getReceivers === "function"
-      ? pc.getReceivers().map((r) => r.track).filter((t): t is MediaStreamTrack => Boolean(t))
-      : [];
+    const extraTrackIds = new Set(extraTracks.filter(Boolean).map((t) => t.id));
+    const trs = typeof pc.getTransceivers === "function" ? pc.getTransceivers() : [];
+    const receiverTracks = trs.length > 0
+      ? trs
+          .filter((tr) => {
+            if ((tr as { stopped?: boolean }).stopped) return false;
+            const track = tr.receiver?.track;
+            if (!track) return false;
+            if (extraTrackIds.has(track.id)) return true;
+            const dir = tr.currentDirection;
+            return dir !== "sendonly" && dir !== "inactive" && dir !== "stopped";
+          })
+          .map((tr) => tr.receiver.track)
+          .filter((t): t is MediaStreamTrack => Boolean(t))
+      : (typeof pc.getReceivers === "function"
+          ? pc.getReceivers().map((r) => r.track).filter((t): t is MediaStreamTrack => Boolean(t))
+          : []);
     const byId = new Map<string, MediaStreamTrack>();
     [...prevTracks, ...receiverTracks, ...extraTracks].forEach((t) => {
       if (t && t.readyState !== "ended") byId.set(t.id, t);
@@ -1223,8 +1285,10 @@ export function StudioMeet({
     };
   }, [relayBusRef]);
 
-  // Proactive fast fallback: activate room-wide WS relay immediately if any peer failed/reconnecting,
-  // or after 2.2s if any remote participant still hasn't reached WebRTC "connected".
+  // Proactive fast fallback:
+  // - Audio WS relay runs immediately (0ms) whenever mic is ON and anyone else is in the room,
+  //   reusing the already-unlocked shared AudioContext (fixes iOS/mobile suspended capture & Firefox one-way P2P).
+  // - Video WS relay activates immediately on failed/reconnecting, or after 2.2s if any peer isn't connected.
   const remotePeerConns = useMemo(
     () => peers.filter((p) => p.conn !== you).map((p) => p.conn),
     [peers, you],
@@ -1233,9 +1297,10 @@ export function StudioMeet({
     (c) => connStatuses[c] === "failed" || connStatuses[c] === "reconnecting",
   );
   const hasUnconnectedRemotePeer = remotePeerConns.some((c) => connStatuses[c] !== "connected");
+  const audioRelayActive = Boolean(live && inCall && micOn && remotePeerConns.length > 0);
 
   useEffect(() => {
-    if (!live || !inCall || (!micOn && !camOn) || !hasUnconnectedRemotePeer) {
+    if (!live || !inCall || !camOn || !hasUnconnectedRemotePeer) {
       setRelayReady(false);
       return;
     }
@@ -1245,19 +1310,16 @@ export function StudioMeet({
     }
     const timer = setTimeout(() => setRelayReady(true), 2200);
     return () => clearTimeout(timer);
-  }, [live, inCall, micOn, camOn, hasUnconnectedRemotePeer, hasDegradedRemotePeer]);
+  }, [live, inCall, camOn, hasUnconnectedRemotePeer, hasDegradedRemotePeer]);
 
-  // Automatically broadcast local camera (compact JPEG) & mic (16kHz PCM16) over WS relay ("*")
-  // so cross-network / 5G / listen-only viewers hear & see immediately without waiting 35-45s for ICE timeout.
+  // 1. Video relay loop (~5.5 fps, 288x216 JPEG q=0.55)
   useEffect(() => {
-    if (!live || !inCall || !relayReady || !onRtcRelayRef.current) return;
+    if (!live || !inCall || !camOn || !relayReady || !onRtcRelayRef.current) return;
     let stopped = false;
-
-    // 1. Video relay loop (~5.5 fps, 288x216 JPEG q=0.55)
     let vidTimer: ReturnType<typeof setInterval> | null = null;
     let offVideo: HTMLVideoElement | null = null;
     const ls = localStreamRef.current;
-    if (camOn && ls && ls.getVideoTracks().some((t) => t.readyState === "live" && t.enabled)) {
+    if (ls && ls.getVideoTracks().some((t) => t.readyState === "live" && t.enabled)) {
       offVideo = document.createElement("video");
       offVideo.muted = true;
       offVideo.playsInline = true;
@@ -1288,53 +1350,71 @@ export function StudioMeet({
         }
       }, 180);
     }
-
-    // 2. Audio relay capture (16kHz mono PCM16, 2048-sample chunks ~128ms low latency)
-    let capCtx: AudioContext | null = null;
-    let capSrc: MediaStreamAudioSourceNode | null = null;
-    let capProc: ScriptProcessorNode | null = null;
-    let silentGain: GainNode | null = null;
-    if (micOn && ls && ls.getAudioTracks().some((t) => t.readyState === "live" && t.enabled)) {
-      try {
-        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (AudioCtx) {
-          capCtx = new AudioCtx();
-          if (capCtx.state === "suspended") void capCtx.resume().catch(() => {});
-          capSrc = capCtx.createMediaStreamSource(new MediaStream([ls.getAudioTracks()[0]]));
-          if (typeof capCtx.createScriptProcessor === "function") {
-            capProc = capCtx.createScriptProcessor(2048, 1, 1);
-            silentGain = capCtx.createGain();
-            silentGain.gain.value = 0;
-            capProc.onaudioprocess = (e) => {
-              if (stopped || !micRef.current || !onRtcRelayRef.current || !capCtx) return;
-              const pcm = e.inputBuffer.getChannelData(0);
-              const b64 = pcm16ToBase64(pcm, capCtx.sampleRate, 16000);
-              if (b64.length <= 60000) {
-                onRtcRelayRef.current("*", "audio", b64, 16000);
-              }
-            };
-            capSrc.connect(capProc);
-            capProc.connect(silentGain);
-            silentGain.connect(capCtx.destination);
-          }
-        }
-      } catch { /* ignore if audio capture restricted */ }
-    }
-
     return () => {
       stopped = true;
       if (vidTimer) clearInterval(vidTimer);
-      if (offVideo) {
-        offVideo.srcObject = null;
+      if (offVideo) offVideo.srcObject = null;
+    };
+  }, [live, inCall, camOn, relayReady, localStream]);
+
+  // 2. Audio relay capture (16kHz mono PCM16, 2048-sample chunks ~128ms) reusing the unlocked shared AudioContext
+  useEffect(() => {
+    if (!audioRelayActive || !onRtcRelayRef.current) return;
+    const ls = localStreamRef.current;
+    const audioTrack = ls?.getAudioTracks().find((t) => t.readyState === "live" && t.enabled);
+    if (!audioTrack) return;
+    let stopped = false;
+    let silentChunks = 0;
+    let capSrc: MediaStreamAudioSourceNode | null = null;
+    let capProc: ScriptProcessorNode | null = null;
+    let silentGain: GainNode | null = null;
+    try {
+      const capCtx = getSharedAudioContext();
+      if (capCtx && typeof capCtx.createScriptProcessor === "function") {
+        if ((capCtx.state as string) !== "running") {
+          void capCtx.resume?.().catch(() => {});
+        }
+        capSrc = capCtx.createMediaStreamSource(new MediaStream([audioTrack]));
+        capProc = capCtx.createScriptProcessor(2048, 1, 1);
+        silentGain = capCtx.createGain();
+        silentGain.gain.value = 0;
+        capProc.onaudioprocess = (e) => {
+          if (stopped || !micRef.current || !onRtcRelayRef.current || capCtx.state === "closed") return;
+          const pcm = e.inputBuffer.getChannelData(0);
+          let peak = 0;
+          for (let i = 0; i < pcm.length; i++) {
+            const v = Math.abs(pcm[i]);
+            if (v > peak) peak = v;
+          }
+          // Light silence gate: always transmit speech, word tails (3 chunks), and initial warmup frames.
+          if (peak >= 0.0012) {
+            silentChunks = 0;
+          } else {
+            silentChunks += 1;
+            if (silentChunks > 3) return;
+          }
+          const b64 = pcm16ToBase64(pcm, capCtx.sampleRate, 16000);
+          if (b64.length <= 60000) {
+            onRtcRelayRef.current("*", "audio", b64, 16000);
+          }
+        };
+        capSrc.connect(capProc);
+        capProc.connect(silentGain);
+        silentGain.connect(capCtx.destination);
+        relayCaptureRef.current = { src: capSrc, proc: capProc, gain: silentGain };
       }
+    } catch { /* ignore if audio capture restricted */ }
+
+    return () => {
+      stopped = true;
       try { capProc?.disconnect(); } catch { /* noop */ }
       try { capSrc?.disconnect(); } catch { /* noop */ }
       try { silentGain?.disconnect(); } catch { /* noop */ }
-      if (capCtx && capCtx.state !== "closed") {
-        try { void capCtx.close(); } catch { /* noop */ }
+      if (relayCaptureRef.current?.proc === capProc) {
+        relayCaptureRef.current = null;
       }
     };
-  }, [live, inCall, camOn, micOn, relayReady, localStream]);
+  }, [audioRelayActive, localStream]);
 
   useEffect(() => {
     if (!incomingSignal) return;
@@ -1457,6 +1537,14 @@ export function StudioMeet({
       }
       stream.getAudioTracks().forEach((t) => { t.enabled = nextAudio; });
       stream.getVideoTracks().forEach((t) => { t.enabled = nextVideo; });
+      // Re-resume shared AudioContext right after getUserMedia switches iOS AVAudioSession to PlayAndRecord.
+      const unlockedCtx = getSharedAudioContext();
+      if (unlockedCtx && (unlockedCtx.state as string) !== "running") {
+        void unlockedCtx.resume?.().then(() => {
+          setAudioBlocked(false);
+          flushPendingRelayAudio();
+        }).catch(() => {});
+      }
       localStreamRef.current = stream;
       setLocalStream(stream);
       micRef.current = nextAudio;
@@ -1509,6 +1597,13 @@ export function StudioMeet({
         }
         const vt = vs.getVideoTracks()[0];
         if (vt) {
+          const unlockedCtx = getSharedAudioContext();
+          if (unlockedCtx && (unlockedCtx.state as string) !== "running") {
+            void unlockedCtx.resume?.().then(() => {
+              setAudioBlocked(false);
+              flushPendingRelayAudio();
+            }).catch(() => {});
+          }
           // Build a fresh MediaStream reference so VideoTile re-binds srcObject and paints immediately.
           const refreshed = new MediaStream([...ls.getTracks(), vt]);
           localStreamRef.current = refreshed;
@@ -1837,11 +1932,15 @@ export function StudioMeet({
       }
     };
     document.addEventListener("pointerdown", maybeUnlock, { capture: true, passive: true });
+    document.addEventListener("pointerup", maybeUnlock, { capture: true, passive: true });
+    document.addEventListener("click", maybeUnlock, { capture: true, passive: true });
     document.addEventListener("touchend", maybeUnlock, { capture: true, passive: true });
     document.addEventListener("keydown", maybeUnlock, { capture: true, passive: true });
     window.addEventListener("blur", onBlur);
     return () => {
       document.removeEventListener("pointerdown", maybeUnlock, true);
+      document.removeEventListener("pointerup", maybeUnlock, true);
+      document.removeEventListener("click", maybeUnlock, true);
       document.removeEventListener("touchend", maybeUnlock, true);
       document.removeEventListener("keydown", maybeUnlock, true);
       window.removeEventListener("blur", onBlur);
@@ -1856,6 +1955,7 @@ export function StudioMeet({
           key={conn}
           conn={conn}
           stream={stream}
+          audioOn={Boolean(rtcPeers[conn]?.audio ?? true)}
           muted={speakerMuted}
           unlockSeq={unlockSeq}
           registerEl={registerAudioEl}

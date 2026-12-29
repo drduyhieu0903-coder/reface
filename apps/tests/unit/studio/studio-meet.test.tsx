@@ -692,5 +692,185 @@ describe("StudioMeet viewer & calling optimizations", () => {
     audioEl.muted = false;
     relayRef.current!({ from: "c2", kind: "audio", data: pcmB64, sr: 16000 });
     expect(startSpy).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
+  it("streams Viewer mic immediately over the single shared AudioContext even when one-way P2P is already connected", async () => {
+    let audioCtxConstructions = 0;
+    let capturedProcess: ((e: { inputBuffer: { getChannelData: () => Float32Array } }) => void) | null = null;
+    class FakeAudioContext {
+      state = "running";
+      sampleRate = 16000;
+      currentTime = 1;
+      destination = {};
+      onstatechange: (() => void) | null = null;
+      constructor() { audioCtxConstructions += 1; }
+      async resume() { this.state = "running"; }
+      async close() { this.state = "closed"; }
+      createGain() { return { gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() }; }
+      createMediaStreamSource() { return { connect: vi.fn(), disconnect: vi.fn() }; }
+      createAnalyser() { return { fftSize: 256, frequencyBinCount: 128, connect: vi.fn(), disconnect: vi.fn(), getByteFrequencyData: vi.fn() }; }
+      createScriptProcessor() {
+        return {
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+          set onaudioprocess(fn: typeof capturedProcess) { capturedProcess = fn; },
+          get onaudioprocess() { return capturedProcess; },
+        };
+      }
+      createBuffer(_ch: number, len: number, sr: number) {
+        return { duration: len / sr, getChannelData: () => new Float32Array(len) };
+      }
+      createBufferSource() {
+        return { buffer: null, connect: vi.fn(), start: vi.fn() };
+      }
+    }
+    vi.stubGlobal("AudioContext", FakeAudioContext);
+
+    const micTrack = { id: "g-a1", kind: "audio", readyState: "live", enabled: true, muted: false, stop: vi.fn(), clone: () => ({ id: "g-a1-c", kind: "audio", stop: vi.fn() }), addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    class FakeMediaStream {
+      tracks: typeof micTrack[];
+      constructor(tracks: typeof micTrack[] = []) { this.tracks = [...tracks]; }
+      getTracks() { return this.tracks; }
+      getAudioTracks() { return this.tracks.filter((t) => t.kind === "audio"); }
+      getVideoTracks() { return []; }
+      addEventListener() {}
+      removeEventListener() {}
+    }
+    vi.stubGlobal("MediaStream", FakeMediaStream);
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockResolvedValue(new FakeMediaStream([micTrack])) },
+    });
+
+    const onRtcRelay = vi.fn();
+    render(
+      <StudioMeet
+        jobId="job-123"
+        live
+        you="g_guest1"
+        peers={[
+          { conn: "c1", name: "Host", color: "#2563eb", role: "owner" },
+          { conn: "g_guest1", name: "Guest", color: "#10b981", role: "viewer" },
+        ]}
+        messages={[]}
+        rtcPeers={{ c1: { audio: true, video: false } }}
+        onSendChat={vi.fn()}
+        onRtcState={vi.fn()}
+        onRtcSignal={vi.fn()}
+        onRtcRelay={onRtcRelay}
+      />,
+    );
+
+    // One-way Host -> Guest P2P is already connected BEFORE guest enables Mic
+    const pc = FakePeerConnection.instances[0];
+    pc.connectionState = "connected";
+    pc.iceConnectionState = "connected";
+    pc.onconnectionstatechange?.();
+
+    await userEvent.click(screen.getByTitle("Voice (Micro)"));
+    await vi.waitFor(() => expect(capturedProcess).not.toBeNull());
+    // Must reuse the single shared AudioContext instead of spawning a second suspended context inside a timer
+    expect(audioCtxConstructions).toBe(1);
+
+    const speech = new Float32Array(2048);
+    speech[10] = 0.25;
+    capturedProcess!({ inputBuffer: { getChannelData: () => speech } });
+    expect(onRtcRelay).toHaveBeenCalledWith("*", "audio", expect.any(String), 16000);
+    vi.unstubAllGlobals();
+  });
+
+  it("binds audio-only MediaStream in RemoteAudioSink and does not suppress Viewer relay on Firefox sendonly/stalled playout", async () => {
+    const startSpy = vi.fn();
+    class FakeAudioContext {
+      state = "running";
+      sampleRate = 16000;
+      currentTime = 1;
+      destination = {};
+      onstatechange: (() => void) | null = null;
+      async resume() { this.state = "running"; }
+      async close() { this.state = "closed"; }
+      createGain() { return { gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() }; }
+      createMediaStreamSource() { return { connect: vi.fn(), disconnect: vi.fn() }; }
+      createAnalyser() { return { fftSize: 256, frequencyBinCount: 128, connect: vi.fn(), disconnect: vi.fn(), getByteFrequencyData: vi.fn() }; }
+      createBuffer(_ch: number, len: number, sr: number) {
+        return { duration: len / sr, getChannelData: () => new Float32Array(len) };
+      }
+      createBufferSource() {
+        return { buffer: null, connect: vi.fn(), start: startSpy };
+      }
+    }
+    vi.stubGlobal("AudioContext", FakeAudioContext);
+
+    const rAudio = { id: "ra-ff", kind: "audio", readyState: "live", enabled: true, muted: false, clone: () => ({ id: "ra-ff-c", kind: "audio", stop: vi.fn() }), addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    const rVideo = { id: "rv-ff", kind: "video", readyState: "live", enabled: true, muted: false, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    class FakeMediaStream {
+      tracks: Array<typeof rAudio | typeof rVideo>;
+      constructor(tracks: Array<typeof rAudio | typeof rVideo> = []) { this.tracks = [...tracks]; }
+      getTracks() { return this.tracks; }
+      getAudioTracks() { return this.tracks.filter((t) => t.kind === "audio"); }
+      getVideoTracks() { return this.tracks.filter((t) => t.kind === "video"); }
+      addEventListener() {}
+      removeEventListener() {}
+    }
+    vi.stubGlobal("MediaStream", FakeMediaStream);
+
+    const audioTr = { direction: "sendonly", currentDirection: "sendonly", stopped: false, receiver: { track: rAudio }, sender: { track: null, replaceTrack: async () => {} } };
+    const videoTr = { direction: "recvonly", currentDirection: "recvonly", stopped: false, receiver: { track: rVideo }, sender: { track: null, replaceTrack: async () => {} } };
+    const origGetTransceivers = FakePeerConnection.prototype.getTransceivers;
+    FakePeerConnection.prototype.getTransceivers = () => [audioTr, videoTr] as unknown as never[];
+    const relayRef = { current: null as ((pkt: { from: string; kind: "video" | "audio"; data: string; sr?: number }) => void) | null };
+
+    try {
+      render(
+        <StudioMeet
+          jobId="job-123"
+          live
+          you="c1"
+          peers={peers}
+          messages={[]}
+          rtcPeers={{ c2: { audio: true, video: false } }}
+          relayBusRef={relayRef}
+          onSendChat={vi.fn()}
+          onRtcState={vi.fn()}
+          onRtcSignal={vi.fn()}
+          onRtcRelay={vi.fn()}
+        />,
+      );
+
+      const pc = FakePeerConnection.instances[0];
+      pc.connectionState = "connected";
+      pc.iceConnectionState = "connected";
+      pc.ontrack?.({ track: rAudio, streams: [new FakeMediaStream([rAudio, rVideo])] } as unknown as RTCTrackEvent);
+      pc.onconnectionstatechange?.();
+
+      await vi.waitFor(() => expect(document.querySelector("audio")).not.toBeNull());
+      const audioEl = document.querySelector("audio") as HTMLAudioElement & { srcObject: FakeMediaStream | null };
+      // Audio sink MUST contain ONLY audio tracks (never a dead/muted video track)
+      expect(audioEl.srcObject?.getAudioTracks()).toHaveLength(1);
+      expect(audioEl.srcObject?.getVideoTracks()).toHaveLength(0);
+
+      Object.defineProperty(audioEl, "paused", { configurable: true, value: false });
+      Object.defineProperty(audioEl, "currentTime", { configurable: true, value: 0 });
+      audioEl.muted = false;
+      const pcmB64 = btoa(String.fromCharCode(...new Uint8Array(8)));
+
+      // 1. currentDirection is "sendonly" -> MUST play relay audio from Viewer
+      relayRef.current!({ from: "c2", kind: "audio", data: pcmB64, sr: 16000 });
+      expect(startSpy).toHaveBeenCalledTimes(1);
+
+      // 2. currentDirection upgraded to "sendrecv" but currentTime is still 0 -> MUST still play relay audio
+      audioTr.currentDirection = "sendrecv";
+      relayRef.current!({ from: "c2", kind: "audio", data: pcmB64, sr: 16000 });
+      expect(startSpy).toHaveBeenCalledTimes(2);
+
+      // 3. Real playout progress (currentTime > 0.05) -> NOW deduplicate relay audio
+      Object.defineProperty(audioEl, "currentTime", { configurable: true, value: 0.5 });
+      relayRef.current!({ from: "c2", kind: "audio", data: pcmB64, sr: 16000 });
+      expect(startSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      FakePeerConnection.prototype.getTransceivers = origGetTransceivers;
+      vi.unstubAllGlobals();
+    }
   });
 });
