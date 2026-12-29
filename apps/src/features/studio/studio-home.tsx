@@ -23,6 +23,7 @@ import { canvasesPath, type CanvasInfo, type SharedCanvas } from "@/features/stu
 import { roleText } from "@/shared/i18n/vi";
 import { tx, useLocale } from "@/shared/i18n/locale";
 import { type Job, type ModelType } from "@/shared/api/types";
+import { appPath } from "@/shared/lib/basepath";
 import { date, progressFraction, progressPercent, projectName, searchText } from "@/shared/lib/utils";
 
 const projectCollator = new Intl.Collator("vi-VN", { numeric: true });
@@ -135,7 +136,7 @@ export function StudioHomePage() {
 
       <div className="reco-modules-grid" aria-hidden="true">
         <div className="reco-module-card">
-          <img src="/brand/reco-3d.webp" alt="" width={46} height={46} className="reco-module-icon" />
+          <img src={appPath("/brand/reco-3d.webp")} alt="" width={46} height={46} className="reco-module-icon" />
           <div className="reco-module-meta">
             <span className="reco-module-tag">RECO 3D</span>
             <p className="reco-module-desc">
@@ -144,7 +145,7 @@ export function StudioHomePage() {
           </div>
         </div>
         <div className="reco-module-card">
-          <img src="/brand/reco-consult.webp" alt="" width={46} height={46} className="reco-module-icon" />
+          <img src={appPath("/brand/reco-consult.webp")} alt="" width={46} height={46} className="reco-module-icon" />
           <div className="reco-module-meta">
             <span className="reco-module-tag">RECO Consult</span>
             <p className="reco-module-desc">
@@ -153,7 +154,7 @@ export function StudioHomePage() {
           </div>
         </div>
         <div className="reco-module-card">
-          <img src="/brand/reco-connect.webp" alt="" width={46} height={46} className="reco-module-icon" />
+          <img src={appPath("/brand/reco-connect.webp")} alt="" width={46} height={46} className="reco-module-icon" />
           <div className="reco-module-meta">
             <span className="reco-module-tag">RECO Connect</span>
             <p className="reco-module-desc">

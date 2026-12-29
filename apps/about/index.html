@@ -234,5 +234,13 @@
         </article>
       </section>
     </main>
+    <script>
+      if (location.pathname === "/app/about" || location.pathname.startsWith("/app/")) {
+        document.querySelectorAll('a[href^="/"]').forEach(function (a) {
+          var h = a.getAttribute("href");
+          if (h && !h.startsWith("/app/")) a.setAttribute("href", "/app" + h);
+        });
+      }
+    </script>
   </body>
 </html>

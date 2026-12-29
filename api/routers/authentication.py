@@ -25,6 +25,10 @@ class LoginInput(BaseModel):
     password: SecretStr = Field(max_length=1024)
 
 
+def _cookie_path(request: Request) -> str:
+    return "/app/api" if request.headers.get("x-reco-basepath") == "/app" else "/api"
+
+
 @router.post("/login")
 def login(body: LoginInput, request: Request, response: Response,
           settings: Settings = Depends(get_settings)):
@@ -52,7 +56,7 @@ def login(body: LoginInput, request: Request, response: Response,
         session.add(AuthSession(user_id=user.id, token_hash=token_hash(raw_token), expires_at=expires_at))
         payload = user_payload(user)
     response.set_cookie(settings.session_cookie_name, raw_token, httponly=True,
-                        secure=settings.cookie_secure, samesite="lax", path="/api",
+                        secure=settings.cookie_secure, samesite="lax", path=_cookie_path(request),
                         max_age=settings.session_ttl_hours * 3600, expires=expires_at)
     return {"user": payload, "access_token": raw_token, "token_type": "bearer",
             "expires_at": expires_at, "csrf_token": csrf_token(raw_token)}
@@ -99,6 +103,6 @@ def logout(request: Request, principal: Principal = Depends(require_user),
         if current is not None:
             current.revoked_at = utcnow()
     response = Response(status_code=204, headers={"Cache-Control": "no-store"})
-    response.delete_cookie(settings.session_cookie_name, path="/api", httponly=True,
+    response.delete_cookie(settings.session_cookie_name, path=_cookie_path(request), httponly=True,
                            secure=settings.cookie_secure, samesite="lax")
     return response

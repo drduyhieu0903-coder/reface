@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { appPath } from "@/shared/lib/basepath";
 import {
   ArrowLeftRight,
   Check,
@@ -1840,7 +1841,7 @@ export function StudioMeet({
     setDraft("");
   }
 
-  const liveUrl = liveToken ? `${window.location.origin}/view#${liveToken}` : "";
+  const liveUrl = liveToken ? `${window.location.origin}${appPath("/view")}#${liveToken}` : "";
 
   async function openLivestream() {
     setLiveModalOpen(true);

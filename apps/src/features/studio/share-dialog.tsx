@@ -15,6 +15,7 @@ import { roleText } from "@/shared/i18n/vi";
 import { tx, useLocale } from "@/shared/i18n/locale";
 import { type ShareRole } from "@/shared/api/types";
 import { date } from "@/shared/lib/utils";
+import { appPath } from "@/shared/lib/basepath";
 
 const auditLabels: Record<string, string> = {
   get canvas_opened() { return tx("Opened canvas", "Mở canvas"); },
@@ -49,7 +50,7 @@ export function ShareDialog({ jobId, projectTitle }: { jobId: string; projectTit
   });
   const token = link.data?.token;
   const projectUrl = link.data && !link.isError ? new URL(
-    token ? `/view#${token}` : `/studio/${encodeURIComponent(jobId)}`, window.location.origin,
+    token ? `${appPath("/view")}#${token}` : appPath(`/studio/${encodeURIComponent(jobId)}`), window.location.origin,
   ).href : undefined;
   const updateLink = useMutation({
     mutationFn: (enabled: boolean) => json<PublicLink>(`${path}/public-link`, {

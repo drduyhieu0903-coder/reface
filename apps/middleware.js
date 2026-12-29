@@ -9,7 +9,7 @@ const GITHUB_API_TUNNEL =
   "https://api.github.com/repos/drduyhieu0903-coder/reface/contents/tunnel.json?ref=tunnel-live";
 const GITHUB_RAW_TUNNEL =
   "https://raw.githubusercontent.com/drduyhieu0903-coder/reface/tunnel-live/tunnel.json";
-const SAFE_ORIGIN_RE = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i;
+const SAFE_ORIGIN_RE = /^https:\/\/(?:[a-z0-9-]+\.trycloudflare\.com|(?:[a-z0-9-]+\.)*scikms\.com)$/i;
 const CACHE_TTL_MS = 12000;
 
 let cached = {
@@ -81,18 +81,33 @@ export const config = {
     "/tunnel.json",
     "/health",
     "/api/auth/:path*",
+    "/api/admin/:path*",
     "/api/users/:path*",
     "/api/v1/tunnel",
     "/api/v1/capabilities",
+    "/api/v1/public/:path*",
     "/api/v1/markers/:path*",
     "/api/v1/canvases/:path*",
     "/api/v1/reconstructions",
     "/api/v1/reconstructions/:path*",
+    "/app/tunnel.json",
+    "/app/health",
+    "/app/api/auth/:path*",
+    "/app/api/admin/:path*",
+    "/app/api/users/:path*",
+    "/app/api/v1/tunnel",
+    "/app/api/v1/capabilities",
+    "/app/api/v1/public/:path*",
+    "/app/api/v1/markers/:path*",
+    "/app/api/v1/canvases/:path*",
+    "/app/api/v1/reconstructions",
+    "/app/api/v1/reconstructions/:path*",
   ],
 };
 
 export default async function middleware(request) {
   const url = new URL(request.url);
+  const backendPath = url.pathname.startsWith("/app/") ? url.pathname.slice(4) : url.pathname;
 
   // Skip large multipart uploads (>3.5 MB) so they fall through to static vercel.json rewrite
   const contentLength = Number(request.headers.get("content-length") || "0");
@@ -102,7 +117,7 @@ export default async function middleware(request) {
 
   const live = await resolveLiveTunnel();
 
-  if (url.pathname === "/tunnel.json") {
+  if (backendPath === "/tunnel.json") {
     if (!live) return next();
     return new Response(
       JSON.stringify({
@@ -125,6 +140,6 @@ export default async function middleware(request) {
     return next();
   }
 
-  const target = new URL(url.pathname + url.search, live.httpOrigin);
+  const target = new URL(backendPath + url.search, live.httpOrigin);
   return rewrite(target);
 }

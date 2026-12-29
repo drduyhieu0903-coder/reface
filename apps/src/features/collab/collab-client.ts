@@ -1,4 +1,5 @@
 import { uuid4 } from "@/shared/lib/uuid4";
+import { appPath } from "@/shared/lib/basepath";
 import { json } from "@/shared/api/client";
 import { tx } from "@/shared/i18n/locale";
 import { applyOp, inverseOf, type ActiveModel, type ChatMessage, type ClientMessage, type LockKind, type MarkState, type Op, type Peer, type PlanItem, type PlanPhase, type PlanStatus, type Rejection, type RtcPeerState, type RtcRelayKind, type RtcSignalKind, type ServerMessage, type StudioCamera } from "@/features/collab/collab-protocol";
@@ -42,7 +43,7 @@ function isLocalHost(host: string): boolean {
 
 export async function resolveRuntimeWsOrigin(loc: Pick<Location, "protocol" | "host"> = window.location): Promise<string | null> {
   if (isLocalHost(loc.host)) return null;
-  for (const endpoint of ["/api/v1/tunnel", "/tunnel.json"]) {
+  for (const endpoint of [appPath("/api/v1/tunnel"), appPath("/tunnel.json")]) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 2500);
@@ -67,8 +68,9 @@ export async function resolveRuntimeWsOrigin(loc: Pick<Location, "protocol" | "h
 
 export function liveUrl(jobId: string, loc: Pick<Location, "protocol" | "host"> = window.location): string {
   const wsOrigin = (import.meta.env.VITE_WS_ORIGIN as string | undefined)?.trim().replace(/\/+$/, "");
-  if (wsOrigin) return `${wsOrigin}/api/v1/canvases/${encodeURIComponent(jobId)}/live`;
-  return `${loc.protocol === "https:" ? "wss" : "ws"}://${loc.host}/api/v1/canvases/${encodeURIComponent(jobId)}/live`;
+  const path = `/api/v1/canvases/${encodeURIComponent(jobId)}/live`;
+  if (wsOrigin) return `${wsOrigin}${path}`;
+  return `${loc.protocol === "https:" ? "wss" : "ws"}://${loc.host}${appPath(path)}`;
 }
 type Pending = { message: Extract<ClientMessage, { t: "op" }>; at: number; undo: boolean; sent: boolean };
 type LockResult = { token: string } | { by: Peer } | { offline: true };

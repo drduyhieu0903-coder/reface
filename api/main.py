@@ -84,10 +84,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=settings.cors_origins,
-            allow_origin_regex=r"^https://refacehidu(?:-[a-z0-9]+-hidu)?\.vercel\.app$",
+            allow_origin_regex=r"^https://(?:refacehidu(?:-[a-z0-9]+-hidu)?\.vercel\.app|(?:[a-z0-9-]+\.)?scikms\.com)$",
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-            allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "X-Studio-Base-Saved-At",
-                           "X-Canvas-Lock", "X-Canvas-Reason", "X-Canvas-Expect-Files"],
+            allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "X-Reco-Basepath",
+                           "X-Studio-Base-Saved-At", "X-Canvas-Lock", "X-Canvas-Reason", "X-Canvas-Expect-Files"],
             allow_credentials=True,
             expose_headers=["Content-Disposition",
                             "X-Studio-Source", "X-Studio-Has-Saved", "X-Studio-Saved-At", "X-Studio-Current-Saved-At",

@@ -8,6 +8,7 @@ import { LanguageToggle } from "@/shared/components/language-toggle";
 import { ThemeToggle } from "@/shared/components/theme-toggle";
 import { getLocale, tx, useLocale } from "@/shared/i18n/locale";
 import { getTheme, setTheme, useTheme } from "@/shared/theme/theme";
+import { appPath } from "@/shared/lib/basepath";
 import { Button } from "@/shared/ui/button";
 import { StudioMeet, type IncomingRtcRelay, type IncomingRtcSignal } from "@/features/studio/studio-meet";
 import {
@@ -65,13 +66,14 @@ async function resolvePublicWsUrl(): Promise<string> {
   const wsOrigin = (import.meta.env.VITE_WS_ORIGIN as string | undefined)?.trim().replace(/\/+$/, "");
   if (wsOrigin) return `${wsOrigin}/api/v1/public/canvas/live`;
   const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-  return `${scheme}//${location.host}/api/v1/public/canvas/live`;
+  return `${scheme}//${location.host}${appPath("/api/v1/public/canvas/live")}`;
 }
 
 function publicStudio(token: string, signal: AbortSignal, method: "GET" | "HEAD", modelId?: string) {
+  const basePath = appPath(publicStudioPath);
   const url = modelId && method === "GET"
-    ? `${publicStudioPath}?model_id=${encodeURIComponent(modelId)}`
-    : publicStudioPath;
+    ? `${basePath}?model_id=${encodeURIComponent(modelId)}`
+    : basePath;
   return fetch(url, {
     method, signal, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
     headers: { Authorization: `Bearer ${token}` },
@@ -416,7 +418,7 @@ function PublicCanvas({ token }: { token: string }) {
         }}
       >
         <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full border border-cyan-400/30 bg-slate-950/90 px-2.5 py-1.5 text-white shadow-xl backdrop-blur sm:gap-2 sm:px-3">
-          <img src="/brand/reco-monogram.webp" alt="RECO" width={20} height={20} className="size-5 shrink-0 object-contain" />
+          <img src={appPath("/brand/reco-monogram.webp")} alt="RECO" width={20} height={20} className="size-5 shrink-0 object-contain" />
           <h1 className="whitespace-nowrap text-xs font-bold tracking-tight text-white sm:text-sm">
             <span className="sm:hidden">{t("RECO Consult", "RECO Hội chẩn")}</span>
             <span className="hidden sm:inline">{t("RECO 3D Consultation", "Phòng hội chẩn RECO 3D")}</span>

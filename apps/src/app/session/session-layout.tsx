@@ -4,6 +4,7 @@ import { Button } from "@/shared/ui/button";
 import { Loading } from "@/shared/components/common";
 import { LanguageToggle } from "@/shared/components/language-toggle";
 import { useLocale } from "@/shared/i18n/locale";
+import { appPath } from "@/shared/lib/basepath";
 import { AuthProvider, useAuth } from "@/features/auth";
 
 /** Pathless layout `_session`: provides auth state to /login and every protected page. */
@@ -58,7 +59,7 @@ function SessionGate() {
         <section className="surface auth-panel">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <img src="/brand/reco-monogram.webp" alt="RECO" width={34} height={34} className="object-contain" />
+              <img src={appPath("/brand/reco-monogram.webp")} alt="RECO" width={34} height={34} className="object-contain" />
               <span className="font-display text-lg font-extrabold tracking-wider text-white">RECO</span>
             </div>
             <LanguageToggle variant="dark" />
@@ -84,7 +85,7 @@ function SessionGate() {
               {retrying ? t("Reconnecting…", "Đang kết nối lại…") : t("Retry now", "Thử lại ngay")}
             </Button>
             <Button variant="outline" asChild>
-              <a href="/about">{t("About RECO", "Giới thiệu RECO")}</a>
+              <a href={appPath("/about")}>{t("About RECO", "Giới thiệu RECO")}</a>
             </Button>
           </div>
         </section>

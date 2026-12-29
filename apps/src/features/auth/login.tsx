@@ -8,6 +8,7 @@ import { useLocale } from "@/shared/i18n/locale";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { ApiError } from "@/shared/api/client";
+import { appPath } from "@/shared/lib/basepath";
 import { LoginScanPanel } from "./login-scan-panel";
 
 type LoginNotice = {
@@ -63,7 +64,7 @@ export function LoginPage() {
       <section className="login-side" aria-labelledby="login-heading">
         <div className="flex items-center justify-between gap-3">
           <div className="login-brand">
-            <img src="/brand/reco-monogram.webp" alt="" width={36} height={36} className="object-contain" />
+            <img src={appPath("/brand/reco-monogram.webp")} alt="" width={36} height={36} className="object-contain" />
             <div className="leading-tight">
               <span className="block font-display text-xl font-extrabold tracking-wider text-foreground">RECO</span>
               <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
@@ -87,9 +88,9 @@ export function LoginPage() {
           </p>
           <div className="mt-4 flex flex-wrap gap-2" aria-hidden="true">
             {[
-              { icon: "/brand/reco-3d.webp", name: "RECO 3D" },
-              { icon: "/brand/reco-consult.webp", name: "RECO Consult" },
-              { icon: "/brand/reco-connect.webp", name: "RECO Connect" },
+              { icon: appPath("/brand/reco-3d.webp"), name: "RECO 3D" },
+              { icon: appPath("/brand/reco-consult.webp"), name: "RECO Consult" },
+              { icon: appPath("/brand/reco-connect.webp"), name: "RECO Connect" },
             ].map((mod) => (
               <span
                 key={mod.name}

@@ -1,5 +1,6 @@
 // Shared HTTP client: cookie auth, CSRF, abort-on-session-change, upload progress.
 import { tx } from "@/shared/i18n/locale";
+import { appPath, getAppBasepath } from "@/shared/lib/basepath";
 let csrfToken: string | null = null;
 export function setCsrfToken(value: string | null) {
   csrfToken = value;
@@ -65,7 +66,7 @@ async function resolveDirectTunnel(signal?: AbortSignal): Promise<{ httpOrigin: 
     let httpOrigin = typeof data.http_origin === "string" ? data.http_origin.trim().replace(/\/+$/, "") : "";
     if (!ticket) return null;
     if (!httpOrigin) {
-      const tRes = await fetch(`/tunnel.json?_t=${Date.now()}`, {
+      const tRes = await fetch(`${appPath("/tunnel.json")}?_t=${Date.now()}`, {
         cache: "no-store",
         credentials: "omit",
         signal,
@@ -115,7 +116,11 @@ export async function request(
     pendingRequests.delete(controller);
     init.signal?.removeEventListener("abort", externalAbort);
   };
-  let targetUrl = path;
+  const base = getAppBasepath();
+  if (base === "/app" && path.startsWith("/api/")) {
+    headers.set("X-Reco-Basepath", "/app");
+  }
+  let targetUrl = base === "/app" ? appPath(path, base) : path;
   let credentials: RequestCredentials = "include";
   if (isLargeBody) {
     const direct = await resolveDirectTunnel(controller.signal);
@@ -503,7 +508,9 @@ export async function uploadJson<T>(
         }
         const headers: Record<string, string> = {};
         if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-        return await sendXhr<T>("POST", path, body, {
+        const base = getAppBasepath();
+        if (base === "/app" && path.startsWith("/api/")) headers["X-Reco-Basepath"] = "/app";
+        return await sendXhr<T>("POST", base === "/app" ? appPath(path, base) : path, body, {
           headers,
           withCredentials: true,
           generation,
@@ -523,7 +530,9 @@ export async function uploadJson<T>(
   }
   const headers: Record<string, string> = {};
   if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-  return sendXhr<T>("POST", path, body, {
+  const base = getAppBasepath();
+  if (base === "/app" && path.startsWith("/api/")) headers["X-Reco-Basepath"] = "/app";
+  return sendXhr<T>("POST", base === "/app" ? appPath(path, base) : path, body, {
     headers,
     withCredentials: true,
     generation,
