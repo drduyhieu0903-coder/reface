@@ -42,6 +42,44 @@
     --viewport: 224 66% 6%;              /* #050C1A 3D viewport */
   }
 
+  :root.light,
+  .light {
+    color-scheme: light;
+    --background: 214 38% 97%;           /* Clinical daylight #F4F7FC */
+    --foreground: 222 47% 11%;           /* Slate ink #0F172A */
+    --card: 0 0% 100%;                   /* Pure white surface */
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+
+    --primary: 222 100% 52%;             /* RECO Electric Blue #0A54FF */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 214 32% 93%;            /* Soft cool gray-blue */
+    --secondary-foreground: 222 47% 14%;
+    --accent: 214 95% 94%;               /* Soft blue highlight */
+    --accent-foreground: 222 86% 42%;
+    --muted: 214 32% 94%;
+    --muted-foreground: 215 19% 40%;
+
+    --destructive: 356 78% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --destructive-muted: 356 85% 95%;
+
+    --border: 214 26% 85%;
+    --input: 214 24% 80%;
+    --ring: 222 100% 52%;
+
+    --scan: 204 95% 42%;
+    --scan-foreground: 0 0% 100%;
+    --signal: 204 95% 45%;
+    --signal-foreground: 0 0% 100%;
+    --success: 158 72% 34%;
+    --success-muted: 154 64% 92%;
+    --warning: 32 92% 40%;
+    --warning-muted: 40 94% 92%;
+    --viewport: 214 35% 94%;
+  }
+
   * {
     box-sizing: border-box;
     border-color: hsl(var(--border));
@@ -4061,9 +4099,9 @@ main > .studio-project:has(.studio-shell.is-focused) {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 18px;
-  padding: 10px 14px;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
   border-radius: 14px;
   border: 1px solid rgba(30, 96, 255, 0.24);
   background: linear-gradient(90deg, rgba(12, 24, 48, 0.88) 0%, rgba(15, 30, 58, 0.78) 100%);
@@ -4123,8 +4161,8 @@ main > .studio-project:has(.studio-shell.is-focused) {
 :where([data-ui]) .reco-modules-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 20px;
+  gap: 10px;
+  margin-bottom: 14px;
 }
 @media (max-width: 920px) {
   :where([data-ui]) .reco-modules-grid {
@@ -4135,8 +4173,8 @@ main > .studio-project:has(.studio-shell.is-focused) {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
+  gap: 12px;
+  padding: 10px 12px;
   border-radius: 14px;
   border: 1px solid rgba(30, 96, 255, 0.26);
   background:
@@ -4239,4 +4277,116 @@ main > .studio-project:has(.studio-shell.is-focused) {
   :where([data-ui]) .reco-case-divider {
     display: none;
   }
+}
+
+/* ==========================================================================
+   Light Mode Surface Overrides (Clinical Daylight Theme)
+   ========================================================================== */
+html.light body {
+  background-color: hsl(var(--background));
+  background-image:
+    radial-gradient(960px 520px at 14% -8%, rgba(30, 96, 255, 0.06), transparent 62%),
+    radial-gradient(780px 460px at 90% 4%, rgba(0, 180, 216, 0.05), transparent 60%);
+}
+html.light :where([data-ui]) .sidebar {
+  background: #ffffff;
+  border-right-color: #d8e2ef;
+}
+html.light :where([data-ui]) .sidebar nav > a {
+  color: #475569;
+}
+html.light :where([data-ui]) .sidebar nav > a:hover {
+  background: #f1f5fb;
+  color: #0f172a;
+}
+html.light :where([data-ui]) .sidebar .nav-active {
+  background: #e8f1ff;
+  color: #1552e8;
+}
+html.light :where([data-ui]) .brand strong {
+  color: #0f172a;
+}
+html.light :where([data-ui]) .brand-tagline {
+  color: #475569;
+}
+html.light :where([data-ui]) .reco-topbar {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: #d1dceb;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+html.light :where([data-ui]) .reco-cmd-trigger {
+  background: #f4f7fc;
+  border-color: #d4dfec;
+  color: #475569;
+}
+html.light :where([data-ui]) .reco-cmd-trigger:hover {
+  background: #eaf1fb;
+  border-color: #93b4f5;
+  color: #0f172a;
+}
+html.light :where([data-ui]) .reco-cmd-kbd {
+  background: #ffffff;
+  border-color: #cbd7e6;
+  color: #334155;
+}
+html.light :where([data-ui]) .reco-network-pill {
+  background: #e6f9f0;
+  border-color: #9ae6c5;
+  color: #065f46;
+}
+html.light :where([data-ui]) .reco-network-dot {
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
+}
+html.light :where([data-ui]) .reco-module-card {
+  background: #ffffff;
+  border-color: #d5e0ee;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+}
+html.light :where([data-ui]) .reco-module-card:hover {
+  border-color: #7ca7f9;
+}
+html.light :where([data-ui]) .reco-module-tag {
+  color: #0f172a;
+}
+html.light :where([data-ui]) .reco-module-icon {
+  filter: drop-shadow(0 3px 8px rgba(30, 96, 255, 0.14));
+}
+html.light :where([data-ui]) .studio-project-card {
+  background: #ffffff;
+  border-color: #d5e0ee;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+html.light :where([data-ui]) .studio-project-card:hover {
+  background: #ffffff;
+  border-color: #6094f8;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.10), 0 0 0 1px rgba(30, 96, 255, 0.12);
+}
+html.light :where([data-ui]) .studio-project-preview {
+  background: radial-gradient(circle at 50% 45%, #e7effa 0%, #dce6f5 100%);
+}
+html.light :where([data-ui]) .studio-project-preview::before {
+  --vf-c: rgba(30, 96, 255, 0.45);
+}
+html.light :where([data-ui]) .reco-case-banner {
+  background: #ffffff;
+  border-color: #d3dfee;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+}
+html.light :where([data-ui]) .reco-case-field > strong {
+  color: #0f172a;
+}
+html.light :where([data-ui]) .reco-case-divider {
+  background: #d8e2ef;
+}
+html.light :where([data-ui]) .login-side {
+  background: #ffffff;
+  color: #0f172a;
+}
+html.light :where([data-ui]) .login-side h1 {
+  color: #0f172a;
+}
+html.light :where([data-ui]) .login-promise,
+html.light :where([data-ui]) .login-help {
+  color: #475569;
 }

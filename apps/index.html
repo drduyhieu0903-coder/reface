@@ -26,6 +26,17 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Montserrat:wght@600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("reco.theme") === "light" ? "light" : "dark";
+          document.documentElement.classList.add(t);
+          document.documentElement.dataset.theme = t;
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.content = t === "light" ? "#F4F7FC" : "#0A1128";
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root" data-ui></div>

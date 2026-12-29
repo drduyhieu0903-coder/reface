@@ -5,7 +5,9 @@ import { useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loading } from "@/shared/components/common";
 import { LanguageToggle } from "@/shared/components/language-toggle";
+import { ThemeToggle } from "@/shared/components/theme-toggle";
 import { getLocale, tx, useLocale } from "@/shared/i18n/locale";
+import { getTheme, setTheme, useTheme } from "@/shared/theme/theme";
 import { Button } from "@/shared/ui/button";
 import { StudioMeet, type IncomingRtcRelay, type IncomingRtcSignal } from "@/features/studio/studio-meet";
 import {
@@ -95,6 +97,7 @@ function loadGuestName(): string {
 
 function PublicCanvas({ token }: { token: string }) {
   const { locale, t } = useLocale();
+  const { theme } = useTheme();
   const valid = /^[A-Za-z0-9_-]{43}$/.test(token);
   const iframe = useRef<HTMLIFrameElement>(null);
   const socketRef = useRef<WebSocket | null>(null);
@@ -187,6 +190,9 @@ function PublicCanvas({ token }: { token: string }) {
     iframe.current?.contentWindow?.postMessage({
       type: STUDIO_MESSAGES.LANG, lang: getLocale(),
     }, "*");
+    iframe.current?.contentWindow?.postMessage({
+      type: STUDIO_MESSAGES.THEME, theme: getTheme(),
+    }, "*");
     if (marks.current && !activeModelRef.current) {
       iframe.current?.contentWindow?.postMessage({
         type: STUDIO_MESSAGES.RESET, marks: [...marks.current.values()],
@@ -200,6 +206,23 @@ function PublicCanvas({ token }: { token: string }) {
       type: STUDIO_MESSAGES.LANG, lang: locale,
     }, "*");
   }, [locale]);
+
+  useEffect(() => {
+    iframe.current?.contentWindow?.postMessage({
+      type: STUDIO_MESSAGES.THEME, theme,
+    }, "*");
+  }, [theme]);
+
+  useEffect(() => {
+    const onMsg = (event: MessageEvent) => {
+      if (event.source !== iframe.current?.contentWindow || !event.data || typeof event.data !== "object") return;
+      if (event.data.type === STUDIO_MESSAGES.THEME && (event.data.theme === "light" || event.data.theme === "dark")) {
+        setTheme(event.data.theme);
+      }
+    };
+    window.addEventListener("message", onMsg);
+    return () => window.removeEventListener("message", onMsg);
+  }, []);
 
   const { data, refetch } = canvas;
   useEffect(() => {
@@ -409,6 +432,7 @@ function PublicCanvas({ token }: { token: string }) {
         </div>
 
         <div className="pointer-events-auto flex min-w-0 shrink items-center gap-1.5 rounded-full border border-slate-700/70 bg-slate-950/85 px-2 py-1 text-slate-200 shadow-xl backdrop-blur sm:gap-2 sm:px-2.5">
+          <ThemeToggle variant="dark" compact />
           <LanguageToggle variant="dark" />
           <label className="inline-flex min-h-8 min-w-0 items-center gap-1 rounded-full border border-slate-700/80 bg-slate-900/90 px-2.5 py-0.5 sm:gap-1.5 sm:py-1">
             <User size={13} className="shrink-0 text-sky-300" />

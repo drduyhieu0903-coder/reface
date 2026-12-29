@@ -74,6 +74,7 @@ export const STUDIO_MESSAGES = {
   PROJECT: "ARUCO_STUDIO_PROJECT", SAVE_RESULT: "ARUCO_STUDIO_SAVE_RESULT",
   FOCUS: "ARUCO_STUDIO_FOCUS", FOCUS_STATE: "ARUCO_STUDIO_FOCUS_STATE", KEYBOARD: "ARUCO_STUDIO_KEYBOARD",
   LANG: "ARUCO_STUDIO_LANG",
+  THEME: "ARUCO_STUDIO_THEME",
 } as const;
 
 export function applyOp(marks: ReadonlyMap<string, MarkState>, op: Op, seq: number, by: string | null): Map<string, MarkState> {

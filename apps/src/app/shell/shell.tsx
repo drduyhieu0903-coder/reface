@@ -2,6 +2,7 @@ import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { Activity, Layers3, ScanLine, Users } from "lucide-react";
 import { useAuth } from "@/features/auth";
 import { LanguageToggle } from "@/shared/components/language-toggle";
+import { ThemeToggle } from "@/shared/components/theme-toggle";
 import { useLocale } from "@/shared/i18n/locale";
 import { SidebarLayout } from "./sidebar-layout";
 import { AccountMenu } from "./account-menu";
@@ -42,23 +43,10 @@ export function Shell() {
             ))}
           </nav>
 
-          <div className="mt-6 hidden rounded-xl border border-sky-500/20 bg-slate-900/55 p-3 sm:block">
-            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
-              <img src="/brand/reco-consult.webp" alt="" width={20} height={20} className="size-5 object-contain" />
-              <span>RECO Consult</span>
-            </div>
-            <p className="mt-1 text-[11.5px] leading-relaxed text-slate-300/85">
-              {t(
-                "Open any 3D case to start live multi-doctor consultation with QR invite.",
-                "Mở ca 3D bất kỳ để hội chẩn trực tuyến kèm mã QR mời bác sĩ.",
-              )}
-            </p>
-          </div>
-
           <div className="sidebar-footer">
-            <div className="mb-2.5 flex items-center justify-between px-1">
-              <span className="text-[11px] font-medium text-slate-400">{t("Language", "Ngôn ngữ")}</span>
-              <LanguageToggle variant="dark" />
+            <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
+              <ThemeToggle variant="surface" compact />
+              <LanguageToggle variant="surface" />
             </div>
             <AccountMenu />
           </div>

@@ -1311,6 +1311,225 @@
             @media (prefers-reduced-motion: reduce) {
                 *, *::before, *::after { transition: none !important; animation: none !important; }
             }
+
+            /* =================================================================
+               Compact Toolbars & Collapsible Advanced Sections (Desktop)
+               ================================================================= */
+            @media (min-width: 561px) and (min-height: 501px) {
+                .toolbar {
+                    top: 10px; left: 10px; width: 52px; padding: 5px 4px; gap: 2px;
+                    max-height: calc(100vh - 20px);
+                }
+                .tool-btn {
+                    width: 100%; height: 35px; min-height: 35px; min-width: 0;
+                    padding: 2px 1px; gap: 1px; border-radius: 7px;
+                }
+                .tool-btn i { font-size: 16px; line-height: 16px; }
+                .tool-label { font-size: 8px; line-height: 1.05; }
+                .divider { margin: 2px 4px; }
+
+                .lighting-panel, .crop-panel, .heal-panel, .refine-panel, .settings-panel {
+                    top: 10px; left: 68px; max-height: calc(100vh - 20px);
+                    padding: 10px 12px; gap: 7px; border-radius: 12px;
+                }
+                .lighting-panel { width: 274px; }
+                .crop-panel { width: 282px; }
+                .heal-panel, .refine-panel { width: 272px; }
+                .settings-panel { width: 250px; }
+                .settings-panel .color-presets { grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 6px 0; }
+                .settings-panel .color-preset { width: 100%; height: 26px; border-radius: 6px; }
+                .setting-row { padding: 4px 0; font-size: 12px; }
+                .slider { width: 112px; }
+
+                .nav-panel {
+                    top: 10px; right: 10px; width: 138px; padding: 7px 8px; border-radius: 11px;
+                }
+                .nav-panel.collapsed { width: 124px; padding: 6px 8px; }
+                .nav-header-bar { margin-bottom: 5px; padding-bottom: 4px; gap: 4px; }
+                .nav-grid { gap: 3px; }
+                .nav-btn { padding: 5px 2px; font-size: 10.5px; }
+
+                .export-panel {
+                    bottom: 10px; right: 10px; flex-direction: row; gap: 6px;
+                }
+                .export-btn {
+                    padding: 6px 10px; font-size: 11.5px; gap: 5px; border-radius: 8px;
+                }
+                .export-btn i { font-size: 15px; }
+            }
+
+            .nav-header-actions { display: flex; align-items: center; gap: 4px; }
+            .nav-theme-btn {
+                width: 22px; height: 22px; border-radius: 6px;
+                background: var(--ink-800); border: 1px solid var(--ink-700);
+                color: var(--ink-300); cursor: pointer;
+                display: inline-flex; align-items: center; justify-content: center; padding: 0;
+                transition: background-color 120ms var(--ease), color 120ms var(--ease);
+            }
+            .nav-theme-btn:hover { background: var(--blue-600); color: #FFFFFF; border-color: var(--blue-600); }
+            .nav-theme-btn i { font-size: 14px; pointer-events: none; }
+
+            .crop-dims-bar {
+                display: flex; align-items: center; justify-content: space-between; gap: 6px;
+                padding: 5px 8px; border-radius: 8px;
+                background: rgba(0, 0, 0, 0.28); border: 1px solid var(--ink-800);
+                font-size: 10.5px; color: var(--ink-200);
+                font-family: var(--font-data); font-variant-numeric: tabular-nums;
+            }
+            .crop-dims-bar .dim-chip { display: inline-flex; align-items: center; gap: 2px; }
+            .crop-dims-bar .dim-x { color: #FF7A59; font-weight: 700; }
+            .crop-dims-bar .dim-y { color: #C8FF3E; font-weight: 700; }
+            .crop-dims-bar .dim-z { color: #A0BCFF; font-weight: 700; }
+
+            details.studio-advanced {
+                border: 1px solid var(--ink-800);
+                border-radius: 8px;
+                background: rgba(255, 255, 255, 0.03);
+                overflow: hidden;
+            }
+            details.studio-advanced > summary {
+                list-style: none;
+                display: flex; align-items: center; justify-content: space-between; gap: 6px;
+                padding: 5px 8px;
+                font-size: 11px; font-weight: 600; color: var(--ink-300);
+                cursor: pointer; user-select: none; min-height: 28px;
+            }
+            details.studio-advanced > summary::-webkit-details-marker { display: none; }
+            details.studio-advanced > summary::after {
+                content: "▾"; font-size: 10px; opacity: 0.75; transition: transform 140ms ease;
+            }
+            details.studio-advanced:not([open]) > summary::after { transform: rotate(-90deg); }
+            details.studio-advanced > summary:hover { color: var(--ink-50); background: rgba(255, 255, 255, 0.04); }
+            details.studio-advanced .studio-advanced-body {
+                display: flex; flex-direction: column; gap: 6px;
+                padding: 6px 8px 8px;
+                border-top: 1px solid var(--ink-800);
+            }
+            details.studio-advanced.nav-more { margin-top: 5px; }
+            details.studio-advanced.nav-more > summary { padding: 4px 6px; font-size: 10px; min-height: 24px; }
+            details.studio-advanced.nav-more .studio-advanced-body { padding: 5px; gap: 5px; }
+
+            /* =================================================================
+               Light Mode Theme inside 3D Studio (synced with RECO app shell)
+               ================================================================= */
+            html.studio-light {
+                --ink-50: #0F172A; --ink-200: #1E293B; --ink-300: #334155; --ink-400: #64748B;
+                --ink-500: #94A3B8; --ink-700: #CBD5E1; --ink-800: #E2E8F0; --ink-900: #F8FAFC;
+                --ink-950: #EAF0F8;
+                --blue-200: #1E3A8A; --blue-300: #1D4ED8; --blue-400: #2563EB; --blue-600: #1E60FF;
+                --blue-700: #164CE0; --blue-800: #1D4ED8; --blue-900: #DBEAFE;
+                --lime-300: #15803D; --coral-400: #C2410C; --red-400: #DC2626;
+                --surface: rgba(255, 255, 255, 0.94);
+            }
+            html.studio-light, html.studio-light body { background: #EAF0F8 !important; color: #0F172A; }
+            html.studio-light :is(.toolbar, .lighting-panel, .crop-panel, .heal-panel, .refine-panel, .settings-panel, .nav-panel) {
+                background: rgba(255, 255, 255, 0.94);
+                border-color: #CBD5E1;
+                color: #0F172A;
+                box-shadow: 0 8px 24px rgba(15, 23, 42, 0.10);
+            }
+            html.studio-light .tool-btn { color: #334155; }
+            html.studio-light .tool-btn:hover { background: #F1F5F9; color: #0F172A; }
+            html.studio-light .tool-btn:hover .tool-label { color: #0F172A; }
+            html.studio-light .tool-label { color: #475569; }
+            html.studio-light .tool-btn.active { background: #1E60FF; color: #FFFFFF; }
+            html.studio-light .tool-btn.active i,
+            html.studio-light .tool-btn.active .tool-label { color: #FFFFFF; text-shadow: none; }
+            html.studio-light .tool-btn.panel-open:not(.active) { box-shadow: inset 0 0 0 1.5px #1E60FF; }
+            html.studio-light .tool-btn.panel-open:not(.active) i { color: #1E60FF; }
+            html.studio-light .panel-header { color: #0F172A !important; border-bottom-color: #E2E8F0 !important; }
+            html.studio-light .minimize-panel-btn,
+            html.studio-light .close-panel-btn,
+            html.studio-light .nav-toggle-btn,
+            html.studio-light .nav-theme-btn {
+                background: #F1F5F9; border: 1px solid #CBD5E1; color: #334155;
+            }
+            html.studio-light .minimize-panel-btn:hover,
+            html.studio-light .nav-toggle-btn:hover,
+            html.studio-light .nav-theme-btn:hover { background: #E2E8F0; color: #0F172A; }
+            html.studio-light .close-panel-btn:hover { background: #EF4444; color: #FFFFFF; border-color: #EF4444; }
+            html.studio-light .setting-label { color: #334155 !important; }
+            html.studio-light .value-display { color: #0F172A !important; }
+            html.studio-light .slider { background: #CBD5E1; }
+            html.studio-light .light-preset-btn,
+            html.studio-light .mat-mode-btn,
+            html.studio-light .heal-mode-btn,
+            html.studio-light .refine-level-btn,
+            html.studio-light .nav-btn,
+            html.studio-light .rotate-btn {
+                background: #F1F5F9; border-color: #CBD5E1; color: #1E293B;
+            }
+            html.studio-light .light-preset-btn:hover,
+            html.studio-light .mat-mode-btn:hover,
+            html.studio-light .heal-mode-btn:hover,
+            html.studio-light .refine-level-btn:hover { background: #E2E8F0; color: #0F172A; }
+            html.studio-light .mat-swatch { border-color: rgba(15, 23, 42, 0.25); }
+            html.studio-light :is(.lighting-panel, .crop-panel, .heal-panel, .refine-panel, .settings-panel) button[style]:not([id^="btn-mode-"]) {
+                background: #F1F5F9 !important; border-color: #CBD5E1 !important; color: #0F172A !important;
+            }
+            html.studio-light :is(.crop-panel, .refine-panel) button:is([onclick="executeGeometryCrop()"], #btn-refine-apply) {
+                background: #1E60FF !important; border-color: #1E60FF !important; color: #FFFFFF !important;
+            }
+            html.studio-light .export-btn,
+            html.studio-light .export-btn.capture {
+                background: rgba(255, 255, 255, 0.94) !important; border-color: #CBD5E1; color: #0F172A;
+                box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+            }
+            html.studio-light .export-btn:hover,
+            html.studio-light .export-btn:hover.capture { background: #F1F5F9 !important; }
+            html.studio-light .export-btn.save { background: #1E60FF !important; border-color: #1E60FF; color: #FFFFFF; }
+            html.studio-light .export-btn.save:hover { background: #164CE0 !important; }
+            html.studio-light details.studio-advanced {
+                background: #F8FAFC; border-color: #CBD5E1;
+            }
+            html.studio-light details.studio-advanced > summary { color: #334155; }
+            html.studio-light details.studio-advanced > summary:hover { background: #EEF2F7; color: #0F172A; }
+            html.studio-light details.studio-advanced .studio-advanced-body { border-top-color: #E2E8F0; }
+            html.studio-light .crop-dims-bar {
+                background: #F1F5F9; border-color: #CBD5E1; color: #0F172A;
+            }
+            html.studio-light .crop-dims-bar .dim-x { color: #C2410C; }
+            html.studio-light .crop-dims-bar .dim-y { color: #15803D; }
+            html.studio-light .crop-dims-bar .dim-z { color: #1D4ED8; }
+            html.studio-light :is(.crop-panel, .lighting-panel, .heal-panel, .refine-panel, .settings-panel) [style*="rgba(0,0,0"] {
+                background: #F1F5F9 !important; color: #1E293B !important;
+            }
+            html.studio-light :is(.crop-panel, .lighting-panel, .heal-panel, .refine-panel, .settings-panel) [style*="color:#E2E6EF"],
+            html.studio-light :is(.crop-panel, .lighting-panel, .heal-panel, .refine-panel, .settings-panel) [style*="color: #E2E6EF"],
+            html.studio-light :is(.crop-panel, .lighting-panel, .heal-panel, .refine-panel, .settings-panel) [style*="color:#D0D4DC"],
+            html.studio-light :is(.crop-panel, .lighting-panel, .heal-panel, .refine-panel, .settings-panel) [style*="color: #D0D4DC"] {
+                color: #1E293B !important;
+            }
+            html.studio-light :is(.crop-panel, .lighting-panel, .heal-panel, .refine-panel, .settings-panel) [style*="color:#A0BCFF"],
+            html.studio-light :is(.crop-panel, .lighting-panel, .heal-panel, .refine-panel, .settings-panel) [style*="color: #A0BCFF"],
+            html.studio-light :is(.crop-panel, .lighting-panel, .heal-panel, .refine-panel, .settings-panel) [style*="color:#7199FF"],
+            html.studio-light :is(.crop-panel, .lighting-panel, .heal-panel, .refine-panel, .settings-panel) [style*="color: #7199FF"] {
+                color: #1D4ED8 !important;
+            }
+            html.studio-light :is(.crop-panel, .lighting-panel, .heal-panel, .refine-panel, .settings-panel) [style*="color:#C8FF3E"],
+            html.studio-light :is(.crop-panel, .lighting-panel, .heal-panel, .refine-panel, .settings-panel) [style*="color: #C8FF3E"] {
+                color: #15803D !important;
+            }
+            html.studio-light #live-scale-input,
+            html.studio-light select {
+                background: #FFFFFF !important; border-color: #CBD5E1 !important; color: #0F172A !important;
+            }
+            html.studio-light .measurement-box { background: #F1F5F9; border-color: #CBD5E1; }
+            html.studio-light .info-hud {
+                background: rgba(255, 255, 255, 0.94); color: #0F172A; border-color: #CBD5E1;
+                box-shadow: 0 4px 16px rgba(15, 23, 42, 0.10);
+            }
+            html.studio-light .floating-label {
+                background: rgba(255, 255, 255, 0.94) !important; color: #0F172A !important;
+                border-color: #CBD5E1 !important; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.10);
+            }
+            html.studio-light .label-close-btn { color: #FFFFFF; }
+            html.studio-light #aruco-note-editor { background: #FFFFFF; border-color: #CBD5E1; color: #0F172A; }
+            html.studio-light #aruco-note-editor input { background: #F8FAFC; border-color: #CBD5E1; color: #0F172A; }
+            html.studio-light .nav-header-bar { border-bottom-color: #E2E8F0; }
+            html.studio-light .nav-btn.center { background: #DBEAFE; border-color: #93C5FD; color: #1E3A8A; }
+            html.studio-light .nav-panel [style*="rgba(255,255,255,0.14)"] { background: #E2E8F0 !important; }
+            html.studio-light .divider { background: #E2E8F0; }
         </style>
     </head>
     <body>
@@ -1403,34 +1622,10 @@
                 <input type="range" id="light-contrast" class="slider" min="0.10" max="2.0" step="0.05" value="1.0" oninput="updateLightingSettings()">
                 <span class="value-display" id="val-contrast">1.0</span>
             </div>
-            <!-- Shininess / Glossiness -->
-            <div class="setting-row">
-                <span class="setting-label">Glossiness</span>
-                <input type="range" id="light-shininess" class="slider" min="0" max="30" step="1" value="0" oninput="updateLightingSettings()">
-                <span class="value-display" id="val-shininess">0</span>
-            </div>
-            <!-- Surface Smoothing -->
-            <div class="setting-row">
-                <span class="setting-label">Surface Smooth</span>
-                <label class="switch">
-                    <input type="checkbox" id="light-smooth" checked onchange="toggleSurfaceSmoothing()">
-                    <span class="toggle-slider"></span>
-                </label>
-            </div>
-            <!-- Light Temperature -->
-            <div>
-                <div class="setting-label" style="margin-bottom: 6px; font-size: 11.5px; color: #A0BCFF;">Lighting Tone</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-                    <button class="light-preset-btn active" id="btn-light-daylight" onclick="setLightPreset('daylight')">Daylight</button>
-                    <button class="light-preset-btn" id="btn-light-warm" onclick="setLightPreset('warm')">Warm Skin</button>
-                    <button class="light-preset-btn" id="btn-light-cool" onclick="setLightPreset('cool')">Cool White</button>
-                    <button class="light-preset-btn" id="btn-light-surgical" onclick="setLightPreset('surgical')">Surgical</button>
-                </div>
-            </div>
             <!-- Material Render Mode -->
-            <div style="margin-top: 4px;">
-                <div class="setting-label" style="margin-bottom: 6px; font-size: 11.5px; color: #C8FF3E;">Display Mode</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+            <div style="margin-top: 2px;">
+                <div class="setting-label" style="margin-bottom: 5px; font-size: 11px; color: #C8FF3E;">Display Mode</div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
                     <button class="mat-mode-btn active" id="btn-mode-texture" onclick="setRenderMode('texture')">Photo (UV)</button>
                     <button class="mat-mode-btn" id="btn-mode-vertexColor" onclick="setRenderMode('vertexColor')" title="Show original vertex color scan from PLY/OBJ (Facial Scan / IOS)">Scan (RGB)</button>
                     <button class="mat-mode-btn" id="btn-mode-clay" onclick="setRenderMode('clay')">CAD Clay</button>
@@ -1438,9 +1633,9 @@
                 </div>
             </div>
             <!-- CBCT Bone Color Presets -->
-            <div style="margin-top: 6px;">
-                <div class="setting-label" style="margin-bottom: 5px; font-size: 11px; color: #E8D5A8;">CBCT Bone Color</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+            <div style="margin-top: 2px;">
+                <div class="setting-label" style="margin-bottom: 4px; font-size: 11px; color: #E8D5A8;">CBCT Bone Color</div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px;">
                     <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneIvory" onclick="setRenderMode('boneIvory')" title="Natural anatomical bone color with mineral grain and socket depth"><span class="mat-swatch" style="background:linear-gradient(135deg,#EFE6D2,#D0BC95);"></span>Realistic Bone</button>
                     <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneCortical" onclick="setRenderMode('boneCortical')" title="Warm cortical bone tone for clear osteotomy planning"><span class="mat-swatch" style="background:linear-gradient(135deg,#E6CFA9,#BFA070);"></span>Warm Cortical</button>
                     <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-boneRadiology" onclick="setRenderMode('boneRadiology')" title="High-contrast X-ray tone with bright cortical edges"><span class="mat-swatch" style="background:linear-gradient(135deg,#DFE5EC,#9BA6B4);"></span>CT X-Ray</button>
@@ -1448,9 +1643,9 @@
                 </div>
             </div>
             <!-- IOS Intraoral Tooth & Gingiva Color Presets -->
-            <div style="margin-top: 6px;">
-                <div class="setting-label" style="margin-bottom: 5px; font-size: 11px; color: #F5B8B4;">IOS Tooth &amp; Gum</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+            <div style="margin-top: 2px;">
+                <div class="setting-label" style="margin-bottom: 4px; font-size: 11px; color: #F5B8B4;">IOS Tooth &amp; Gum</div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px;">
                     <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothInvisalign" onclick="setRenderMode('toothInvisalign')" title="Vascular rosy gingiva with crisp bright enamel, Invisalign style"><span class="mat-swatch" style="background:linear-gradient(135deg,#CC3F42 48%,#F7F3EA 52%);"></span>Invisalign</button>
                     <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothItero" onclick="setRenderMode('toothItero')" title="Clinical coral gingiva with warm glossy A2 enamel, iTero style"><span class="mat-swatch" style="background:linear-gradient(135deg,#B83534 48%,#EDE2CA 52%);"></span>iTero Clinical</button>
                     <button type="button" class="mat-mode-btn with-swatch" id="btn-mode-toothA2" onclick="setRenderMode('toothA2')" title="Natural Vita A2 enamel shade with realistic gloss"><span class="mat-swatch" style="background:#EAE1C9;"></span>Enamel A2</button>
@@ -1479,62 +1674,80 @@
                     </div>
                 </div>
             </div>
-                        <!-- Photographic Skin Tone & Color Tuning -->
-            <div style="margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(113, 153, 255, 0.35);">
-                <div class="setting-label" style="margin-bottom: 6px; font-size: 11.5px; color: #A0BCFF; font-weight:700; display:flex; align-items:center; gap:4px;">
-                    <i class="material-icons" style="font-size:15px; color:#A0BCFF;">palette</i> Color &amp; Skin Tone Tuning
-                </div>
-
-                <!-- Saturation / Color Richness -->
-                <div class="setting-row">
-                    <span class="setting-label" title="Boost skin vibrancy to fix washed-out 4K HDR video">Saturation</span>
-                    <input type="range" id="color-saturation" class="slider" min="0.0" max="2.5" step="0.05" value="1.0" oninput="applyTextureColorTuning()">
-                    <span class="value-display" id="val-color-saturation">1.00x</span>
-                </div>
-
-                <!-- Texture Exposure / Brightness -->
-                <div class="setting-row">
-                    <span class="setting-label" title="Adjust direct exposure of the skin texture">Exposure</span>
-                    <input type="range" id="color-exposure" class="slider" min="0.5" max="1.8" step="0.02" value="1.0" oninput="applyTextureColorTuning()">
-                    <span class="value-display" id="val-color-exposure">1.00x</span>
-                </div>
-
-                <!-- Texture Contrast -->
-                <div class="setting-row">
-                    <span class="setting-label" title="Adjust skin texture and anatomical crease contrast">Texture Contrast</span>
-                    <input type="range" id="color-contrast" class="slider" min="0.5" max="1.8" step="0.02" value="1.0" oninput="applyTextureColorTuning()">
-                    <span class="value-display" id="val-color-contrast">1.00x</span>
-                </div>
-
-                <!-- Skin Warmth / Temperature -->
-                <div class="setting-row">
-                    <span class="setting-label" title="Move right for warmer rosy tone (+), left to cool down red (-)">Warmth</span>
-                    <input type="range" id="color-warmth" class="slider" min="-50" max="50" step="1" value="0" oninput="applyTextureColorTuning()">
-                    <span class="value-display" id="val-color-warmth">0</span>
-                </div>
-
-                <!-- Tint / Rosy Balance -->
-                <div class="setting-row">
-                    <span class="setting-label" title="Balance magenta/green tint to neutralize yellow cast from iPhone 4K video">Rosy Tint</span>
-                    <input type="range" id="color-tint" class="slider" min="-50" max="50" step="1" value="0" oninput="applyTextureColorTuning()">
-                    <span class="value-display" id="val-color-tint">0</span>
-                </div>
-
-                <!-- Quick Presets -->
-                <div style="margin-top: 6px;">
-                    <div class="setting-label" style="margin-bottom: 5px; font-size: 11px; color: #A0BCFF;">Quick Color Presets:</div>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
-                        <button type="button" class="light-preset-btn" onclick="setColorPreset('baby')" title="Restore natural rosy skin tone from pale 4K HDR video">Rosy Natural</button>
-                        <button type="button" class="light-preset-btn" onclick="setColorPreset('warm')" title="Natural warm skin tone">Warm Tone</button>
-                        <button type="button" class="light-preset-btn" onclick="setColorPreset('vivid')" title="Boost contrast and clarity">Vivid &amp; Crisp</button>
-                        <button type="button" class="light-preset-btn" onclick="setColorPreset('neutral')" title="Restore original color">Original</button>
+            <!-- Collapsible Advanced Lighting & Skin Tone -->
+            <details class="studio-advanced">
+                <summary>Skin tone &amp; lighting tuning</summary>
+                <div class="studio-advanced-body">
+                    <!-- Shininess / Glossiness -->
+                    <div class="setting-row">
+                        <span class="setting-label">Glossiness</span>
+                        <input type="range" id="light-shininess" class="slider" min="0" max="30" step="1" value="0" oninput="updateLightingSettings()">
+                        <span class="value-display" id="val-shininess">0</span>
+                    </div>
+                    <!-- Surface Smoothing -->
+                    <div class="setting-row">
+                        <span class="setting-label">Surface Smooth</span>
+                        <label class="switch">
+                            <input type="checkbox" id="light-smooth" checked onchange="toggleSurfaceSmoothing()">
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                    <!-- Light Temperature -->
+                    <div>
+                        <div class="setting-label" style="margin-bottom: 5px; font-size: 11px; color: #A0BCFF;">Lighting Tone</div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                            <button class="light-preset-btn active" id="btn-light-daylight" onclick="setLightPreset('daylight')">Daylight</button>
+                            <button class="light-preset-btn" id="btn-light-warm" onclick="setLightPreset('warm')">Warm Skin</button>
+                            <button class="light-preset-btn" id="btn-light-cool" onclick="setLightPreset('cool')">Cool White</button>
+                            <button class="light-preset-btn" id="btn-light-surgical" onclick="setLightPreset('surgical')">Surgical</button>
+                        </div>
+                    </div>
+                    <!-- Photographic Skin Tone & Color Tuning -->
+                    <div style="padding-top: 4px; border-top: 1px dashed rgba(113, 153, 255, 0.3);">
+                        <div class="setting-label" style="margin-bottom: 4px; font-size: 11px; color: #A0BCFF; font-weight:700; display:flex; align-items:center; gap:4px;">
+                            <i class="material-icons" style="font-size:14px; color:#A0BCFF;">palette</i> Color &amp; Skin Tone Tuning
+                        </div>
+                        <div class="setting-row">
+                            <span class="setting-label" title="Boost skin vibrancy to fix washed-out 4K HDR video">Saturation</span>
+                            <input type="range" id="color-saturation" class="slider" min="0.0" max="2.5" step="0.05" value="1.0" oninput="applyTextureColorTuning()">
+                            <span class="value-display" id="val-color-saturation">1.00x</span>
+                        </div>
+                        <div class="setting-row">
+                            <span class="setting-label" title="Adjust direct exposure of the skin texture">Exposure</span>
+                            <input type="range" id="color-exposure" class="slider" min="0.5" max="1.8" step="0.02" value="1.0" oninput="applyTextureColorTuning()">
+                            <span class="value-display" id="val-color-exposure">1.00x</span>
+                        </div>
+                        <div class="setting-row">
+                            <span class="setting-label" title="Adjust skin texture and anatomical crease contrast">Texture Contrast</span>
+                            <input type="range" id="color-contrast" class="slider" min="0.5" max="1.8" step="0.02" value="1.0" oninput="applyTextureColorTuning()">
+                            <span class="value-display" id="val-color-contrast">1.00x</span>
+                        </div>
+                        <div class="setting-row">
+                            <span class="setting-label" title="Move right for warmer rosy tone (+), left to cool down red (-)">Warmth</span>
+                            <input type="range" id="color-warmth" class="slider" min="-50" max="50" step="1" value="0" oninput="applyTextureColorTuning()">
+                            <span class="value-display" id="val-color-warmth">0</span>
+                        </div>
+                        <div class="setting-row">
+                            <span class="setting-label" title="Balance magenta/green tint to neutralize yellow cast from iPhone 4K video">Rosy Tint</span>
+                            <input type="range" id="color-tint" class="slider" min="-50" max="50" step="1" value="0" oninput="applyTextureColorTuning()">
+                            <span class="value-display" id="val-color-tint">0</span>
+                        </div>
+                        <div style="margin-top: 4px;">
+                            <div class="setting-label" style="margin-bottom: 4px; font-size: 10.5px; color: #A0BCFF;">Quick Color Presets:</div>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px;">
+                                <button type="button" class="light-preset-btn" onclick="setColorPreset('baby')" title="Restore natural rosy skin tone from pale 4K HDR video">Rosy Natural</button>
+                                <button type="button" class="light-preset-btn" onclick="setColorPreset('warm')" title="Natural warm skin tone">Warm Tone</button>
+                                <button type="button" class="light-preset-btn" onclick="setColorPreset('vivid')" title="Boost contrast and clarity">Vivid &amp; Crisp</button>
+                                <button type="button" class="light-preset-btn" onclick="setColorPreset('neutral')" title="Restore original color">Original</button>
+                            </div>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </details>
 
             <!-- Reset button -->
-            <div style="margin-top: 8px; text-align: center;">
-                <button onclick="resetLightingSettings()" style="width: 100%; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #E2E6EF; border-radius: 8px; padding: 6px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: all 0.2s;">
+            <div style="margin-top: 2px; text-align: center;">
+                <button onclick="resetLightingSettings()" style="width: 100%; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #E2E6EF; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 600; cursor: pointer; transition: all 0.2s;">
                     Reset Clinical Defaults
                 </button>
             </div>
@@ -1550,27 +1763,12 @@
                     <button type="button" class="close-panel-btn" onclick="toggleCropPanel()" title="Close">×</button>
                 </div>
             </div>
-            <!-- Quick Instructions -->
-            <div style="font-size: 11px; color: #9EA1A9; line-height: 1.4; background: rgba(0,0,0,0.3); padding: 5px 8px; border-radius: 6px; border-left: 3px solid #7199FF;">
-                <b>Drag the 6 3D handles</b> on the model to crop, or fine-tune millimeter bounds below:
-            </div>
-            <!-- Real-time Metric Bounding Box Info -->
-            <div style="background: rgba(20, 24, 33, 0.85); border: 1px solid rgba(113, 153, 255, 0.4); border-radius: 8px; padding: 7px 9px; font-size: 11px;">
-                <div style="display:flex; justify-content:space-between; color:#A0BCFF; font-weight:700; margin-bottom:4px;">
-                    <span>3D Crop Box Size:</span>
-                    <span id="crop-box-vol">0 cm³</span>
-                </div>
-                <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; color:#E2E6EF; font-size:10.5px; text-align:center;">
-                    <div style="background:rgba(255, 122, 89,0.18); border:1px solid rgba(255, 122, 89,0.45); border-radius:4px; padding:3px 2px;">
-                        <span style="color:#FF7A59; font-weight:700;">Width (X)</span><br><b id="val-box-w">0 mm</b>
-                    </div>
-                    <div style="background:rgba(200, 255, 62,0.18); border:1px solid rgba(200, 255, 62,0.45); border-radius:4px; padding:3px 2px;">
-                        <span style="color:#C8FF3E; font-weight:700;">Height (Y)</span><br><b id="val-box-h">0 mm</b>
-                    </div>
-                    <div style="background:rgba(113, 153, 255,0.18); border:1px solid rgba(113, 153, 255,0.45); border-radius:4px; padding:3px 2px;">
-                        <span style="color:#A0BCFF; font-weight:700;">Depth (Z)</span><br><b id="val-box-d">0 mm</b>
-                    </div>
-                </div>
+            <!-- Compact Single-Line Bounding Box Dimensions -->
+            <div class="crop-dims-bar" title="Drag the 6 3D handles on the model to crop">
+                <span class="dim-chip"><span class="dim-x">X</span><b id="val-box-w">0 mm</b></span>
+                <span class="dim-chip"><span class="dim-y">Y</span><b id="val-box-h">0 mm</b></span>
+                <span class="dim-chip"><span class="dim-z">Z</span><b id="val-box-d">0 mm</b></span>
+                <span id="crop-box-vol" style="opacity:0.8;">0 cm³</span>
             </div>
             <!-- Quick Presets -->
             <div>
@@ -1582,107 +1780,108 @@
                     <button type="button" class="light-preset-btn" onclick="applyCropPreset('full')">Full 100%</button>
                 </div>
             </div>
-            <!-- 6-Plane Controls Grouped by Axis -->
-            <div style="display:flex; flex-direction:column; gap:5px;">
-                <!-- TRỤC X: Trái - Phải -->
-                <div style="background:rgba(255, 122, 89,0.08); border:1px solid rgba(255, 122, 89,0.3); border-radius:6px; padding:5px 7px;">
-                    <div style="color:#FF7A59; font-weight:700; font-size:10.5px; margin-bottom:2px; display:flex; justify-content:space-between;">
-                        <span>🔴 X AXIS (LEFT ↔ RIGHT)</span>
-                        <span id="crop-x-range-display">0 ~ 0 mm</span>
-                    </div>
-                    <div class="setting-row" style="padding:1px 0;">
-                        <span class="setting-label" style="font-size:10.5px;">← X-Min (Left)</span>
-                        <input type="range" id="crop-x-min" class="slider" min="-150" max="0" step="0.5" value="-100" oninput="onCropGizmoSliderChange()">
-                        <span class="value-display" id="val-crop-x-min">-0 mm</span>
-                    </div>
-                    <div class="setting-row" style="padding:1px 0;">
-                        <span class="setting-label" style="font-size:10.5px;">X-Max (Right) →</span>
-                        <input type="range" id="crop-x-max" class="slider" min="0" max="150" step="0.5" value="100" oninput="onCropGizmoSliderChange()">
-                        <span class="value-display" id="val-crop-x-max">+0 mm</span>
-                    </div>
-                </div>
-                <!-- TRỤC Y: Cổ - Đỉnh Trán -->
-                <div style="background:rgba(200, 255, 62,0.08); border:1px solid rgba(200, 255, 62,0.3); border-radius:6px; padding:5px 7px;">
-                    <div style="color:#C8FF3E; font-weight:700; font-size:10.5px; margin-bottom:2px; display:flex; justify-content:space-between;">
-                        <span>🟢 Y AXIS (NECK ↔ TOP)</span>
-                        <span id="crop-y-range-display">0 ~ 0 mm</span>
-                    </div>
-                    <div class="setting-row" style="padding:1px 0;">
-                        <span class="setting-label" style="font-size:10.5px;">↓ Y-Min (Neck / Chin)</span>
-                        <input type="range" id="crop-y-min" class="slider" min="-150" max="0" step="0.5" value="-100" oninput="onCropGizmoSliderChange()">
-                        <span class="value-display" id="val-crop-y-min">-0 mm</span>
-                    </div>
-                    <div class="setting-row" style="padding:1px 0;">
-                        <span class="setting-label" style="font-size:10.5px;">Y-Max (Forehead) ↑</span>
-                        <input type="range" id="crop-y-max" class="slider" min="0" max="150" step="0.5" value="100" oninput="onCropGizmoSliderChange()">
-                        <span class="value-display" id="val-crop-y-max">+0 mm</span>
-                    </div>
-                </div>
-                <!-- TRỤC Z: Sau Gáy - Đỉnh Mũi -->
-                <div style="background:rgba(113, 153, 255,0.08); border:1px solid rgba(113, 153, 255,0.3); border-radius:6px; padding:5px 7px;">
-                    <div style="color:#A0BCFF; font-weight:700; font-size:10.5px; margin-bottom:2px; display:flex; justify-content:space-between;">
-                        <span>🔵 Z AXIS (BACK ↔ NOSE)</span>
-                        <span id="crop-z-range-display">0 ~ 0 mm</span>
-                    </div>
-                    <div class="setting-row" style="padding:1px 0;">
-                        <span class="setting-label" style="font-size:10.5px;">↙ Z-Min (Back)</span>
-                        <input type="range" id="crop-z-min" class="slider" min="-150" max="0" step="0.5" value="-100" oninput="onCropGizmoSliderChange()">
-                        <span class="value-display" id="val-crop-z-min">-0 mm</span>
-                    </div>
-                    <div class="setting-row" style="padding:1px 0;">
-                        <span class="setting-label" style="font-size:10.5px;">Z-Max (Front / Nose) ↗</span>
-                        <input type="range" id="crop-z-max" class="slider" min="0" max="150" step="0.5" value="100" oninput="onCropGizmoSliderChange()">
-                        <span class="value-display" id="val-crop-z-max">+0 mm</span>
-                    </div>
-                </div>
-            </div>
-            <!-- Display & Peeling Options -->
-            <div style="background:rgba(0,0,0,0.25); border-radius:6px; padding:5px 7px; font-size:10.5px; display:flex; flex-direction:column; gap:3px;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span>Show 3D Crop Box</span>
-                    <input type="checkbox" id="crop-show-box" checked onchange="toggleCropBoxVisibility(this.checked)">
-                </div>
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span>Show 6 Drag Handles</span>
-                    <input type="checkbox" id="crop-show-handles" checked onchange="toggleCropHandlesVisibility(this.checked)">
-                </div>
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span>Live Crop Preview</span>
-                    <input type="checkbox" id="crop-live-preview" checked onchange="toggleCropLivePreview(this.checked)">
-                </div>
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span>Peel Rough Rim</span>
-                    <select id="crop-peel-loops" style="background:#252932; color:#fff; border:1px solid #3B404A; border-radius:4px; padding:1px 3px; font-size:10.5px;" onchange="onCropGizmoSliderChange()">
-                        <option value="0">0 (No peel)</option>
-                        <option value="1">1 loop (Light)</option>
-                        <option value="2" selected>2 loops (VSP)</option>
-                        <option value="3">3 loops (Deep)</option>
-                    </select>
-                </div>
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span>Smooth Cut (Anti-Jagged)</span>
-                    <input type="checkbox" id="crop-anti-jagged" checked title="Exact anatomical plane cut to eliminate jagged edges">
-                </div>
-            </div>
-<!-- Action Buttons -->
-            <div style="display:flex; flex-direction:column; gap:5px; margin-top:3px;">
-                <button type="button" onclick="executeGeometryCrop()" style="width:100%; background:#2349F0; border:1px solid #A0BCFF; color:#ffffff; border-radius:7px; padding:8px 10px; font-size:11.5px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px; box-shadow:0 2px 8px rgba(217,119,6,0.5);">
-                    <i class="material-icons" style="font-size:17px;">content_cut</i> Apply Geometry Crop
+            <!-- Action Buttons -->
+            <div style="display:flex; flex-direction:column; gap:4px;">
+                <button type="button" onclick="executeGeometryCrop()" style="width:100%; background:#2349F0; border:1px solid #A0BCFF; color:#ffffff; border-radius:7px; padding:7px 10px; font-size:11.5px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px;">
+                    <i class="material-icons" style="font-size:16px;">content_cut</i> Apply Geometry Crop
                 </button>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px;">
-                    <button type="button" onclick="invertCropSelection()" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:#D0D4DC; border-radius:6px; padding:5px; font-size:10.5px; font-weight:600; cursor:pointer;">
+                <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:4px;">
+                    <button type="button" onclick="invertCropSelection()" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:#D0D4DC; border-radius:6px; padding:5px 4px; font-size:10px; font-weight:600; cursor:pointer;">
                         Invert
                     </button>
-                    <button type="button" onclick="restoreOriginalFullMesh()" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:#D0D4DC; border-radius:6px; padding:5px; font-size:10.5px; font-weight:600; cursor:pointer;">
-                        ↩️ Restore Original
+                    <button type="button" onclick="restoreOriginalFullMesh()" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:#D0D4DC; border-radius:6px; padding:5px 4px; font-size:10px; font-weight:600; cursor:pointer;">
+                        ↩ Reset
                     </button>
-                </div>
-                <div style="display:grid; grid-template-columns:1fr; gap:5px;">
-                    <button type="button" onclick="downloadCurrentCroppedOBJ()" style="background:rgba(200, 255, 62,0.2); border:1px solid #C8FF3E; color:#C8FF3E; border-radius:6px; padding:5px; font-size:11px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
-                        <i class="material-icons" style="font-size:16px;">download</i> Download (.OBJ)
+                    <button type="button" onclick="downloadCurrentCroppedOBJ()" style="background:rgba(200, 255, 62,0.2); border:1px solid #C8FF3E; color:#C8FF3E; border-radius:6px; padding:5px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:2px;">
+                        <i class="material-icons" style="font-size:13px;">download</i> OBJ
                     </button>
                 </div>
             </div>
+            <!-- Collapsible Fine-Tune Axis Sliders & Options -->
+            <details class="studio-advanced">
+                <summary>Fine-tune bounds &amp; options</summary>
+                <div class="studio-advanced-body">
+                    <!-- TRỤC X: Trái - Phải -->
+                    <div style="background:rgba(255, 122, 89,0.08); border:1px solid rgba(255, 122, 89,0.3); border-radius:6px; padding:5px 7px;">
+                        <div style="color:#FF7A59; font-weight:700; font-size:10px; margin-bottom:2px; display:flex; justify-content:space-between;">
+                            <span>X (L ↔ R)</span>
+                            <span id="crop-x-range-display">0 ~ 0 mm</span>
+                        </div>
+                        <div class="setting-row" style="padding:1px 0;">
+                            <span class="setting-label" style="font-size:10px;">X-Min</span>
+                            <input type="range" id="crop-x-min" class="slider" min="-150" max="0" step="0.5" value="-100" oninput="onCropGizmoSliderChange()">
+                            <span class="value-display" id="val-crop-x-min">-0 mm</span>
+                        </div>
+                        <div class="setting-row" style="padding:1px 0;">
+                            <span class="setting-label" style="font-size:10px;">X-Max</span>
+                            <input type="range" id="crop-x-max" class="slider" min="0" max="150" step="0.5" value="100" oninput="onCropGizmoSliderChange()">
+                            <span class="value-display" id="val-crop-x-max">+0 mm</span>
+                        </div>
+                    </div>
+                    <!-- TRỤC Y: Cổ - Đỉnh Trán -->
+                    <div style="background:rgba(200, 255, 62,0.08); border:1px solid rgba(200, 255, 62,0.3); border-radius:6px; padding:5px 7px;">
+                        <div style="color:#C8FF3E; font-weight:700; font-size:10px; margin-bottom:2px; display:flex; justify-content:space-between;">
+                            <span>Y (Neck ↔ Top)</span>
+                            <span id="crop-y-range-display">0 ~ 0 mm</span>
+                        </div>
+                        <div class="setting-row" style="padding:1px 0;">
+                            <span class="setting-label" style="font-size:10px;">Y-Min</span>
+                            <input type="range" id="crop-y-min" class="slider" min="-150" max="0" step="0.5" value="-100" oninput="onCropGizmoSliderChange()">
+                            <span class="value-display" id="val-crop-y-min">-0 mm</span>
+                        </div>
+                        <div class="setting-row" style="padding:1px 0;">
+                            <span class="setting-label" style="font-size:10px;">Y-Max</span>
+                            <input type="range" id="crop-y-max" class="slider" min="0" max="150" step="0.5" value="100" oninput="onCropGizmoSliderChange()">
+                            <span class="value-display" id="val-crop-y-max">+0 mm</span>
+                        </div>
+                    </div>
+                    <!-- TRỤC Z: Sau Gáy - Đỉnh Mũi -->
+                    <div style="background:rgba(113, 153, 255,0.08); border:1px solid rgba(113, 153, 255,0.3); border-radius:6px; padding:5px 7px;">
+                        <div style="color:#A0BCFF; font-weight:700; font-size:10px; margin-bottom:2px; display:flex; justify-content:space-between;">
+                            <span>Z (Back ↔ Nose)</span>
+                            <span id="crop-z-range-display">0 ~ 0 mm</span>
+                        </div>
+                        <div class="setting-row" style="padding:1px 0;">
+                            <span class="setting-label" style="font-size:10px;">Z-Min</span>
+                            <input type="range" id="crop-z-min" class="slider" min="-150" max="0" step="0.5" value="-100" oninput="onCropGizmoSliderChange()">
+                            <span class="value-display" id="val-crop-z-min">-0 mm</span>
+                        </div>
+                        <div class="setting-row" style="padding:1px 0;">
+                            <span class="setting-label" style="font-size:10px;">Z-Max</span>
+                            <input type="range" id="crop-z-max" class="slider" min="0" max="150" step="0.5" value="100" oninput="onCropGizmoSliderChange()">
+                            <span class="value-display" id="val-crop-z-max">+0 mm</span>
+                        </div>
+                    </div>
+                    <!-- Display & Peeling Options -->
+                    <div style="background:rgba(0,0,0,0.22); border-radius:6px; padding:5px 7px; font-size:10.5px; display:flex; flex-direction:column; gap:4px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span>Show 3D Crop Box</span>
+                            <input type="checkbox" id="crop-show-box" checked onchange="toggleCropBoxVisibility(this.checked)">
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span>Show 6 Drag Handles</span>
+                            <input type="checkbox" id="crop-show-handles" checked onchange="toggleCropHandlesVisibility(this.checked)">
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span>Live Crop Preview</span>
+                            <input type="checkbox" id="crop-live-preview" checked onchange="toggleCropLivePreview(this.checked)">
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span>Peel Rough Rim</span>
+                            <select id="crop-peel-loops" style="background:#252932; color:#fff; border:1px solid #3B404A; border-radius:4px; padding:1px 3px; font-size:10.5px;" onchange="onCropGizmoSliderChange()">
+                                <option value="0">0 (No peel)</option>
+                                <option value="1">1 loop (Light)</option>
+                                <option value="2" selected>2 loops (VSP)</option>
+                                <option value="3">3 loops (Deep)</option>
+                            </select>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span>Smooth Cut (Anti-Jagged)</span>
+                            <input type="checkbox" id="crop-anti-jagged" checked title="Exact anatomical plane cut to eliminate jagged edges">
+                        </div>
+                    </div>
+                </div>
+            </details>
             <div id="crop-status-msg" style="font-size:10.5px; color:#C8FF3E; margin-top:2px; text-align:center; display:none;"></div>
         </div>
         <!-- 3D PHOTOSHOP HEALING BRUSH STUDIO PANEL -->
@@ -1733,41 +1932,43 @@
             </div>
             <!-- Brush Size (Radius) Slider -->
             <div class="setting-row" style="padding: 3px 0;">
-                <span class="setting-label" style="font-size: 11.5px; color: #E2E6EF;">⭕ Brush Size:</span>
-                <input type="range" id="heal-radius" class="slider" min="5" max="55" step="1" value="18" oninput="onHealParamChange()" style="flex:1; margin: 0 10px;">
-                <span class="value-display" id="val-heal-radius" style="min-width: 45px; text-align:right; font-weight:700; color:#7199FF;">18 mm</span>
-            </div>
-            <!-- Hardness Slider (Photoshop Hardness) -->
-            <div class="setting-row" style="padding: 3px 0;">
-                <span class="setting-label" style="font-size: 11.5px; color: #E2E6EF;">Hardness:</span>
-                <input type="range" id="heal-hardness" class="slider" min="0" max="100" step="5" value="35" oninput="onHealParamChange()" style="flex:1; margin: 0 10px;">
-                <span class="value-display" id="val-heal-hardness" style="min-width: 45px; text-align:right; font-weight:700; color:#7199FF;">35%</span>
-            </div>
-            <!-- Strength / Flow Slider -->
-            <div class="setting-row" style="padding: 3px 0;">
-                <span class="setting-label" style="font-size: 11.5px; color: #E2E6EF;">Flow:</span>
-                <input type="range" id="heal-strength" class="slider" min="10" max="100" step="5" value="85" oninput="onHealParamChange()" style="flex:1; margin: 0 10px;">
-                <span class="value-display" id="val-heal-strength" style="min-width: 45px; text-align:right; font-weight:700; color:#7199FF;">85%</span>
+                <span class="setting-label" style="font-size: 11.5px; color: #E2E6EF;">Brush Size:</span>
+                <input type="range" id="heal-radius" class="slider" min="5" max="55" step="1" value="18" oninput="onHealParamChange()" style="flex:1; margin: 0 8px;">
+                <span class="value-display" id="val-heal-radius" style="min-width: 42px; text-align:right; font-weight:700; color:#7199FF;">18 mm</span>
             </div>
             <!-- Action Buttons: Undo & Reset -->
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px;">
-                <button type="button" id="btn-heal-undo" onclick="undoHeal()" style="background: rgba(255, 122, 89, 0.2); border: 1px solid rgba(255, 122, 89, 0.4); color: #D0D4DC; border-radius: 8px; padding: 7px; font-size: 11px; font-weight: 600; cursor: pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
-                    <i class="material-icons" style="font-size:15px;">undo</i> Undo (Ctrl+Z)
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                <button type="button" id="btn-heal-undo" onclick="undoHeal()" style="background: rgba(255, 122, 89, 0.2); border: 1px solid rgba(255, 122, 89, 0.4); color: #D0D4DC; border-radius: 7px; padding: 6px; font-size: 11px; font-weight: 600; cursor: pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
+                    <i class="material-icons" style="font-size:14px;">undo</i> Undo
                 </button>
-                <button type="button" onclick="resetHealModifications()" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: #D0D4DC; border-radius: 8px; padding: 7px; font-size: 11px; font-weight: 600; cursor: pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
-                    <i class="material-icons" style="font-size:15px;">restart_alt</i> Reset Original
-                </button>
-            </div>
-
-            <!-- Export / Download Section -->
-            <div style="margin-top: 5px; border-top: 1px dashed rgba(113, 153, 255, 0.3); padding-top: 7px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-                <button type="button" onclick="downloadHealedTexture()" style="background: rgba(200, 255, 62, 0.25); border: 1px solid #C8FF3E; color: #C8FF3E; border-radius: 8px; padding: 7px; font-size: 11px; font-weight: 600; cursor: pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
-                    <i class="material-icons" style="font-size:15px;">image</i> Texture (.png)
-                </button>
-                <button type="button" onclick="downloadHealedOBJ()" style="background: rgba(113, 153, 255, 0.25); border: 1px solid #7199FF; color: #E2E6EF; border-radius: 8px; padding: 7px; font-size: 11px; font-weight: 600; cursor: pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
-                    <i class="material-icons" style="font-size:15px;">view_in_ar</i> Model (.OBJ)
+                <button type="button" onclick="resetHealModifications()" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); color: #D0D4DC; border-radius: 7px; padding: 6px; font-size: 11px; font-weight: 600; cursor: pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
+                    <i class="material-icons" style="font-size:14px;">restart_alt</i> Reset
                 </button>
             </div>
+            <!-- Collapsible Brush Tuning & Export -->
+            <details class="studio-advanced">
+                <summary>Brush tuning &amp; export</summary>
+                <div class="studio-advanced-body">
+                    <div class="setting-row" style="padding: 2px 0;">
+                        <span class="setting-label" style="font-size: 11px; color: #E2E6EF;">Hardness:</span>
+                        <input type="range" id="heal-hardness" class="slider" min="0" max="100" step="5" value="35" oninput="onHealParamChange()" style="flex:1; margin: 0 8px;">
+                        <span class="value-display" id="val-heal-hardness" style="min-width: 38px; text-align:right; font-weight:700; color:#7199FF;">35%</span>
+                    </div>
+                    <div class="setting-row" style="padding: 2px 0;">
+                        <span class="setting-label" style="font-size: 11px; color: #E2E6EF;">Flow:</span>
+                        <input type="range" id="heal-strength" class="slider" min="10" max="100" step="5" value="85" oninput="onHealParamChange()" style="flex:1; margin: 0 8px;">
+                        <span class="value-display" id="val-heal-strength" style="min-width: 38px; text-align:right; font-weight:700; color:#7199FF;">85%</span>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 2px;">
+                        <button type="button" onclick="downloadHealedTexture()" style="background: rgba(200, 255, 62, 0.25); border: 1px solid #C8FF3E; color: #C8FF3E; border-radius: 7px; padding: 6px; font-size: 10.5px; font-weight: 600; cursor: pointer; display:flex; align-items:center; justify-content:center; gap:3px;">
+                            <i class="material-icons" style="font-size:14px;">image</i> Texture (.png)
+                        </button>
+                        <button type="button" onclick="downloadHealedOBJ()" style="background: rgba(113, 153, 255, 0.25); border: 1px solid #7199FF; color: #E2E6EF; border-radius: 7px; padding: 6px; font-size: 10.5px; font-weight: 600; cursor: pointer; display:flex; align-items:center; justify-content:center; gap:3px;">
+                            <i class="material-icons" style="font-size:14px;">view_in_ar</i> Model (.OBJ)
+                        </button>
+                    </div>
+                </div>
+            </details>
         </div>
         <!-- 3D DENSE MESH REFINE STUDIO PANEL -->
         <div class="refine-panel" id="refine-panel">
@@ -1780,21 +1981,15 @@
                     <button type="button" class="close-panel-btn" onclick="toggleRefinePanel()" title="Close">×</button>
                 </div>
             </div>
-            <!-- Mesh Statistics Card -->
-            <div style="background: rgba(0,0,0,0.4); border-radius: 8px; padding: 7px 9px; border: 1px solid rgba(113, 153, 255, 0.25); display: flex; flex-direction: column; gap: 4px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; font-size:10.5px;">
-                    <span style="color:#9EA1A9;">Triangle Count:</span>
-                    <span id="refine-poly-count" style="color:#7199FF; font-weight:700; font-family:monospace;">--</span>
-                </div>
-                <div style="display:flex; justify-content:space-between; align-items:center; font-size:10.5px;">
-                    <span style="color:#9EA1A9;">Mesh State:</span>
-                    <span id="refine-poly-state" style="color:#C8FF3E; font-weight:600;">Original Mesh</span>
-                </div>
+            <!-- Compact Mesh Statistics Row -->
+            <div class="crop-dims-bar" style="font-size:10.5px;">
+                <span id="refine-poly-count" style="color:#7199FF; font-weight:700;">--</span>
+                <span id="refine-poly-state" style="color:#C8FF3E; font-weight:600;">Original Mesh</span>
             </div>
             <!-- Refinement Level Selector -->
             <div>
-                <div class="setting-label" style="margin-bottom: 6px; font-size: 11px; color: #A0BCFF; text-transform:uppercase; letter-spacing:0.5px;">Subdivision Level:</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+                <div class="setting-label" style="margin-bottom: 4px; font-size: 11px; color: #A0BCFF;">Subdivision Level:</div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
                     <button class="refine-level-btn active" id="btn-refine-4x" onclick="setRefineLevel(1)" title="4x triangle density (~60k-100k poly), smooth and responsive">
                         Clinical (4x)
                     </button>
@@ -1803,75 +1998,65 @@
                     </button>
                 </div>
             </div>
-            <!-- Curvature Smoothness Slider -->
-            <div class="setting-row" style="margin-top: 1px; padding: 2px 0;">
-                <span class="setting-label" style="font-size: 11px; color:#D0D4DC;">Curvature Smoothness:</span>
-                <input type="range" id="refine-curvature" class="slider" min="0" max="100" step="5" value="65" oninput="updateRefineCurvatureDisplay(this.value)">
-                <span class="value-display" id="refine-curvature-val" style="min-width: 32px; font-size: 11px;">65%</span>
-            </div>
-            <!-- Visual Inspection Modes -->
-            <div>
-                <div class="setting-label" style="margin-bottom: 6px; font-size: 11px; color: #A0BCFF; text-transform:uppercase; letter-spacing:0.5px;">Inspection Mode:</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-                    <button type="button" class="refine-level-btn" id="btn-refine-wireframe" onclick="toggleRefineWireframe()" title="Toggle wireframe overlay to inspect triangle density">
-                        Wireframe
-                    </button>
-                    <button type="button" class="refine-level-btn" id="btn-refine-clay" onclick="toggleRefineClay()" title="Toggle clay shading to inspect surface smoothness">
-                        Clay
-                    </button>
-                </div>
-            </div>
-                        <!-- Thẻ Tăng Nét Vân Da & Khử Rỗ Chấm Hạt trong Bảng Tinh Chỉnh Refine -->
-            <div style="background: rgba(113, 153, 255, 0.12); border: 1px solid rgba(113, 153, 255, 0.35); border-radius: 8px; padding: 7px 9px; display: flex; flex-direction: column; gap: 4px; margin-top: 2px;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span style="font-size: 11px; font-weight: 700; color: #7199FF; display:flex; align-items:center; gap:4px;">
-                        <i class="material-icons" style="font-size:15px; color:#7199FF;">auto_fix_high</i> Texture Clarity &amp; Denoise
-                    </span>
-                    <label class="switch" style="transform: scale(0.85); margin:0;">
-                        <input type="checkbox" id="refine-auto-sharpen" class="refine-auto-sharpen-sync" checked onchange="toggleRefineAutoSharpen()">
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-                <div style="font-size: 10px; color: #D0D4DC; line-height: 1.35;">
-                    <b>Smart Edge Coring</b>: Enhances eyes, lips, and creases while keeping skin smooth with <b>no grain artifacts</b>.
-                </div>
-                <!-- Thanh trượt độ nét -->
-                <div class="setting-row" style="margin: 0; padding: 1px 0;">
-                    <span class="setting-label" style="font-size: 10.5px; color:#E2E6EF;">Sharpness:</span>
-                    <input type="range" class="refine-sharpness-slider-sync slider" id="refine-sharpness-val" min="0" max="100" step="5" value="45" oninput="updateRefineSharpnessDisplay(this.value)">
-                    <span class="value-display disp-refine-sharpness-sync" id="disp-refine-sharpness" style="min-width: 32px; font-size: 10.5px;">45%</span>
-                </div>
-                <!-- 2 Nút Thao Tác Nhanh -->
-                <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 4px;">
-                    <button type="button" class="btn-instant-sharpen-trigger" onclick="executeInstantTextureSharpen()" style="background:rgba(113, 153, 255, 0.25); border:1px solid #7199FF; color:#E2E6EF; border-radius:6px; padding:6px 6px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:3px; transition:0.2s;" title="Sharpen anatomical edges without grain">
-                        <i class="material-icons" style="font-size:13px; color:#7199FF;">bolt</i> Sharpen
-                    </button>
-                    <button type="button" class="btn-smooth-denoise-trigger" onclick="executeSmoothSkinDenoise()" style="background:rgba(200, 255, 62, 0.22); border:1px solid #C8FF3E; color:#C8FF3E; border-radius:6px; padding:6px 6px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:3px; transition:0.2s;" title="Remove grain noise and smooth skin surface">
-                        <i class="material-icons" style="font-size:13px; color:#C8FF3E;">spa</i> Denoise Skin
-                    </button>
-                </div>
-            </div>
             <!-- Action Buttons -->
-            <div style="display:flex; flex-direction:column; gap:5px; margin-top:4px;">
-                <button type="button" id="btn-refine-apply" onclick="executeMeshRefine()" style="width:100%; background:#2349F0; border:1px solid #7199FF; color:#ffffff; border-radius:8px; padding:8px 10px; font-size:11.5px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px; box-shadow:0 2px 10px rgba(35, 73, 240,0.5);">
-                    <i class="material-icons" style="font-size:16px;">auto_awesome</i> Apply Mesh Smooth
+            <div style="display:flex; flex-direction:column; gap:5px;">
+                <button type="button" id="btn-refine-apply" onclick="executeMeshRefine()" style="width:100%; background:#2349F0; border:1px solid #7199FF; color:#ffffff; border-radius:8px; padding:7px 10px; font-size:11.5px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px;">
+                    <i class="material-icons" style="font-size:15px;">auto_awesome</i> Apply Mesh Smooth
                 </button>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-                    <button type="button" onclick="restorePreRefineMesh()" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:#D0D4DC; border-radius:8px; padding:6px; font-size:11px; font-weight:600; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
-                        <i class="material-icons" style="font-size:15px;">undo</i> Undo
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px;">
+                    <button type="button" onclick="restorePreRefineMesh()" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:#D0D4DC; border-radius:7px; padding:5px; font-size:10.5px; font-weight:600; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:3px;">
+                        <i class="material-icons" style="font-size:14px;">undo</i> Undo
                     </button>
-                    <button type="button" onclick="downloadCurrentCroppedOBJ()" style="background:rgba(200, 255, 62,0.25); border:1px solid #C8FF3E; color:#C8FF3E; border-radius:8px; padding:6px; font-size:11px; font-weight:600; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
-                        <i class="material-icons" style="font-size:15px;">download</i> Export OBJ
+                    <button type="button" onclick="downloadCurrentCroppedOBJ()" style="background:rgba(200, 255, 62,0.25); border:1px solid #C8FF3E; color:#C8FF3E; border-radius:7px; padding:5px; font-size:10.5px; font-weight:600; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:3px;">
+                        <i class="material-icons" style="font-size:14px;">download</i> Export OBJ
                     </button>
                 </div>
             </div>
-                        <!-- Color & Lighting Quick Shortcut -->
-            <div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(113, 153, 255, 0.3);">
-                <div class="setting-label" style="margin-bottom: 4px; font-size: 11px; color: #A0BCFF; text-transform:uppercase; letter-spacing:0.5px;">Color &amp; Skin Tone:</div>
-                <button type="button" onclick="toggleLightingPanel();" style="width:100%; background:rgba(113, 153, 255, 0.15); border:1px solid #A0BCFF; color:#A0BCFF; border-radius:8px; padding:6px; font-size:11px; font-weight:600; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px;">
-                    <i class="material-icons" style="font-size:15px; color:#A0BCFF;">palette</i> Open Lighting &amp; Color Panel
-                </button>
-            </div>
+            <!-- Collapsible Advanced Mesh & Texture Controls -->
+            <details class="studio-advanced">
+                <summary>Advanced mesh &amp; texture</summary>
+                <div class="studio-advanced-body">
+                    <div class="setting-row" style="padding: 2px 0;">
+                        <span class="setting-label" style="font-size: 11px; color:#D0D4DC;">Curvature Smoothness:</span>
+                        <input type="range" id="refine-curvature" class="slider" min="0" max="100" step="5" value="65" oninput="updateRefineCurvatureDisplay(this.value)">
+                        <span class="value-display" id="refine-curvature-val" style="min-width: 32px; font-size: 11px;">65%</span>
+                    </div>
+                    <div>
+                        <div class="setting-label" style="margin-bottom: 4px; font-size: 10.5px; color: #A0BCFF;">Inspection Mode:</div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px;">
+                            <button type="button" class="refine-level-btn" id="btn-refine-wireframe" onclick="toggleRefineWireframe()" title="Toggle wireframe overlay to inspect triangle density">Wireframe</button>
+                            <button type="button" class="refine-level-btn" id="btn-refine-clay" onclick="toggleRefineClay()" title="Toggle clay shading to inspect surface smoothness">Clay</button>
+                        </div>
+                    </div>
+                    <div style="background: rgba(113, 153, 255, 0.10); border: 1px solid rgba(113, 153, 255, 0.3); border-radius: 7px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span style="font-size: 10.5px; font-weight: 700; color: #7199FF; display:flex; align-items:center; gap:3px;">
+                                <i class="material-icons" style="font-size:14px; color:#7199FF;">auto_fix_high</i> Texture Clarity &amp; Denoise
+                            </span>
+                            <label class="switch" style="transform: scale(0.8); margin:0;">
+                                <input type="checkbox" id="refine-auto-sharpen" class="refine-auto-sharpen-sync" checked onchange="toggleRefineAutoSharpen()">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-row" style="margin: 0; padding: 1px 0;">
+                            <span class="setting-label" style="font-size: 10.5px; color:#E2E6EF;">Sharpness:</span>
+                            <input type="range" class="refine-sharpness-slider-sync slider" id="refine-sharpness-val" min="0" max="100" step="5" value="45" oninput="updateRefineSharpnessDisplay(this.value)">
+                            <span class="value-display disp-refine-sharpness-sync" id="disp-refine-sharpness" style="min-width: 30px; font-size: 10.5px;">45%</span>
+                        </div>
+                        <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 4px;">
+                            <button type="button" class="btn-instant-sharpen-trigger" onclick="executeInstantTextureSharpen()" style="background:rgba(113, 153, 255, 0.25); border:1px solid #7199FF; color:#E2E6EF; border-radius:6px; padding:5px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:2px;">
+                                <i class="material-icons" style="font-size:13px;">bolt</i> Sharpen
+                            </button>
+                            <button type="button" class="btn-smooth-denoise-trigger" onclick="executeSmoothSkinDenoise()" style="background:rgba(200, 255, 62, 0.22); border:1px solid #C8FF3E; color:#C8FF3E; border-radius:6px; padding:5px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:2px;">
+                                <i class="material-icons" style="font-size:13px;">spa</i> Denoise Skin
+                            </button>
+                        </div>
+                    </div>
+                    <button type="button" onclick="toggleLightingPanel();" style="width:100%; background:rgba(113, 153, 255, 0.15); border:1px solid #A0BCFF; color:#A0BCFF; border-radius:7px; padding:5px; font-size:10.5px; font-weight:600; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
+                        <i class="material-icons" style="font-size:14px;">palette</i> Open Lighting &amp; Color Panel
+                    </button>
+                </div>
+            </details>
             <div id="refine-status-msg" style="font-size:10.5px; color:#7199FF; margin-top:2px; text-align:center; display:none;"></div>
         </div>
         <!-- SETTINGS PANEL -->
@@ -1922,26 +2107,29 @@
                 <input type="range" id="p-eraser" class="slider" min="0.02" max="0.15" step="0.01" value="0.05" oninput="updateSettings()">
                 <span class="value-display" id="eraser-val">5</span>
             </div>
-            
-            <div class="setting-row">
-                <span class="setting-label">Opacity</span>
-                <input type="range" id="p-opacity" class="slider" min="0.3" max="1" step="0.1" value="0.95" oninput="updateSettings()">
-                <span class="value-display" id="opacity-val">0.95</span>
-            </div>
-            
-            <div class="setting-row">
-                <span class="setting-label">Surface Offset</span>
-                <input type="range" id="p-offset" class="slider" min="0.00001" max="0.001" step="0.00001" value="0.0001" oninput="updateSettings()">
-                <span class="value-display" id="offset-val">0.0001</span>
-            </div>
-            
-            <div class="setting-row">
-                <span class="setting-label">Auto Area</span>
-                <label class="switch">
-                    <input type="checkbox" id="p-auto-area" checked onchange="updateSettings()">
-                    <span class="toggle-slider"></span>
-                </label>
-            </div>
+
+            <details class="studio-advanced">
+                <summary>More options</summary>
+                <div class="studio-advanced-body">
+                    <div class="setting-row">
+                        <span class="setting-label">Opacity</span>
+                        <input type="range" id="p-opacity" class="slider" min="0.3" max="1" step="0.1" value="0.95" oninput="updateSettings()">
+                        <span class="value-display" id="opacity-val">0.95</span>
+                    </div>
+                    <div class="setting-row">
+                        <span class="setting-label">Surface Offset</span>
+                        <input type="range" id="p-offset" class="slider" min="0.00001" max="0.001" step="0.00001" value="0.0001" oninput="updateSettings()">
+                        <span class="value-display" id="offset-val">0.0001</span>
+                    </div>
+                    <div class="setting-row">
+                        <span class="setting-label">Auto Area</span>
+                        <label class="switch">
+                            <input type="checkbox" id="p-auto-area" checked onchange="updateSettings()">
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                </div>
+            </details>
             
             <div id="measure-box" style="display:none;">
                 <div class="measurement-box">
@@ -1997,9 +2185,14 @@
         <div class="nav-panel" id="nav-panel">
             <div class="nav-header-bar" id="nav-drag-handle" title="Drag to move navigation | Double-click to collapse">
                 <span class="nav-header-title">Navigation</span>
-                <button type="button" class="nav-toggle-btn" onclick="toggleNavPanel()" title="Collapse / Expand navigation">
-                    <i class="material-icons" id="nav-toggle-icon" style="font-size:15px; pointer-events:none;">remove</i>
-                </button>
+                <div class="nav-header-actions">
+                    <button type="button" class="nav-theme-btn" id="btn-studio-theme" onclick="toggleStudioTheme()" title="Switch Light / Dark mode" aria-label="Switch Light / Dark mode">
+                        <i class="material-icons" id="studio-theme-icon">light_mode</i>
+                    </button>
+                    <button type="button" class="nav-toggle-btn" onclick="toggleNavPanel()" title="Collapse / Expand navigation">
+                        <i class="material-icons" id="nav-toggle-icon" style="font-size:15px; pointer-events:none;">remove</i>
+                    </button>
+                </div>
             </div>
             
             <div class="nav-content" id="nav-content">
@@ -2017,37 +2210,37 @@
                     <div></div>
                 </div>
                 
-                <div style="height: 1px; background: rgba(255,255,255,0.14); margin: 7px 0;"></div>
-                
-                <div class="rotate-controls">
-                    <div></div>
-                    <button type="button" class="rotate-btn" onclick="rotateCamera('up')" title="Tilt camera up">
-                        <i class="material-icons">arrow_upward</i>
-                    </button>
-                    <div></div>
-                    
-                    <button type="button" class="rotate-btn" onclick="rotateCamera('left')" title="Orbit camera left">
-                        <i class="material-icons">arrow_back</i>
-                    </button>
-                    <div></div>
-                    <button type="button" class="rotate-btn" onclick="rotateCamera('right')" title="Orbit camera right">
-                        <i class="material-icons">arrow_forward</i>
-                    </button>
-                    
-                    <div></div>
-                    <button type="button" class="rotate-btn" onclick="rotateCamera('down')" title="Tilt camera down">
-                        <i class="material-icons">arrow_downward</i>
-                    </button>
-                    <div></div>
-                </div>
-                
-                <div style="height: 1px; background: rgba(255,255,255,0.14); margin: 7px 0;"></div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px;">
-                    <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="rotateModel('pitch90')" title="Tilt model 90° (Z-up to Y-up)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">rotate_90_degrees_cw</i> Tilt 90°</button>
-                    <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="rotateModel('yaw90')" title="Rotate model horizontally 90°"><i class="material-icons" style="font-size: 12px; pointer-events:none;">rotate_right</i> Turn 90°</button>
-                    <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="flipModel('vertical')" title="Flip vertically 180° (persisted)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">swap_vert</i> Flip</button>
-                    <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="flipModel('horizontal')" title="Rotate horizontally 180° (persisted)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">sync</i> 180°</button>
-                </div>
+                <details class="studio-advanced nav-more">
+                    <summary>Rotate &amp; Flip</summary>
+                    <div class="studio-advanced-body">
+                        <div class="rotate-controls">
+                            <div></div>
+                            <button type="button" class="rotate-btn" onclick="rotateCamera('up')" title="Tilt camera up">
+                                <i class="material-icons">arrow_upward</i>
+                            </button>
+                            <div></div>
+                            <button type="button" class="rotate-btn" onclick="rotateCamera('left')" title="Orbit camera left">
+                                <i class="material-icons">arrow_back</i>
+                            </button>
+                            <div></div>
+                            <button type="button" class="rotate-btn" onclick="rotateCamera('right')" title="Orbit camera right">
+                                <i class="material-icons">arrow_forward</i>
+                            </button>
+                            <div></div>
+                            <button type="button" class="rotate-btn" onclick="rotateCamera('down')" title="Tilt camera down">
+                                <i class="material-icons">arrow_downward</i>
+                            </button>
+                            <div></div>
+                        </div>
+                        <div style="height: 1px; background: rgba(255,255,255,0.14); margin: 2px 0;"></div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px;">
+                            <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="rotateModel('pitch90')" title="Tilt model 90° (Z-up to Y-up)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">rotate_90_degrees_cw</i> Tilt 90°</button>
+                            <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="rotateModel('yaw90')" title="Rotate model horizontally 90°"><i class="material-icons" style="font-size: 12px; pointer-events:none;">rotate_right</i> Turn 90°</button>
+                            <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="flipModel('vertical')" title="Flip vertically 180° (persisted)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">swap_vert</i> Flip</button>
+                            <button type="button" class="nav-btn model-align-btn" style="font-size: 9.5px; padding: 5px 2px; line-height: 1.1; display: flex; align-items: center; justify-content: center; gap: 2px;" onclick="flipModel('horizontal')" title="Rotate horizontally 180° (persisted)"><i class="material-icons" style="font-size: 12px; pointer-events:none;">sync</i> 180°</button>
+                        </div>
+                    </div>
+                </details>
             </div>
         </div>
 
@@ -2222,7 +2415,16 @@
                 ['Rotate horizontally 180° (persisted)', 'Xoay ngang 180° (lưu cố định vào mô hình)'],
                 // Annotations & note editor
                 ['Note text', 'Nội dung ghi chú'], ['Enter note…', 'Nhập ghi chú…'],
-                ['Done', 'Xong'], ['Delete note', 'Xóa ghi chú']
+                ['Done', 'Xong'], ['Delete note', 'Xóa ghi chú'],
+                // Compact advanced drawers & theme switcher
+                ['Fine-tune bounds & options', 'Tinh chỉnh trục & tùy chọn'],
+                ['Skin tone & lighting tuning', 'Tinh chỉnh tông da & ánh sáng'],
+                ['Brush tuning & export', 'Chỉnh cọ & xuất file'],
+                ['Advanced mesh & texture', 'Lưới & vân da nâng cao'],
+                ['More options', 'Tùy chọn thêm'],
+                ['Rotate & Flip', 'Xoay & Lật'],
+                ['Switch Light / Dark mode', 'Đổi chế độ Sáng / Tối'],
+                ['↩ Reset', '↩ Khôi phục'], ['OBJ', 'OBJ']
             ];
             const STUDIO_EN_TO_VI = Object.create(null);
             STUDIO_EN_VI_PAIRS.forEach(([en, vi]) => { STUDIO_EN_TO_VI[en] = vi; });
@@ -2419,7 +2621,7 @@
                     return;
                 }
                 scene = new THREE.Scene();
-                scene.background = new THREE.Color(0x070f21);
+                scene.background = new THREE.Color(window.studioTheme === 'light' ? 0xeaf0f8 : 0x070f21);
                 const canvasH = window.innerHeight || __ARUCO_HEIGHT__;
                 camera = new THREE.PerspectiveCamera(22, window.innerWidth / canvasH, 0.1, 5000);
                 renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: "high-performance" });
@@ -10174,7 +10376,7 @@
             window.addEventListener('message', event => {
                 if (event.source !== window.parent) return;
                 const msg = event.data || {};
-                if (arucoGuest && !['ARUCO_COLLAB_RESET', 'ARUCO_COLLAB_APPLY', 'ARUCO_CAMERA_SET', 'ARUCO_COLLAB_CURSORS', 'ARUCO_STUDIO_LANG'].includes(msg.type)) return;
+                if (arucoGuest && !['ARUCO_COLLAB_RESET', 'ARUCO_COLLAB_APPLY', 'ARUCO_CAMERA_SET', 'ARUCO_COLLAB_CURSORS', 'ARUCO_STUDIO_LANG', 'ARUCO_STUDIO_THEME'].includes(msg.type)) return;
                 if (msg.type === 'ARUCO_COLLAB_MODE') {
                     window.arucoLive = !!msg.live; window.arucoRole = msg.role;
                     document.body.classList.toggle('aruco-live', window.arucoLive);
@@ -10200,6 +10402,7 @@
                 else if (msg.type === 'ARUCO_CAMERA_GET') arucoPost('ARUCO_CAMERA', {camera: arucoCameraState()});
                 else if (msg.type === 'ARUCO_CAMERA_SET') arucoRestoreCamera(msg.camera);
                 else if (msg.type === 'ARUCO_STUDIO_LANG') { if (typeof window.setStudioLang === 'function') window.setStudioLang(msg.lang); }
+                else if (msg.type === 'ARUCO_STUDIO_THEME') { if (typeof window.setStudioTheme === 'function') window.setStudioTheme(msg.theme, false); }
             });
             function arucoSetCursors(peers) {
                 const keep = new Set();
@@ -10332,9 +10535,33 @@
                     return result;
                 };
             });
+            window.studioTheme = 'dark';
+            window.setStudioTheme = function(theme, notifyParent) {
+                const next = theme === 'light' ? 'light' : 'dark';
+                window.studioTheme = next;
+                const isLight = next === 'light';
+                document.documentElement.classList.toggle('studio-light', isLight);
+                document.body.classList.toggle('studio-light', isLight);
+                try {
+                    if (window.localStorage) window.localStorage.setItem('reco.theme', next);
+                } catch (e) {}
+                const icon = document.getElementById('studio-theme-icon');
+                if (icon) icon.textContent = isLight ? 'dark_mode' : 'light_mode';
+                if (typeof scene !== 'undefined' && scene && typeof THREE !== 'undefined') {
+                    scene.background = new THREE.Color(isLight ? 0xeaf0f8 : 0x070f21);
+                }
+                if (notifyParent && window.parent !== window) {
+                    window.parent.postMessage({ type: 'ARUCO_STUDIO_THEME', theme: next }, '*');
+                }
+            };
+            window.toggleStudioTheme = function() {
+                window.setStudioTheme(window.studioTheme === 'light' ? 'dark' : 'light', true);
+            };
             try {
                 var _savedLang = window.localStorage && window.localStorage.getItem('reface.lang');
                 if (_savedLang === 'vi' && typeof window.setStudioLang === 'function') window.setStudioLang('vi');
+                var _savedTheme = window.localStorage && window.localStorage.getItem('reco.theme');
+                window.setStudioTheme(_savedTheme === 'light' ? 'light' : 'dark', false);
             } catch (e) {}
             init();
         </script>

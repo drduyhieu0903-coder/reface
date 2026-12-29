@@ -16,6 +16,7 @@ import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { ErrorMessage, Loading } from "@/shared/components/common";
 import { getLocale, tx, useLocale } from "@/shared/i18n/locale";
+import { getTheme, setTheme, useTheme } from "@/shared/theme/theme";
 
 /** Height used by the original Studio renderer. */
 export const STUDIO_HEIGHT = 780;
@@ -53,6 +54,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
   jobId: string; role: CanvasRole; onClosed?: (reason: CloseReason) => void;
 }) {
   const { locale, t } = useLocale();
+  const { theme } = useTheme();
   const client = useQueryClient();
   const [effectiveRole, setEffectiveRole] = useState(role);
   const [status, setStatus] = useState<CollabStatus>("connecting");
@@ -323,6 +325,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
     post(STUDIO_MESSAGES.MODE, { role: isAlternateModel ? "viewer" : room.current.role, live: true });
     post(STUDIO_MESSAGES.FOCUS_STATE, { on: focusedRef.current });
     post(STUDIO_MESSAGES.LANG, { lang: getLocale() });
+    post(STUDIO_MESSAGES.THEME, { theme: getTheme() });
     postLock();
     if (!room.current.connection) connectLive();
     if (current.camera) {
@@ -456,6 +459,9 @@ export function StudioViewer({ jobId, role, onClosed }: {
         if (typeof data.project === "string") void saveProject(data.project, data.reason, target);
         break;
       case STUDIO_MESSAGES.FOCUS: setFocused(data.on === true); break;
+      case STUDIO_MESSAGES.THEME:
+        if (data.theme === "light" || data.theme === "dark") setTheme(data.theme);
+        break;
     }
   }
   useEffect(() => {
@@ -520,6 +526,10 @@ export function StudioViewer({ jobId, role, onClosed }: {
   useEffect(() => {
     post(STUDIO_MESSAGES.LANG, { lang: locale });
   }, [locale]);
+
+  useEffect(() => {
+    post(STUDIO_MESSAGES.THEME, { theme });
+  }, [theme]);
 
   const items = versions.data?.items ?? [];
   const filesVersion = items[0]?.files_version;

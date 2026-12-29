@@ -3,6 +3,7 @@ import { AlertCircle, Eye, EyeOff, Loader2, X } from "lucide-react";
 import { useAuth } from "@/features/auth/auth";
 import { Field } from "@/shared/components/common";
 import { LanguageToggle } from "@/shared/components/language-toggle";
+import { ThemeToggle } from "@/shared/components/theme-toggle";
 import { useLocale } from "@/shared/i18n/locale";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -64,13 +65,16 @@ export function LoginPage() {
           <div className="login-brand">
             <img src="/brand/reco-monogram.webp" alt="" width={36} height={36} className="object-contain" />
             <div className="leading-tight">
-              <span className="block font-display text-xl font-extrabold tracking-wider text-white">RECO</span>
-              <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan-400">
+              <span className="block font-display text-xl font-extrabold tracking-wider text-foreground">RECO</span>
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
                 Reconstruction &amp; Collaboration
               </span>
             </div>
           </div>
-          <LanguageToggle variant="dark" />
+          <div className="flex items-center gap-2">
+            <ThemeToggle variant="surface" compact />
+            <LanguageToggle variant="surface" />
+          </div>
         </div>
 
         <div className="login-form-wrap">
@@ -89,7 +93,7 @@ export function LoginPage() {
             ].map((mod) => (
               <span
                 key={mod.name}
-                className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/25 bg-slate-900/70 px-2.5 py-1 text-[11px] font-semibold text-cyan-100"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/70 px-2.5 py-1 text-[11px] font-semibold text-foreground"
               >
                 <img src={mod.icon} alt="" width={15} height={15} className="size-3.5 object-contain" />
                 {mod.name}

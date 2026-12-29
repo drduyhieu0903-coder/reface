@@ -7,6 +7,7 @@ import * as Select from "@radix-ui/react-select";
 import { Activity, ArrowLeft, ArrowUpRight, Box, Check, ChevronDown, CircleAlert, CircleCheck, CircleMinus, Clock, FolderOpen, LayoutGrid, List, Pencil, Search, Trash2, X } from "lucide-react";
 import { ErrorMessage, Field, Loading, Status } from "@/shared/components/common";
 import { CaseHeader, CaseViews } from "@/shared/components/case-views";
+import { ThemeToggle } from "@/shared/components/theme-toggle";
 import { CreateJob, jobProgressText } from "@/features/reconstruction";
 import { useAuth } from "@/features/auth";
 import { CanvasUnavailable } from "@/features/studio/canvas-unavailable";
@@ -124,6 +125,7 @@ export function StudioHomePage() {
           <kbd className="reco-cmd-kbd">Ctrl K</kbd>
         </div>
         <div className="flex items-center gap-2">
+          <ThemeToggle variant="surface" compact />
           <span className="reco-network-pill">
             <span className="reco-network-dot" aria-hidden="true" />
             {t("Hospital Network · Online", "Mạng Hội chẩn · Trực tuyến")}
