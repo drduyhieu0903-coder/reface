@@ -3,7 +3,7 @@ import { studioKeys } from "@/features/studio/keys";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { History, Layers, Loader2, MoreHorizontal, Undo2 } from "lucide-react";
-import { ApiError, json, request } from "@/shared/api/client";
+import { ApiError, json, request, requestDirect } from "@/shared/api/client";
 import { canvasesPath, isCanvasEditReason, listCanvasVersions, restoreCanvasVersion, type CanvasEditReason, type SharedCanvas } from "@/features/studio/api";
 import { jobsPath } from "@/shared/api/jobs";
 import { type CanvasRole, type Job } from "@/shared/api/types";
@@ -32,10 +32,16 @@ type Lease = { token: string; reason: CanvasEditReason };
 export const studioPath = (jobId: string) => `${jobsPath}/${encodeURIComponent(jobId)}/studio`;
 
 async function loadStudio(jobId: string, signal: AbortSignal) {
-  const response = await request(`${studioPath(jobId)}?source=auto&height=${STUDIO_HEIGHT}`, { signal });
+  const path = `${studioPath(jobId)}?source=auto&height=${STUDIO_HEIGHT}`;
+  let response = await requestDirect(path, { signal });
+  let html = await response.text();
+  if (html.includes("<title>Serveo - Warning</title>")) {
+    response = await request(path, { signal });
+    html = await response.text();
+  }
   const header = response.headers.get("X-Canvas-Files-Version");
   return {
-    html: await response.text(),
+    html,
     saved: response.headers.get("X-Studio-Source") === "saved",
     filesVersion: header === null ? null : Number(header),
   };

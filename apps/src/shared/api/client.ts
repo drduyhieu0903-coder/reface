@@ -17,8 +17,16 @@ export class ApiError extends Error {
 }
 let requestGeneration = 0;
 const pendingRequests = new Set<AbortController>();
+let cachedDirectTunnel: { httpOrigin: string; ticket: string; expiresAt: number } | null = null;
+const DIRECT_TUNNEL_CACHE_MS = 180_000;
+
+export function invalidateDirectTunnel() {
+  cachedDirectTunnel = null;
+}
+
 export function abortApiRequests() {
   requestGeneration += 1;
+  cachedDirectTunnel = null;
   pendingRequests.forEach((controller) => controller.abort());
   pendingRequests.clear();
 }
@@ -59,6 +67,10 @@ function isLocalOrTestHost(host: string): boolean {
 
 async function resolveDirectTunnel(signal?: AbortSignal): Promise<{ httpOrigin: string; ticket: string } | null> {
   if (typeof window === "undefined" || isLocalOrTestHost(window.location.host)) return null;
+  if (cachedDirectTunnel && Date.now() < cachedDirectTunnel.expiresAt) {
+    return { httpOrigin: cachedDirectTunnel.httpOrigin, ticket: cachedDirectTunnel.ticket };
+  }
+  const generation = requestGeneration;
   try {
     const res = await request("/api/auth/direct-ticket", { method: "POST", signal });
     const data = (await res.json()) as { ticket?: unknown; http_origin?: unknown };
@@ -77,11 +89,52 @@ async function resolveDirectTunnel(signal?: AbortSignal): Promise<{ httpOrigin: 
       }
     }
     if (!httpOrigin || !SAFE_ORIGIN_RE.test(httpOrigin)) return null;
+    if (generation === requestGeneration) {
+      cachedDirectTunnel = { httpOrigin, ticket, expiresAt: Date.now() + DIRECT_TUNNEL_CACHE_MS };
+    }
     return { httpOrigin, ticket };
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     return null;
   }
+}
+
+/**
+ * Fetch large read responses (e.g. 2-5 MB Studio 3D HTML) straight from the live
+ * backend tunnel using a short-lived Bearer ticket, bypassing Vercel Edge rewrite
+ * buffering/throttling (up to 30-50x faster). Falls back seamlessly to `request()`.
+ */
+export async function requestDirect(path: string, init: RequestInit = {}): Promise<Response> {
+  if (typeof window === "undefined" || isLocalOrTestHost(window.location.host) || !path.startsWith("/api/")) {
+    return request(path, init);
+  }
+  const generation = requestGeneration;
+  const direct = await resolveDirectTunnel(init.signal ?? undefined);
+  if (!direct || generation !== requestGeneration) {
+    return request(path, init);
+  }
+  try {
+    const headers = new Headers(init.headers);
+    headers.delete("X-CSRF-Token");
+    headers.set("Authorization", `Bearer ${direct.ticket}`);
+    const response = await fetch(`${direct.httpOrigin}${path}`, {
+      ...init,
+      headers,
+      credentials: "omit",
+      signal: init.signal,
+    });
+    if (generation !== requestGeneration) {
+      throw new DOMException("Session changed", "AbortError");
+    }
+    if (response.ok) return response;
+    if (response.status === 401 || isTransientGatewayError(response.status)) {
+      invalidateDirectTunnel();
+    }
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    invalidateDirectTunnel();
+  }
+  return request(path, init);
 }
 
 export async function request(

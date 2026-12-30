@@ -69,15 +69,32 @@ async function resolvePublicWsUrl(): Promise<string> {
   return `${scheme}//${location.host}${appPath("/api/v1/public/canvas/live")}`;
 }
 
-function publicStudio(token: string, signal: AbortSignal, method: "GET" | "HEAD", modelId?: string) {
-  const basePath = appPath(publicStudioPath);
-  const url = modelId && method === "GET"
-    ? `${basePath}?model_id=${encodeURIComponent(modelId)}`
-    : basePath;
-  return fetch(url, {
+async function publicStudio(token: string, signal: AbortSignal, method: "GET" | "HEAD", modelId?: string) {
+  const canonicalUrl = modelId && method === "GET"
+    ? `${publicStudioPath}?model_id=${encodeURIComponent(modelId)}`
+    : publicStudioPath;
+  const fallbackFetch = () => fetch(appPath(canonicalUrl), {
     method, signal, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
     headers: { Authorization: `Bearer ${token}` },
   });
+  if (method === "GET") {
+    try {
+      const wsOrigin = await resolveRuntimeWsOrigin();
+      const httpOrigin = wsOrigin ? wsOrigin.replace(/^wss:/i, "https:") : null;
+      if (httpOrigin) {
+        const directRes = await fetch(`${httpOrigin}${canonicalUrl}`, {
+          method, signal, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (directRes.ok && directRes.headers.has("X-Canvas-Files-Version")) {
+          return directRes;
+        }
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") throw err;
+    }
+  }
+  return fallbackFetch();
 }
 
 export function PublicCanvasPage() {
