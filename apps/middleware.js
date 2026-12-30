@@ -9,7 +9,7 @@ const GITHUB_API_TUNNEL =
   "https://api.github.com/repos/drduyhieu0903-coder/reface/contents/tunnel.json?ref=tunnel-live";
 const GITHUB_RAW_TUNNEL =
   "https://raw.githubusercontent.com/drduyhieu0903-coder/reface/tunnel-live/tunnel.json";
-const SAFE_ORIGIN_RE = /^https:\/\/(?:(?!api\.)[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com|(?:[a-z0-9-]+\.)*lhr\.life|(?:[a-z0-9-]+\.)*scikms\.com)$/i;
+const SAFE_ORIGIN_RE = /^https:\/\/(?:(?!api\.)[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com|[a-z0-9-]+\.(?:serveousercontent\.com|serveo\.net)|(?:[a-z0-9-]+\.)*lhr\.life|(?:[a-z0-9-]+\.)*scikms\.com)$/i;
 const CACHE_TTL_MS = 12000;
 
 let cached = {
