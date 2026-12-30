@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
+import json
 import re
 import threading
+from collections import OrderedDict
 from pathlib import Path
 from typing import Literal
 
@@ -45,16 +48,65 @@ def _text(path: Path | None) -> str:
     return path.read_text(encoding="utf-8", errors="ignore") if path else ""
 
 
+_studio_html_cache: OrderedDict[tuple[str, ...], bytes] = OrderedDict()
+_studio_html_cache_bytes = 0
+_studio_html_cache_lock = threading.Lock()
+_STUDIO_CACHE_MAX_ITEMS = 6
+_STUDIO_CACHE_MAX_BYTES = 24 * 1024 * 1024
+
+
+def _sha_prefix(data: bytes) -> str:
+    return hashlib.blake2b(data, digest_size=12).hexdigest()
+
+
 def render_studio_response(
     request: Request, obj_text: str, mtl_text: str, texture: bytes | None, state: dict | None,
     extra_headers: dict[str, str], *, height: int = viewer.DEFAULT_HEIGHT, guest: bool = False,
 ) -> Response:
+    wants_gzip = "gzip" in request.headers.get("accept-encoding", "").lower()
+    state_bytes = json.dumps(state, sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode("ascii") if state else b""
+    cache_key = (
+        _sha_prefix(obj_text.encode("utf-8")),
+        _sha_prefix(mtl_text.encode("utf-8")),
+        _sha_prefix(texture) if texture else "",
+        _sha_prefix(state_bytes),
+        str(int(height)),
+        "1" if guest else "0",
+        "gz" if wants_gzip else "raw",
+    )
+    global _studio_html_cache_bytes
+    with _studio_html_cache_lock:
+        cached = _studio_html_cache.get(cache_key)
+        if cached is not None:
+            _studio_html_cache.move_to_end(cache_key)
+    if cached is not None:
+        headers = {"Cache-Control": "no-store", "Content-Security-Policy": PAGE_CSP,
+                   "Vary": "Accept-Encoding", **extra_headers}
+        if wants_gzip:
+            headers["Content-Encoding"] = "gzip"
+        return Response(cached, media_type="text/html; charset=utf-8", headers=headers)
+
     page = viewer.render_studio_html(obj_text, mtl_text, texture, height=height, state=state, guest=guest).encode("utf-8")
     headers = {"Cache-Control": "no-store", "Content-Security-Policy": PAGE_CSP,
                "Vary": "Accept-Encoding", **extra_headers}
-    if "gzip" in request.headers.get("accept-encoding", "").lower():
+    if wants_gzip:
         page = gzip.compress(page, compresslevel=5)
         headers["Content-Encoding"] = "gzip"
+
+    if len(page) <= _STUDIO_CACHE_MAX_BYTES:
+        with _studio_html_cache_lock:
+            existing = _studio_html_cache.pop(cache_key, None)
+            if existing is not None:
+                _studio_html_cache_bytes -= len(existing)
+            while _studio_html_cache and (
+                len(_studio_html_cache) >= _STUDIO_CACHE_MAX_ITEMS
+                or _studio_html_cache_bytes + len(page) > _STUDIO_CACHE_MAX_BYTES
+            ):
+                _, dropped = _studio_html_cache.popitem(last=False)
+                _studio_html_cache_bytes -= len(dropped)
+            _studio_html_cache[cache_key] = page
+            _studio_html_cache_bytes += len(page)
+
     return Response(page, media_type="text/html; charset=utf-8", headers=headers)
 
 

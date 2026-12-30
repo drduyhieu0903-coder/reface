@@ -113,7 +113,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
     queryKey: studioKeys.page(displayJobId, frameLoad),
     queryFn: ({ signal }) => loadStudio(displayJobId, signal),
     staleTime: Infinity,
-    gcTime: 0,
+    gcTime: 10 * 60_000,
     refetchOnWindowFocus: false,
     placeholderData: (prev) => prev,
   });
@@ -548,8 +548,13 @@ export function StudioViewer({ jobId, role, onClosed }: {
     },
   });
   const otherEditor = lockState.by && lockState.by.conn !== you ? lockState.by : null;
-  const connectionNotice = status === "connecting" ? t("Connecting…", "Đang kết nối…") :
-    status === "offline" ? t("Disconnected — retrying…", "Mất kết nối — đang thử lại") : closedMessage;
+  const connectionNotice = page.isPending
+    ? t("Loading 3D model…", "Đang tải mô hình 3D…")
+    : status === "connecting"
+      ? t("Connecting live room…", "Đang kết nối phòng hội chẩn…")
+      : status === "offline"
+        ? t("Disconnected — retrying…", "Mất kết nối — đang thử lại")
+        : closedMessage;
   const showingSaved = locallySaved || page.data?.saved;
   const [moreOpen, setMoreOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);

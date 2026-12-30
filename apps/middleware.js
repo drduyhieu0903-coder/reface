@@ -9,8 +9,8 @@ const GITHUB_API_TUNNEL =
   "https://api.github.com/repos/drduyhieu0903-coder/reface/contents/tunnel.json?ref=tunnel-live";
 const GITHUB_RAW_TUNNEL =
   "https://raw.githubusercontent.com/drduyhieu0903-coder/reface/tunnel-live/tunnel.json";
-const SAFE_ORIGIN_RE = /^https:\/\/(?:(?!api\.)[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com|[a-z0-9-]+\.(?:serveousercontent\.com|serveo\.net)|(?:[a-z0-9-]+\.)*lhr\.life|(?:[a-z0-9-]+\.)*scikms\.com)$/i;
-const CACHE_TTL_MS = 12000;
+const SAFE_ORIGIN_RE = /^https:\/\/(?:(?!api\.)[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com|[a-z0-9-]+\.serveousercontent\.com|(?:[a-z0-9-]+\.)*lhr\.life|(?:[a-z0-9-]+\.)*scikms\.com)$/i;
+const CACHE_TTL_MS = 25000;
 
 let cached = {
   httpOrigin: "",
@@ -43,19 +43,19 @@ async function resolveLiveTunnel() {
     return cached;
   }
 
-  // 1. Primary: GitHub Contents API (uncached, reflects tunnel-live pushes in <0.5s)
-  let data = await fetchJsonWithTimeout(GITHUB_API_TUNNEL, {
-    Accept: "application/vnd.github.raw+json",
-    "User-Agent": "reco-vercel-edge-router",
-    "Cache-Control": "no-cache",
-  });
+  // 1. Primary: raw.githubusercontent.com (avoids GitHub Contents API 60 req/hr unauthenticated limit on shared Vercel Edge IPs)
+  let data = await fetchJsonWithTimeout(
+    `${GITHUB_RAW_TUNNEL}?_t=${Math.floor(now / 15000)}`,
+    { "User-Agent": "reco-vercel-edge-router", "Cache-Control": "no-cache" },
+  );
 
-  // 2. Fallback: raw.githubusercontent.com with cache-busting query
+  // 2. Fallback: GitHub Contents API (uncached, reflects tunnel-live pushes in <0.5s)
   if (!data || typeof data.http_origin !== "string") {
-    data = await fetchJsonWithTimeout(
-      `${GITHUB_RAW_TUNNEL}?_t=${Math.floor(now / 5000)}`,
-      { "User-Agent": "reco-vercel-edge-router", "Cache-Control": "no-cache" },
-    );
+    data = await fetchJsonWithTimeout(GITHUB_API_TUNNEL, {
+      Accept: "application/vnd.github.raw+json",
+      "User-Agent": "reco-vercel-edge-router",
+      "Cache-Control": "no-cache",
+    });
   }
 
   const candidate = String(data?.http_origin || "").trim().replace(/\/+$/, "");
@@ -141,5 +141,10 @@ export default async function middleware(request) {
   }
 
   const target = new URL(backendPath + url.search, live.httpOrigin);
+  if (live.httpOrigin.endsWith(".serveousercontent.com")) {
+    const reqHeaders = new Headers(request.headers);
+    reqHeaders.set("Serveo-Skip-Browser-Warning", "true");
+    return rewrite(target, { request: { headers: reqHeaders } });
+  }
   return rewrite(target);
 }
