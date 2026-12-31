@@ -5,6 +5,7 @@ import { Loading } from "@/shared/components/common";
 import { LanguageToggle } from "@/shared/components/language-toggle";
 import { useLocale } from "@/shared/i18n/locale";
 import { appPath } from "@/shared/lib/basepath";
+import { useTheme } from "@/shared/theme/theme";
 import { AuthProvider, useAuth } from "@/features/auth";
 
 /** Pathless layout `_session`: provides auth state to /login and every protected page. */
@@ -15,6 +16,7 @@ export function SessionLayout() {
 function SessionGate() {
   const auth = useAuth();
   const { t } = useLocale();
+  const { isDark } = useTheme();
   const [retryCount, setRetryCount] = useState(0);
   const [retrying, setRetrying] = useState(false);
 
@@ -60,9 +62,9 @@ function SessionGate() {
           <div className="mb-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <img src={appPath("/brand/reco-monogram.webp")} alt="RECO" width={34} height={34} className="object-contain" />
-              <span className="font-display text-lg font-extrabold tracking-wider text-white">RECO</span>
+              <span className="font-display text-lg font-extrabold tracking-wider text-foreground">RECO</span>
             </div>
-            <LanguageToggle variant="dark" />
+            <LanguageToggle variant={isDark ? "dark" : "surface"} />
           </div>
           <h1>{t("API Server Disconnected", "Chưa kết nối máy chủ API")}</h1>
           <p className="hint mt-3">
