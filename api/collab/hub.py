@@ -99,8 +99,47 @@ class _Room:
     plan: list[dict] = field(default_factory=list)
     plan_seq: int = 0
     active_model: dict | None = None
+    dicom_state: dict | None = None
     rtc_peers: dict[str, dict] = field(default_factory=dict)
     hands: set[str] = field(default_factory=set)
+
+
+_DICOM_CLIP_AXES = ("none", "axial", "coronal", "sagittal")
+
+
+def _clean_dicom_state(value: object) -> dict | None:
+    if not isinstance(value, dict):
+        return None
+    def clamp_float(key: str, lo: float, hi: float, default: float) -> float | None:
+        raw = value.get(key, default)
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw):
+            return None
+        return float(max(lo, min(hi, raw)))
+
+    axial = clamp_float("axial", 0.0, 1.0, 0.5)
+    coronal = clamp_float("coronal", 0.0, 1.0, 0.5)
+    sagittal = clamp_float("sagittal", 0.0, 1.0, 0.5)
+    wl = clamp_float("wl", -1500.0, 4000.0, 500.0)
+    ww = clamp_float("ww", 1.0, 8000.0, 2000.0)
+    if None in (axial, coronal, sagittal, wl, ww):
+        return None
+    clip_axis = value.get("clip_axis", "none")
+    if clip_axis not in _DICOM_CLIP_AXES:
+        clip_axis = "none"
+    raw_preset = value.get("preset", "bone")
+    preset = raw_preset.strip()[:32] if isinstance(raw_preset, str) and raw_preset.strip() else "bone"
+    return {
+        "axial": axial,
+        "coronal": coronal,
+        "sagittal": sagittal,
+        "wl": wl,
+        "ww": ww,
+        "preset": preset,
+        "clip_axis": clip_axis,
+        "clip_flip": bool(value.get("clip_flip", False)),
+        "show_planes": bool(value.get("show_planes", False)),
+        "mip": bool(value.get("mip", False)),
+    }
 
 
 def _valid_vec3(value: object) -> list[float] | None:
@@ -178,7 +217,7 @@ class CanvasHub:
                     await guest.send_json(event)
                 except PEER_DISCONNECTED:
                     room.guests.discard(guest)
-        elif kind in ("presence", "chat.msg", "rtc.peers", "rtc.signal", "rtc.relay", "rtc.hands", "rtc.mute_all", "camera.sync", "cursor", "model.switch", "plan.add", "plan.update", "plan.delete"):
+        elif kind in ("presence", "chat.msg", "rtc.peers", "rtc.signal", "rtc.relay", "rtc.hands", "rtc.mute_all", "camera.sync", "dicom.sync", "cursor", "model.switch", "plan.add", "plan.update", "plan.delete"):
             for gpeer in list(room.guest_peers.values()):
                 if gpeer.conn != exclude:
                     try:
@@ -385,6 +424,7 @@ class CanvasHub:
                 "chat": list(room.chat),
                 "plan": list(room.plan),
                 "active_model": room.active_model,
+                "dicom_state": room.dicom_state,
                 "rtc_peers": dict(room.rtc_peers),
                 "rtc_hands": sorted(room.hands)})
             if self._active_lease(room):
@@ -421,6 +461,7 @@ class CanvasHub:
                 "chat": list(room.chat),
                 "plan": list(room.plan),
                 "active_model": room.active_model,
+                "dicom_state": room.dicom_state,
                 "rtc_peers": dict(room.rtc_peers),
                 "rtc_hands": sorted(room.hands),
             })
@@ -791,6 +832,7 @@ class CanvasHub:
                 target_id = raw_id.strip() if isinstance(raw_id, str) and raw_id.strip() else job_id
                 if target_id == job_id:
                     room.active_model = None
+                    room.dicom_state = None
                     raw_title = message.get("title")
                     title = raw_title.strip()[:120] if isinstance(raw_title, str) and raw_title.strip() else "Ca chính"
                     await self._broadcast(room, {"t": "model.switch", "job_id": job_id, "title": title, "by": peer.name})
@@ -813,6 +855,7 @@ class CanvasHub:
                 if verified_title is None:
                     return
                 room.active_model = {"job_id": target_id, "title": str(verified_title)[:120]}
+                room.dicom_state = None
                 await self._broadcast(room, {"t": "model.switch", "job_id": target_id, "title": room.active_model["title"], "by": peer.name})
             elif kind == "rtc.state":
                 active = bool(message.get("active"))
@@ -856,6 +899,19 @@ class CanvasHub:
                     "from": peer.conn,
                     "by": peer.name,
                     "camera": clean_cam,
+                }, exclude=peer.conn)
+            elif kind == "dicom.sync":
+                if peer.role not in ("owner", "editor"):
+                    return
+                clean_state = _clean_dicom_state(message.get("state"))
+                if clean_state is None:
+                    return
+                room.dicom_state = clean_state
+                await self._broadcast(room, {
+                    "t": "dicom.sync",
+                    "from": peer.conn,
+                    "by": peer.name,
+                    "state": clean_state,
                 }, exclude=peer.conn)
             elif kind == "rtc.signal":
                 sig_kind = message.get("kind")

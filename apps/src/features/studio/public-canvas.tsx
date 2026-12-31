@@ -10,6 +10,7 @@ import { getLocale, tx, useLocale } from "@/shared/i18n/locale";
 import { getTheme, setTheme, useTheme } from "@/shared/theme/theme";
 import { appPath } from "@/shared/lib/basepath";
 import { Button } from "@/shared/ui/button";
+import { DicomMprPanel, type DicomSliceMessage } from "@/features/studio/dicom-mpr-panel";
 import { StudioMeet, type IncomingRtcRelay, type IncomingRtcSignal } from "@/features/studio/studio-meet";
 import {
   applyOp,
@@ -17,6 +18,7 @@ import {
   STUDIO_MESSAGES,
   type ActiveModel,
   type ChatMessage,
+  type DicomSyncState,
   type Mark,
   type MarkState,
   type Op,
@@ -41,6 +43,7 @@ type GuestEvent =
       chat?: ChatMessage[];
       plan?: PlanItem[];
       active_model?: ActiveModel | null;
+      dicom_state?: DicomSyncState | null;
       rtc_peers?: Record<string, RtcPeerState>;
       rtc_hands?: string[];
     }
@@ -57,6 +60,7 @@ type GuestEvent =
   | { t: "rtc.hands"; hands: string[]; by?: string; conn?: string; raised?: boolean }
   | { t: "rtc.mute_all"; by: string; from: string }
   | { t: "camera.sync"; from: string; by: string; camera: StudioCamera }
+  | { t: "dicom.sync"; from: string; by: string; state: DicomSyncState }
   | { t: "rtc.signal"; from: string; kind: RtcSignalKind; payload: Record<string, unknown> | null }
   | { t: "rtc.relay"; from: string; kind: RtcRelayKind; data: string; sr?: number };
 
@@ -136,6 +140,8 @@ function PublicCanvas({ token }: { token: string }) {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [planItems, setPlanItems] = useState<PlanItem[]>([]);
   const [activeModel, setActiveModel] = useState<ActiveModel | null>(null);
+  const [remoteDicomState, setRemoteDicomState] = useState<DicomSyncState | null>(null);
+  const latestDicomSliceRef = useRef<DicomSliceMessage | null>(null);
   const activeModelRef = useRef<ActiveModel | null>(null);
   activeModelRef.current = activeModel;
   const [rtcPeers, setRtcPeers] = useState<Record<string, RtcPeerState>>({});
@@ -212,6 +218,11 @@ function PublicCanvas({ token }: { token: string }) {
     iframe.current?.contentWindow?.postMessage({
       type: STUDIO_MESSAGES.THEME, theme: getTheme(),
     }, "*");
+    if (latestDicomSliceRef.current) {
+      iframe.current?.contentWindow?.postMessage({
+        type: STUDIO_MESSAGES.DICOM_SLICE, slice: latestDicomSliceRef.current,
+      }, "*");
+    }
     if (marks.current && !activeModelRef.current) {
       iframe.current?.contentWindow?.postMessage({
         type: STUDIO_MESSAGES.RESET, marks: [...marks.current.values()],
@@ -262,6 +273,15 @@ function PublicCanvas({ token }: { token: string }) {
     }
   }, []);
 
+  const handleDicomSlice = useCallback((slice: DicomSliceMessage | null) => {
+    latestDicomSliceRef.current = slice;
+    iframe.current?.contentWindow?.postMessage({ type: STUDIO_MESSAGES.DICOM_SLICE, slice }, "*");
+  }, []);
+
+  const handlePinDicomToPlan = useCallback((summaryText: string) => {
+    sendJson({ t: "plan.add", phase: "note", text: summaryText, model_label: activeModelRef.current?.title || null });
+  }, [sendJson]);
+
   const unavailable = !valid || canvas.data === null || access.data === false || revoked;
   useEffect(() => {
     if (unavailable) return;
@@ -295,6 +315,7 @@ function PublicCanvas({ token }: { token: string }) {
           if (message.chat) setChatMessages(message.chat);
           if (message.plan) setPlanItems(message.plan);
           if (message.active_model !== undefined) setActiveModel(message.active_model);
+          if (message.dicom_state) setRemoteDicomState(message.dicom_state);
           if (message.rtc_peers) setRtcPeers(message.rtc_peers);
           if (message.rtc_hands) setRaisedHands(message.rtc_hands);
           marks.current = new Map(message.marks.map((mark) => [mark.id, { ...mark, seq, by: null }]));
@@ -327,7 +348,11 @@ function PublicCanvas({ token }: { token: string }) {
           setPlanItems((prev) => prev.filter((p) => p.id !== message.id));
         } else if (message.t === "model.switch") {
           setActiveModel({ job_id: message.job_id, title: message.title });
+          setRemoteDicomState(null);
+          latestDicomSliceRef.current = null;
           setStatusToast(tx(`🧊 ${message.by} switched to model: ${message.title}`, `🧊 ${message.by} đã chuyển sang mô hình: ${message.title}`));
+        } else if (message.t === "dicom.sync") {
+          setRemoteDicomState(message.state);
         } else if (message.t === "rtc.peers") {
           setRtcPeers(message.peers);
         } else if (message.t === "rtc.hands") {
@@ -499,6 +524,17 @@ function PublicCanvas({ token }: { token: string }) {
         onLoad={syncMarks}
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
+      />
+      <DicomMprPanel
+        jobId={token.slice(0, 16)}
+        publicToken={token}
+        activeModelId={activeModelId || undefined}
+        enabled={Boolean(canvas.data)}
+        canSync={false}
+        followRemote={followCamera}
+        remoteState={remoteDicomState}
+        onSliceChange={handleDicomSlice}
+        onPinToPlan={live ? handlePinDicomToPlan : undefined}
       />
       <StudioMeet
         jobId={token.slice(0, 16)}

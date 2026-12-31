@@ -16,6 +16,19 @@ export type PlanItem = {
   phase: PlanPhase; text: string; status: PlanStatus; model_label?: string | null; at: string;
 };
 export type ActiveModel = { job_id: string; title: string };
+export type DicomClipAxis = "none" | "axial" | "coronal" | "sagittal";
+export type DicomSyncState = {
+  axial: number;
+  coronal: number;
+  sagittal: number;
+  wl: number;
+  ww: number;
+  preset: string;
+  clip_axis: DicomClipAxis;
+  clip_flip: boolean;
+  show_planes: boolean;
+  mip: boolean;
+};
 export type RtcPeerState = { audio: boolean; video: boolean };
 export type RtcSignalKind = "offer" | "answer" | "candidate" | "leave";
 export type RtcRelayKind = "video" | "audio";
@@ -28,7 +41,7 @@ export type StudioCamera = {
 };
 export type Rejection = "stale" | "forbidden" | "invalid" | "limit";
 export type ServerMessage =
-  | { t: "welcome"; you: Peer; seq: number; marks: MarkState[]; peers: Peer[]; files_version?: number; chat?: ChatMessage[]; plan?: PlanItem[]; active_model?: ActiveModel | null; rtc_peers?: Record<string, RtcPeerState>; rtc_hands?: string[] }
+  | { t: "welcome"; you: Peer; seq: number; marks: MarkState[]; peers: Peer[]; files_version?: number; chat?: ChatMessage[]; plan?: PlanItem[]; active_model?: ActiveModel | null; dicom_state?: DicomSyncState | null; rtc_peers?: Record<string, RtcPeerState>; rtc_hands?: string[] }
   | { t: "op"; seq: number; actor: string | null; cid: string; op: Op }
   | { t: "nack"; cid: string; reason: Rejection }
   | { t: "presence"; peers: Peer[] }
@@ -48,7 +61,8 @@ export type ServerMessage =
   | { t: "rtc.relay"; from: string; kind: RtcRelayKind; data: string; sr?: number }
   | { t: "rtc.hands"; hands: string[]; by?: string; conn?: string; raised?: boolean }
   | { t: "rtc.mute_all"; by: string; from: string }
-  | { t: "camera.sync"; from: string; by: string; camera: StudioCamera };
+  | { t: "camera.sync"; from: string; by: string; camera: StudioCamera }
+  | { t: "dicom.sync"; from: string; by: string; state: DicomSyncState };
 export type ClientMessage =
   | { t: "op"; cid: string; op: Op; expect?: number }
   | { t: "cursor"; p: [number, number, number] | null }
@@ -64,7 +78,8 @@ export type ClientMessage =
   | { t: "rtc.relay"; to: string; kind: RtcRelayKind; data: string; sr?: number }
   | { t: "rtc.hand"; raised: boolean }
   | { t: "rtc.mute_all" }
-  | { t: "camera.sync"; camera: StudioCamera };
+  | { t: "camera.sync"; camera: StudioCamera }
+  | { t: "dicom.sync"; state: DicomSyncState };
 export const STUDIO_MESSAGES = {
   MODE: "ARUCO_COLLAB_MODE", RESET: "ARUCO_COLLAB_RESET", APPLY: "ARUCO_COLLAB_APPLY", CURSORS: "ARUCO_COLLAB_CURSORS",
   OP: "ARUCO_COLLAB_OP", CURSOR: "ARUCO_COLLAB_CURSOR", UNDO: "ARUCO_COLLAB_UNDO",
@@ -75,6 +90,7 @@ export const STUDIO_MESSAGES = {
   FOCUS: "ARUCO_STUDIO_FOCUS", FOCUS_STATE: "ARUCO_STUDIO_FOCUS_STATE", KEYBOARD: "ARUCO_STUDIO_KEYBOARD",
   LANG: "ARUCO_STUDIO_LANG",
   THEME: "ARUCO_STUDIO_THEME",
+  DICOM_SLICE: "ARUCO_DICOM_SLICE",
 } as const;
 
 export function applyOp(marks: ReadonlyMap<string, MarkState>, op: Op, seq: number, by: string | null): Map<string, MarkState> {

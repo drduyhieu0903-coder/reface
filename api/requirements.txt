@@ -29,6 +29,8 @@ onnxruntime>=1.17,<2
 numba>=0.59,<0.62
 pymeshlab>=2023.12
 PyMuPDF>=1.24,<2
+pydicom>=2.4,<4
+scikit-image>=0.22,<1
 # Optional Gemini assistant; never required to run reconstruction.
 google-generativeai>=0.8,<0.9
 

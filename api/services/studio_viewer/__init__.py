@@ -218,6 +218,8 @@ def default_lighting_for_job(
     model_type = resolve_job_model_type(
         job_data, has_texture=has_texture, has_vertex_colors=has_vertex_colors,
     )
+    if summary.get("source") == "dicom_import" and summary.get("has_varied_colors"):
+        return {"renderMode": "vertexColor", "brightness": 0.65, "contrast": 0.85}
     render_mode = default_render_mode_for_type(
         model_type,
         has_texture=has_texture or bool(summary.get("has_texture")),

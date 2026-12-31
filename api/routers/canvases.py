@@ -12,11 +12,13 @@ from api.errors import ApiError
 from api.jobs.models import ReconstructionRecord
 from api.jobs.store import JobStore
 from api.models import User
+import gzip
 import json
 
 from api.schemas import (AuditList, CanvasInfo, CanvasPublicLink, CanvasPublicLinkInput, CanvasRestoreResult,
                          CanvasUpdateInput, CanvasVersionList, RevokeInput, ShareInput, ShareItem, ShareList,
                          SharedCanvasList)
+from api.services.dicom_import import DICOM_META_FILENAME, DICOM_VOLUME_FILENAME
 from api.services import studio_viewer as viewer
 from api.sharing.access import require_canvas
 from api.sharing import service
@@ -155,6 +157,33 @@ def canvas_preview(job_id: str, request: Request):
     if path is None:
         raise ApiError(404, "file_not_found")
     return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/{job_id}/dicom-meta")
+def canvas_dicom_meta(job_id: str, request: Request):
+    require_canvas(request, job_id)
+    path = request.app.state.store.output_file(job_id, DICOM_META_FILENAME)
+    if path is None or not path.is_file():
+        return {"has_volume": False}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"has_volume": False}
+
+
+@router.get("/{job_id}/dicom-volume")
+def canvas_dicom_volume(job_id: str, request: Request):
+    require_canvas(request, job_id)
+    path = request.app.state.store.output_file(job_id, DICOM_VOLUME_FILENAME)
+    if path is None or not path.is_file():
+        raise ApiError(404, "file_not_found", message="Ca này không có dữ liệu thể tích DICOM MPR.")
+    gz_bytes = path.read_bytes()
+    wants_gzip = "gzip" in request.headers.get("accept-encoding", "").lower()
+    headers = {"Vary": "Accept-Encoding", "Cache-Control": "private, max-age=3600"}
+    if wants_gzip:
+        headers["Content-Encoding"] = "gzip"
+        return Response(gz_bytes, media_type="application/octet-stream", headers=headers)
+    return Response(gzip.decompress(gz_bytes), media_type="application/octet-stream", headers=headers)
 
 
 def _get_version(versions: VersionStore, job_id: str, number: int):

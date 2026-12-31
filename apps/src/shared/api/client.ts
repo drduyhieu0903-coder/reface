@@ -33,6 +33,9 @@ export function abortApiRequests() {
 const SAFE_ORIGIN_RE = /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+(:\d+)?$/i;
 const DIRECT_BODY_THRESHOLD_BYTES = 3_000_000;
 const CHUNKED_VIDEO_THRESHOLD_BYTES = 75 * 1024 * 1024;
+const CHUNKED_DICOM_DIRECT_THRESHOLD_BYTES = 35 * 1024 * 1024;
+const CHUNKED_DICOM_EDGE_THRESHOLD_BYTES = 3 * 1024 * 1024;
+const EDGE_CHUNK_BYTES = 3 * 1024 * 1024;
 const DEFAULT_CHUNK_BYTES = 25 * 1024 * 1024;
 const REQUEST_RETRY_DELAYS_MS = [900, 1800];
 const UPLOAD_RETRY_DELAYS_MS = [1200, 2400];
@@ -528,6 +531,100 @@ async function uploadChunkedMeshes<T>(
   return (await completeRes.json()) as T;
 }
 
+async function uploadChunkedDicom<T>(
+  origin: string,
+  authHeaders: Record<string, string>,
+  withCredentials: boolean,
+  body: FormData,
+  file: File,
+  chunkMaxBytes: number,
+  generation: number,
+  signal?: AbortSignal,
+  onProgress?: (progress: UploadProgress) => void,
+): Promise<T> {
+  const base = !origin ? getAppBasepath() : "";
+  const urlFor = (p: string) => (origin ? `${origin}${p}` : base === "/app" ? appPath(p, base) : p);
+  const credentials: RequestCredentials = withCredentials ? "include" : "omit";
+  const reqHeaders: Record<string, string> = { ...authHeaders };
+  if (!origin && base === "/app") reqHeaders["X-Reco-Basepath"] = "/app";
+
+  const initRes = await fetch(urlFor("/api/v1/reconstructions/import-dicom/chunked/init"), {
+    method: "POST",
+    credentials,
+    headers: { ...reqHeaders, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      filename: file.name,
+      size: file.size,
+      project_name: String(body.get("project_name") || ""),
+      patient_name: String(body.get("patient_name") || ""),
+      preset: String(body.get("preset") || "bone"),
+      iso_hu: body.get("iso_hu") ? Number(body.get("iso_hu")) : null,
+    }),
+    signal,
+  });
+  if (generation !== requestGeneration) throw new DOMException("Session changed", "AbortError");
+  if (!initRes.ok) {
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = await initRes.json();
+    } catch {
+      /* ignore non-JSON */
+    }
+    if (initRes.status === 401) window.dispatchEvent(new Event("auth-expired"));
+    const error = (parsed.error || {}) as Record<string, unknown>;
+    throw new ApiError(
+      initRes.status,
+      String(error.code || "http_error"),
+      String(error.message || tx(`Request failed (${initRes.status}). Please try again.`, `Yêu cầu thất bại (${initRes.status}). Vui lòng thử lại sau.`)),
+      error.detail || parsed.detail,
+    );
+  }
+  const initData = (await initRes.json()) as { upload_id: string; chunk_bytes?: number };
+  const chunkBytes = Math.max(512 * 1024, Math.min(chunkMaxBytes, initData.chunk_bytes || DEFAULT_CHUNK_BYTES));
+  for (let offset = 0; offset < file.size; offset += chunkBytes) {
+    const slice = file.slice(offset, Math.min(offset + chunkBytes, file.size));
+    await sendXhr<{ received: number }>(
+      "PUT",
+      urlFor(`/api/v1/reconstructions/import-dicom/chunked/${encodeURIComponent(initData.upload_id)}?offset=${offset}`),
+      slice,
+      {
+        headers: { ...reqHeaders, "Content-Type": "application/octet-stream" },
+        withCredentials,
+        generation,
+        signal,
+        onProgress: (ev) => onProgress?.({ loaded: offset + ev.loaded, total: file.size }),
+      },
+    );
+  }
+  const completeRes = await fetch(
+    urlFor(`/api/v1/reconstructions/import-dicom/chunked/${encodeURIComponent(initData.upload_id)}/complete`),
+    {
+      method: "POST",
+      credentials,
+      headers: reqHeaders,
+      signal,
+    },
+  );
+  if (generation !== requestGeneration) throw new DOMException("Session changed", "AbortError");
+  if (!completeRes.ok) {
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = await completeRes.json();
+    } catch {
+      /* ignore non-JSON */
+    }
+    if (completeRes.status === 401) window.dispatchEvent(new Event("auth-expired"));
+    const error = (parsed.error || {}) as Record<string, unknown>;
+    throw new ApiError(
+      completeRes.status,
+      String(error.code || "http_error"),
+      String(error.message || tx(`Request failed (${completeRes.status}). Please try again.`, `Yêu cầu thất bại (${completeRes.status}). Vui lòng thử lại sau.`)),
+      error.detail || parsed.detail,
+    );
+  }
+  return (await completeRes.json()) as T;
+}
+
 export async function uploadJson<T>(
   path: string,
   body: FormData,
@@ -551,6 +648,22 @@ export async function uploadJson<T>(
               return await uploadChunkedMeshes<T>(direct, body, meshEntries, generation, signal, onProgress);
             }
           }
+          if (path === "/api/v1/reconstructions/import-dicom") {
+            const dicomEntry = body.get("file");
+            if (dicomEntry instanceof File && dicomEntry.size > CHUNKED_DICOM_DIRECT_THRESHOLD_BYTES) {
+              return await uploadChunkedDicom<T>(
+                direct.httpOrigin,
+                { Authorization: `Bearer ${direct.ticket}` },
+                false,
+                body,
+                dicomEntry,
+                DEFAULT_CHUNK_BYTES,
+                generation,
+                signal,
+                onProgress,
+              );
+            }
+          }
           return await sendXhr<T>("POST", `${direct.httpOrigin}${path}`, body, {
             headers: { Authorization: `Bearer ${direct.ticket}` },
             withCredentials: false,
@@ -561,6 +674,22 @@ export async function uploadJson<T>(
         }
         const headers: Record<string, string> = {};
         if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+        if (path === "/api/v1/reconstructions/import-dicom") {
+          const dicomEntry = body.get("file");
+          if (dicomEntry instanceof File && dicomEntry.size > CHUNKED_DICOM_EDGE_THRESHOLD_BYTES) {
+            return await uploadChunkedDicom<T>(
+              "",
+              headers,
+              true,
+              body,
+              dicomEntry,
+              EDGE_CHUNK_BYTES,
+              generation,
+              signal,
+              onProgress,
+            );
+          }
+        }
         const base = getAppBasepath();
         if (base === "/app" && path.startsWith("/api/")) headers["X-Reco-Basepath"] = "/app";
         return await sendXhr<T>("POST", base === "/app" ? appPath(path, base) : path, body, {

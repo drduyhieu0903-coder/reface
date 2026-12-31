@@ -1,7 +1,7 @@
 import { reconstructionKeys } from "@/features/reconstruction/keys";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Box, Camera, Plus, Upload, X } from "lucide-react";
+import { Box, Camera, FolderOpen, Plus, ScanLine, Upload, X } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import {
@@ -16,13 +16,20 @@ import { json, uploadJson, type UploadProgress } from "@/shared/api/client";
 import { jobsPath } from "@/shared/api/jobs";
 import { type Job, type JobDetail, type Options, type Capabilities } from "@/shared/api/types";
 import { bytes } from "@/shared/lib/utils";
+import { buildTarBlob } from "@/shared/lib/tar-stream";
 import { tx, useLocale } from "@/shared/i18n/locale";
 
 type UploadOptions = Pick<Options, "engine" | "preset">;
-type CreateMode = "video" | "meshes";
+type CreateMode = "video" | "meshes" | "dicom";
 type MeshUnit = "auto" | "mm" | "cm" | "m";
 type MeshModelType = "auto" | "facial" | "cbct" | "ios" | "organ";
 type MeshOrientation = "auto" | "yup_front_z" | "dicom_lps" | "dicom_ras" | "opencv" | "yup_back_z" | "zup_front_x" | "none";
+type DicomPreset = "bone" | "bone_teeth" | "teeth" | "soft_bone" | "airway" | "custom";
+
+const DICOM_ARCHIVE_EXT_RE = /\.(dcm|dicom|ima|zip|rar|tar|gz|tgz|7z)$/i;
+const DICOM_JUNK_RE = /(^\.|thumbs\.db$|desktop\.ini$|\.(exe|dll|bat|cmd|sh|ini|log|xml|html?|txt|json|csv|pdf|jpe?g|png|bmp|gif|webp)$)/i;
+const maxDicomBytes = 800 * 1024 * 1024;
+const dicomAccept = ".dcm,.dicom,.ima,.zip,.rar,.tar,.gz,.tgz,.7z";
 
 const ORGAN_TYPE_RE = /(?:^|[^a-z0-9])(heart|cardiac|coronary|ventric\w*|atrium|myocard\w*|pericard\w*|aorta|lung\w*|pulmon\w*|bronch\w*|trachea\w*|pleura\w*|alveol\w*|thorax|kidney\w*|renal|nephr\w*|ureter\w*|liver|hepat\w*|spleen|pancrea\w*|stomach|colon|viscer\w*|organ\w*|nih3d|tim|phoi|phổi|than|thận|gan)(?:$|[^a-z0-9])|(nội\s*tạng|noi[_\s-]*tang|tim[_\s-]*phoi|heart[_\s-]*kidney|lungs?[_\s-]*heart)/i;
 const IOS_TYPE_RE = /(?:^|[^a-z0-9])(ios|itero|invisalign|clincheck|intraoral|trios|3shape|medit|exocad|aligner|dental|tooth|teeth|gingiva|occlus|bite|arch|upper|lower|rang|răng|nuou|nướu|cung)(?:$|[^a-z0-9])|(ham[_\s-]*tren|ham[_\s-]*duoi|hàm\s*trên|hàm\s*dưới|trong\s*miệng|trong[_\s-]*mieng)/i;
@@ -124,9 +131,14 @@ export function CreateJob({
   const [meshModelType, setMeshModelType] = useState<MeshModelType>("auto");
   const [meshUnit, setMeshUnit] = useState<MeshUnit>("auto");
   const [meshOrientation, setMeshOrientation] = useState<MeshOrientation>("auto");
+  const [dicomFiles, setDicomFiles] = useState<File[]>([]);
+  const [dicomPreset, setDicomPreset] = useState<DicomPreset>("bone");
+  const [dicomIsoHu, setDicomIsoHu] = useState<number>(320);
   const videoInput = useRef<HTMLInputElement>(null);
   const recordInput = useRef<HTMLInputElement>(null);
   const meshInput = useRef<HTMLInputElement>(null);
+  const dicomInput = useRef<HTMLInputElement>(null);
+  const dicomFolderInput = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [cancelled, setCancelled] = useState(false);
   const uploading = useRef<AbortController | null>(null);
@@ -151,9 +163,14 @@ export function CreateJob({
     setMeshModelType("auto");
     setMeshUnit("auto");
     setMeshOrientation("auto");
+    setDicomFiles([]);
+    setDicomPreset("bone");
+    setDicomIsoHu(320);
     if (videoInput.current) videoInput.current.value = "";
     if (recordInput.current) recordInput.current.value = "";
     if (meshInput.current) meshInput.current.value = "";
+    if (dicomInput.current) dicomInput.current.value = "";
+    if (dicomFolderInput.current) dicomFolderInput.current.value = "";
     setValidation(undefined);
     setMode(initialMode);
   }
@@ -162,6 +179,32 @@ export function CreateJob({
     mutationFn: async () => {
       const controller = new AbortController();
       uploading.current = controller;
+
+      if (mode === "dicom") {
+        if (dicomFiles.length === 0) {
+          throw new Error(t("Please select a DICOM archive (.zip/.rar) or folder.", "Vui lòng chọn tệp nén DICOM (.zip/.rar) hoặc thư mục lát cắt CT."));
+        }
+        const shouldDirect = dicomFiles.length === 1 && DICOM_ARCHIVE_EXT_RE.test(dicomFiles[0].name);
+        const uploadFile = shouldDirect
+          ? dicomFiles[0]
+          : new File([buildTarBlob(dicomFiles)], "dicom_series.tar", { type: "application/x-tar" });
+        const body = new FormData();
+        body.append("project_name", projectName.trim());
+        if (patientName.trim()) body.append("patient_name", patientName.trim());
+        body.append("preset", dicomPreset);
+        if (dicomPreset === "custom") body.append("iso_hu", String(dicomIsoHu));
+        body.append("file", uploadFile, uploadFile.name);
+        setProgress({ loaded: 0, total: uploadFile.size });
+        try {
+          return await uploadJson<JobDetail>(`${jobsPath}/import-dicom`, body, {
+            signal: controller.signal,
+            onProgress: setProgress,
+          });
+        } finally {
+          uploading.current = null;
+          setProgress(null);
+        }
+      }
 
       if (mode === "meshes") {
         const total = meshFiles.reduce((sum, f) => sum + f.size, 0);
@@ -290,12 +333,48 @@ export function CreateJob({
     setValidation(undefined);
   }
 
+  function appendDicomFiles(incoming: FileList | null, fromFolder = false) {
+    if (!incoming || incoming.length === 0) return;
+    setValidation(undefined);
+    setCancelled(false);
+    const list = Array.from(incoming).filter((f) => {
+      if (f.size <= 0) return false;
+      if (!fromFolder) return true;
+      return !DICOM_JUNK_RE.test(f.name);
+    });
+    if (list.length === 0) {
+      setValidation(new Error(t("No valid DICOM slice files found in the selected folder.", "Không tìm thấy tệp lát cắt DICOM hợp lệ trong thư mục đã chọn.")));
+      return;
+    }
+    setDicomFiles(list);
+    if (!projectName.trim()) {
+      const first = list[0];
+      const relPath = (first as File & { webkitRelativePath?: string }).webkitRelativePath || "";
+      const folderName = fromFolder && relPath.includes("/") ? relPath.split("/")[0] : "";
+      const suggested = folderName || first.name.replace(/\.(tar\.gz|tgz|zip|rar|tar|gz|7z|dcm|dicom|ima)$/i, "");
+      if (suggested) setProjectName(suggested.slice(0, maxNameLength));
+    }
+    if (dicomInput.current) dicomInput.current.value = "";
+    if (dicomFolderInput.current) dicomFolderInput.current.value = "";
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault();
     setValidation(undefined);
     setCancelled(false);
     try {
       if (!projectName.trim()) throw new Error(t("Enter a project name.", "Nhập tên dự án."));
+      if (mode === "dicom") {
+        if (dicomFiles.length === 0) {
+          throw new Error(t("Select a DICOM archive (.zip, .rar, .tar), multi-frame .dcm, or CT folder.", "Chọn tệp nén DICOM (.zip, .rar, .tar), file .dcm đa khung hoặc thư mục CT."));
+        }
+        const totalSize = dicomFiles.reduce((sum, f) => sum + f.size, 0);
+        if (totalSize > maxDicomBytes) {
+          throw new Error(t("Total DICOM size exceeds 800 MB.", "Tổng dung lượng DICOM vượt quá 800 MB."));
+        }
+        mutation.mutate();
+        return;
+      }
       if (mode === "meshes") {
         if (meshFiles.length === 0) throw new Error(t("Please select at least one 3D file (STL, PLY, OBJ, or GLB).", "Vui lòng chọn ít nhất một tệp 3D (STL, PLY, OBJ hoặc GLB)."));
         if (!meshFiles.some((f) => primaryMeshRe.test(f.name))) {
@@ -325,27 +404,28 @@ export function CreateJob({
     setOptions((o) => ({ ...o, ...value }));
 
   const totalMeshBytes = meshFiles.reduce((sum, f) => sum + f.size, 0);
+  const totalDicomBytes = dicomFiles.reduce((sum, f) => sum + f.size, 0);
   const resolvedMeshType =
     meshModelType === "auto" ? inferMeshModelType(meshFiles, projectName) : meshModelType;
   const resolvedMeta = MODEL_TYPE_META[resolvedMeshType];
 
   const form = (
     <form onSubmit={submit} className="reconstruction-form">
-      <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-muted/50 p-1" role="tablist" aria-label={t("3D data source", "Nguồn dữ liệu 3D")}>
+      <div className="mb-4 grid grid-cols-3 gap-1.5 rounded-xl border border-border bg-muted/50 p-1" role="tablist" aria-label={t("3D data source", "Nguồn dữ liệu 3D")}>
         <button
           type="button"
           role="tab"
           aria-selected={mode === "video"}
           disabled={mutation.isPending}
           onClick={() => { setMode("video"); setValidation(undefined); setCancelled(false); }}
-          className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+          className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium transition sm:text-sm ${
             mode === "video"
               ? "bg-card text-foreground shadow-sm"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          <Camera className="size-4" aria-hidden="true" />
-          {t("From ArUco Video", "Từ video ArUco")}
+          <Camera className="size-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">{t("ArUco Video", "Video ArUco")}</span>
         </button>
         <button
           type="button"
@@ -353,14 +433,29 @@ export function CreateJob({
           aria-selected={mode === "meshes"}
           disabled={mutation.isPending}
           onClick={() => { setMode("meshes"); setValidation(undefined); setCancelled(false); }}
-          className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+          className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium transition sm:text-sm ${
             mode === "meshes"
               ? "bg-card text-foreground shadow-sm"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          <Box className="size-4" aria-hidden="true" />
-          {t("Import 3D Files (STL / PLY / OBJ / GLB)", "Tải file 3D (STL / PLY / OBJ / GLB)")}
+          <Box className="size-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">{t("3D Files (STL/OBJ/GLB)", "File 3D (STL/OBJ/GLB)")}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "dicom"}
+          disabled={mutation.isPending}
+          onClick={() => { setMode("dicom"); setValidation(undefined); setCancelled(false); }}
+          className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium transition sm:text-sm ${
+            mode === "dicom"
+              ? "bg-card text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <ScanLine className="size-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">{t("DICOM (CBCT / CT)", "DICOM (CBCT / CT)")}</span>
         </button>
       </div>
 
@@ -473,6 +568,114 @@ export function CreateJob({
                 {t("Could not detect GPU. Only CPU is available.", "Chưa xác định được GPU. Chỉ cho phép chọn CPU.")}
               </p>
             )}
+          </>
+        ) : mode === "dicom" ? (
+          <>
+            <div className="field">
+              <label className="text-sm font-medium" id="dicom-files-label">
+                {t("CBCT / CT DICOM Study (.zip, .rar, .dcm or folder)", "Dữ liệu phim CT / CBCT DICOM (.zip, .rar, .dcm hoặc thư mục)")}
+              </label>
+              <input
+                ref={dicomInput}
+                id="dicom-files"
+                type="file"
+                multiple
+                className="sr-only"
+                accept={dicomAccept}
+                aria-labelledby="dicom-files-label"
+                onChange={(e) => appendDicomFiles(e.target.files, false)}
+              />
+              <input
+                ref={dicomFolderInput}
+                id="dicom-folder"
+                type="file"
+                multiple
+                className="sr-only"
+                aria-label={t("Select DICOM folder", "Chọn thư mục DICOM")}
+                {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+                onChange={(e) => appendDicomFiles(e.target.files, true)}
+              />
+              <div className="flex flex-wrap gap-2">
+                <label
+                  htmlFor="dicom-files"
+                  className="reconstruction-file-picker flex-1 cursor-pointer"
+                >
+                  <span className="reconstruction-file-copy">
+                    <strong>
+                      {dicomFiles.length > 0
+                        ? t(`${dicomFiles.length} file(s) ready (${bytes(totalDicomBytes)})`, `Đã chọn ${dicomFiles.length} tệp (${bytes(totalDicomBytes)})`)
+                        : t("Choose .ZIP / .RAR / .DCM", "Chọn tệp .ZIP / .RAR / .DCM")}
+                    </strong>
+                    <span className="hint">
+                      {t("Max 800 MB. Extracts 3D surface + MPR slices automatically.", "Tối đa 800 MB. Tự động dựng 3D + xuất lát cắt MPR.")}
+                    </span>
+                  </span>
+                  <span className="reconstruction-file-action inline-flex items-center gap-1">
+                    <Upload className="size-3.5" aria-hidden="true" />
+                    {t("Archive / DCM", "Tệp nén / DCM")}
+                  </span>
+                </label>
+                <label
+                  htmlFor="dicom-folder"
+                  className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-input bg-card px-4 py-3 text-sm font-medium text-foreground shadow-sm transition hover:bg-muted"
+                >
+                  <FolderOpen className="size-4 text-primary" aria-hidden="true" />
+                  {t("DICOM Folder", "Chọn thư mục")}
+                </label>
+              </div>
+              {dicomFiles.length > 0 && (
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs">
+                  <span className="truncate font-medium">
+                    {dicomFiles.length === 1
+                      ? dicomFiles[0].name
+                      : t(`${dicomFiles.length} DICOM files bundled seamlessly as .tar`, `${dicomFiles.length} tệp DICOM sẽ được đóng gói .tar tự động`)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDicomFiles([])}
+                    className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-destructive"
+                    aria-label={t("Clear DICOM selection", "Bỏ chọn tệp DICOM")}
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className={dicomPreset === "custom" ? "form-grid" : "field"}>
+              <Field label={t("3D Extraction Preset (tresD-inspired)", "Chế độ dựng 3D (tham khảo tresD)")} id="dicom-preset">
+                <select
+                  id="dicom-preset"
+                  value={dicomPreset}
+                  onChange={(e) => setDicomPreset(e.target.value as DicomPreset)}
+                >
+                  <option value="bone">{t("Bone (CT Ivory · 320 HU)", "Xương CT (Mặc định · 320 HU)")}</option>
+                  <option value="bone_teeth">{t("Bone + Teeth (Dual-layer HU)", "Xương + Răng tách lớp HU")}</option>
+                  <option value="teeth">{t("Teeth & Enamel (High HU · 950 HU)", "Chỉ Răng / Men răng (950 HU)")}</option>
+                  <option value="soft_bone">{t("Soft Tissue + Bone", "Mô mềm + Xương sọ")}</option>
+                  <option value="airway">{t("Airway Volume + Bone (cm³ / mm²)", "Phân tích Đường thở + Xương (cm³ / mm²)")}</option>
+                  <option value="custom">{t("Custom HU Threshold…", "Ngưỡng HU tùy chỉnh…")}</option>
+                </select>
+              </Field>
+              {dicomPreset === "custom" && (
+                <Field label={t("HU Threshold (-600 to 2000)", "Ngưỡng HU (-600 đến 2000)")} id="dicom-iso-hu">
+                  <Input
+                    id="dicom-iso-hu"
+                    type="number"
+                    min={-600}
+                    max={2000}
+                    step={10}
+                    value={dicomIsoHu}
+                    onChange={(e) => setDicomIsoHu(Number(e.target.value))}
+                  />
+                </Field>
+              )}
+            </div>
+            <p className="hint">
+              {t(
+                "Patient-identifying DICOM tags are stripped automatically. Includes live synced Axial / Coronal / Sagittal / Panoramic MIP viewer and 3D cross-section cutting inside the consultation room.",
+                "Thông tin định danh bệnh nhân trong header DICOM được tự động loại bỏ. Kèm bảng đọc phim Axial / Coronal / Sagittal / MIP Toàn cảnh đồng bộ trực tiếp và cắt mặt phẳng 3D trong phòng hội chẩn.",
+              )}
+            </p>
           </>
         ) : (
           <>
@@ -613,22 +816,32 @@ export function CreateJob({
       )}
       {cancelled && (
         <p className="hint" role="status">
-          {mode === "meshes"
-            ? t("3D file upload cancelled.", "Đã hủy tải tệp 3D.")
-            : t('Video upload cancelled. Click "Reconstruct" to try again.', 'Đã hủy tải video. Bấm "Tái tạo" để tải lại.')}
+          {mode === "dicom"
+            ? t("DICOM upload cancelled.", "Đã hủy tải dữ liệu DICOM.")
+            : mode === "meshes"
+              ? t("3D file upload cancelled.", "Đã hủy tải tệp 3D.")
+              : t('Video upload cancelled. Click "Reconstruct" to try again.', 'Đã hủy tải video. Bấm "Tái tạo" để tải lại.')}
         </p>
       )}
       {progress ? (
         <UploadStatus
           progress={progress}
-          label={mode === "meshes" ? t("3D files", "tệp 3D") : "video"}
-          processingLabel={mode === "meshes" ? t("Merging and preparing 3D Studio…", "Đang gộp và chuẩn bị 3D Studio…") : t("Server is receiving video…", "Máy chủ đang nhận video…")}
+          label={mode === "dicom" ? "DICOM" : mode === "meshes" ? t("3D files", "tệp 3D") : "video"}
+          processingLabel={mode === "dicom"
+            ? t("Extracting CBCT/CT 3D model and MPR slices…", "Đang dựng mô hình 3D và trích xuất lát cắt MPR…")
+            : mode === "meshes"
+              ? t("Merging and preparing 3D Studio…", "Đang gộp và chuẩn bị 3D Studio…")
+              : t("Server is receiving video…", "Máy chủ đang nhận video…")}
           onCancel={() => uploading.current?.abort()}
         />
       ) : (
         <div className="reconstruction-form-actions">
           <Button type="submit" disabled={mutation.isPending || engineUnavailable}>
-            {mode === "meshes" ? t("Open in 3D Studio", "Mở trong 3D Studio") : t("Reconstruct", "Tái tạo")}
+            {mode === "dicom"
+              ? t("Build 3D & MPR Studio", "Dựng 3D & Mở MPR")
+              : mode === "meshes"
+                ? t("Open in 3D Studio", "Mở trong 3D Studio")
+                : t("Reconstruct", "Tái tạo")}
           </Button>
         </div>
       )}
@@ -651,19 +864,25 @@ export function CreateJob({
     >
       <DialogTrigger asChild>
         <Button variant={triggerVariant} className="h-10">
-          {initialMode === "meshes" ? <Upload aria-hidden="true" /> : <Plus aria-hidden="true" />}
+          {initialMode === "dicom" ? <ScanLine aria-hidden="true" /> : initialMode === "meshes" ? <Upload aria-hidden="true" /> : <Plus aria-hidden="true" />}
           {effectiveTriggerLabel}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <div>
           <DialogTitle className="text-2xl font-semibold">
-            {mode === "meshes" ? t("Import 3D Models", "Nhập dữ liệu 3D hội chẩn") : t("Reconstruct from Video", "Tái tạo từ video")}
+            {mode === "dicom"
+              ? t("Import CBCT / CT DICOM Study", "Nhập phim CT / CBCT DICOM")
+              : mode === "meshes"
+                ? t("Import 3D Models", "Nhập dữ liệu 3D hội chẩn")
+                : t("Reconstruct from Video", "Tái tạo từ video")}
           </DialogTitle>
           <DialogDescription className="mt-2 text-muted-foreground">
-            {mode === "meshes"
-              ? t("Upload STL, PLY, OBJ, or GLB files from CBCT, Facial Scan, IOS, or visceral organs (Heart, Lung, Kidney, Liver) directly into 3D Studio.", "Tải trực tiếp STL, PLY, OBJ, GLB từ CBCT, Facial Scan, IOS hoặc nội tạng (Tim, Phổi, Thận, Gan) để mở ngay trong 3D Studio.")
-              : t("Use a multi-view video recorded with ArUco markers.", "Dùng video quay nhiều góc với marker ArUco.")}
+            {mode === "dicom"
+              ? t("Upload a CBCT/CT DICOM folder or archive (.zip, .rar, .dcm) for 3D reconstruction, airway analysis, and live MPR consultation.", "Tải lên thư mục hoặc tệp nén DICOM (.zip, .rar, .dcm) để dựng 3D, đo đường thở và hội chẩn MPR trực tuyến.")
+              : mode === "meshes"
+                ? t("Upload STL, PLY, OBJ, or GLB files from CBCT, Facial Scan, IOS, or visceral organs (Heart, Lung, Kidney, Liver) directly into 3D Studio.", "Tải trực tiếp STL, PLY, OBJ, GLB từ CBCT, Facial Scan, IOS hoặc nội tạng (Tim, Phổi, Thận, Gan) để mở ngay trong 3D Studio.")
+                : t("Use a multi-view video recorded with ArUco markers.", "Dùng video quay nhiều góc với marker ArUco.")}
           </DialogDescription>
         </div>
         {form}

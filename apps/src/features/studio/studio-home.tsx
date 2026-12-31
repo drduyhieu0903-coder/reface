@@ -140,7 +140,7 @@ export function StudioHomePage() {
           <div className="reco-module-meta">
             <span className="reco-module-tag">RECO 3D</span>
             <p className="reco-module-desc">
-              {t("Facial Scan, CBCT Bone, IOS & GLB Organs (Heart, Lung, Kidney)", "Tái tạo 3D Khuôn mặt, Xương CBCT, Răng IOS & Nội tạng GLB (Tim, Phổi, Thận)")}
+              {t("Facial Scan, CBCT Bone, DICOM MPR, IOS & GLB Organs", "Tái tạo 3D Khuôn mặt, Xương CBCT, DICOM MPR, Răng IOS & Nội tạng GLB")}
             </p>
           </div>
         </div>
@@ -169,6 +169,12 @@ export function StudioHomePage() {
         jobs={showProjects ? items : undefined}
         action={showProjects && (
           <div className="flex flex-wrap items-center gap-2">
+            <CreateJob
+              initialMode="dicom"
+              triggerLabel={t("Import DICOM (CBCT/CT)", "Tải phim DICOM (CT/CBCT)")}
+              triggerVariant="outline"
+              onCreated={handleCreated}
+            />
             <CreateJob
               initialMode="meshes"
               triggerLabel={t("Import 3D Files", "Tải file 3D")}

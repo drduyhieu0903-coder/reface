@@ -171,6 +171,8 @@ EXPLICIT_CONTENT_TYPES = {
     ".json": "application/json",
     ".csv": "text/csv; charset=utf-8",
     ".zip": "application/zip",
+    ".gz": "application/gzip",
+    ".bin": "application/octet-stream",
     ".mp4": "video/mp4",
     ".mov": "video/quicktime",
     ".avi": "video/x-msvideo",

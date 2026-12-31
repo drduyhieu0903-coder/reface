@@ -2,7 +2,7 @@ import { uuid4 } from "@/shared/lib/uuid4";
 import { appPath } from "@/shared/lib/basepath";
 import { json } from "@/shared/api/client";
 import { tx } from "@/shared/i18n/locale";
-import { applyOp, inverseOf, type ActiveModel, type ChatMessage, type ClientMessage, type LockKind, type MarkState, type Op, type Peer, type PlanItem, type PlanPhase, type PlanStatus, type Rejection, type RtcPeerState, type RtcRelayKind, type RtcSignalKind, type ServerMessage, type StudioCamera } from "@/features/collab/collab-protocol";
+import { applyOp, inverseOf, type ActiveModel, type ChatMessage, type ClientMessage, type DicomSyncState, type LockKind, type MarkState, type Op, type Peer, type PlanItem, type PlanPhase, type PlanStatus, type Rejection, type RtcPeerState, type RtcRelayKind, type RtcSignalKind, type ServerMessage, type StudioCamera } from "@/features/collab/collab-protocol";
 
 export const OFFLINE_QUEUE_MS = 60000;
 export type CollabStatus = "connecting" | "live" | "offline" | "closed";
@@ -33,6 +33,7 @@ export type CollabEvents = {
   onRtcHands?(hands: string[], info?: { by?: string; conn?: string; raised?: boolean }): void;
   onRtcMuteAll?(by: string, from: string): void;
   onCameraSync?(camera: StudioCamera, by: string): void;
+  onDicomSync?(state: DicomSyncState, by?: string): void;
 };
 const SAFE_WSS_RE = /^wss:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+(:\d+)?$/i;
 
@@ -213,6 +214,7 @@ export class CollabClient {
         if (message.chat) this.events.onChatHistory?.(message.chat);
         if (message.plan) this.events.onPlanHistory?.(message.plan);
         if (message.active_model !== undefined) this.events.onActiveModel?.(message.active_model);
+        if (message.dicom_state) this.events.onDicomSync?.(message.dicom_state);
         if (message.rtc_peers) this.events.onRtcPeers?.(message.rtc_peers);
         if (message.rtc_hands) this.events.onRtcHands?.(message.rtc_hands);
         let dropped = false;
@@ -327,6 +329,9 @@ export class CollabClient {
       case "camera.sync":
         this.events.onCameraSync?.(message.camera, message.by);
         break;
+      case "dicom.sync":
+        this.events.onDicomSync?.(message.state, message.by);
+        break;
     }
   }
   private sendControl(message: ClientMessage): boolean {
@@ -403,6 +408,9 @@ export class CollabClient {
   }
   sendCameraSync(camera: StudioCamera): boolean {
     return this.sendControl({ t: "camera.sync", camera });
+  }
+  sendDicomSync(state: DicomSyncState): boolean {
+    return this.sendControl({ t: "dicom.sync", state });
   }
   sendPlanAdd(phase: PlanPhase, text: string, modelLabel?: string | null, status?: PlanStatus): boolean {
     const clean = text.trim().slice(0, 500);

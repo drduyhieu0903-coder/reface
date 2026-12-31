@@ -27,6 +27,11 @@ from ..schemas import (
     ReconstructionNames,
     ReconstructionOptions,
 )
+from ..services.dicom_import import (
+    ALLOWED_DICOM_PRESETS,
+    ALLOWED_DICOM_UPLOAD_EXTENSIONS,
+    import_dicom_study,
+)
 from ..services.mesh_import import (
     ALLOWED_IMPORT_EXTENSIONS,
     ALLOWED_ORIENTATION_MODES,
@@ -589,6 +594,214 @@ async def import_meshes_chunked_complete(upload_id: str, request: Request):
         store.delete(upload_id, strict=False)
         raise
     return {**to_job(store, data), "can_delete": True}
+
+
+# --- Direct CBCT / CT DICOM import (single/archive & chunked) ----------------
+DICOM_CHUNK_META = ".dicom_chunk_upload.json"
+
+
+def _parse_iso_hu(raw: object) -> float | None:
+    if raw is None or raw == "":
+        return None
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        raise ApiError(422, "validation_error", message="Ngưỡng HU (iso_hu) không hợp lệ.") from None
+    if val != val or not (-700.0 <= val <= 2500.0):
+        raise ApiError(422, "validation_error", message="Ngưỡng HU (iso_hu) phải nằm trong khoảng -700 đến 2500.")
+    return val
+
+
+async def _finalize_dicom_job(
+    store: JobStore,
+    request: Request,
+    job_id: str,
+    src_path: Path,
+    original_name: str,
+    names_dict: dict[str, Any],
+    preset: str,
+    iso_hu: float | None,
+) -> dict[str, Any]:
+    try:
+        stats = await run_in_threadpool(
+            import_dicom_study,
+            src_path,
+            store.output_dir(job_id),
+            original_name=original_name,
+            preset=preset,  # type: ignore[arg-type]
+            iso_hu=iso_hu,
+        )
+    except ValueError as exc:
+        raise ApiError(422, "invalid_dicom", message=str(exc)) from None
+
+    default_mode = "vertexColor" if stats.get("has_varied_colors") else "boneIvory"
+    store.create(
+        job_id,
+        original_name,
+        ReconstructionOptions(engine="cpu", preset="deep").model_dump(),
+        **names_dict,
+    )
+    shutil.rmtree(store.input_dir(job_id), ignore_errors=True)
+    await run_in_threadpool(store.publish_outputs, job_id)
+    now = job_utcnow()
+    data = store.update(
+        job_id,
+        status="succeeded",
+        stage=None,
+        progress=1.0,
+        started_at=now,
+        finished_at=now,
+        summary={
+            **stats,
+            "imported_files": [original_name],
+            "model_type": "cbct",
+            "model_type_requested": "cbct",
+            "default_render_mode": default_mode,
+        },
+    )
+    await run_in_threadpool(request.app.state.canvas_versions.ensure_original, job_id)
+    return {**to_job(store, data), "can_delete": True}
+
+
+def _dicom_chunk_meta(store: JobStore, upload_id: str) -> tuple[dict[str, Any], Path]:
+    if not upload_id or "/" in upload_id or "\\" in upload_id or ".." in upload_id:
+        raise ApiError(404, "job_not_found")
+    folder = store.input_dir(upload_id)
+    meta_path = folder / DICOM_CHUNK_META
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise ApiError(404, "job_not_found") from None
+    if meta.get("owner_id") != str(store.actor_id):
+        raise ApiError(404, "job_not_found")
+    return meta, folder / f"dicom_input{meta['ext']}"
+
+
+@router.post(
+    "/import-dicom",
+    status_code=201,
+    response_model=JobDetail,
+    summary="Nhập trực tiếp phim CT / CBCT DICOM (.zip, .rar, .tar, .tgz, .dcm) kèm MPR",
+)
+async def import_dicom_job(request: Request, settings: Settings = Depends(get_settings)):
+    store = get_store(request)
+    job_id = new_job_id()
+    try:
+        upload = await receive_file_upload(
+            request,
+            file_field="file",
+            dest_dir=store.input_dir(job_id),
+            dest_stem="dicom_input",
+            allowed_extensions=ALLOWED_DICOM_UPLOAD_EXTENSIONS,
+            max_bytes=settings.max_dicom_mb * 1024 * 1024,
+            max_mb=settings.max_dicom_mb,
+        )
+        try:
+            names = ReconstructionNames(
+                project_name=upload.fields.get("project_name", "").strip() or None,
+                patient_name=upload.fields.get("patient_name", "").strip() or None,
+            )
+        except ValidationError as exc:
+            raise ApiError(
+                422, "validation_error",
+                message=f"Tên dự án và tên bệnh nhân phải hợp lệ và không quá {RECONSTRUCTION_NAME_MAX_LENGTH} ký tự.",
+                detail=exc.errors(include_input=False, include_url=False),
+            ) from None
+        preset = (upload.fields.get("preset") or "bone").strip().lower()
+        if preset not in ALLOWED_DICOM_PRESETS:
+            raise ApiError(422, "validation_error", message="Chế độ trích xuất DICOM không hợp lệ.")
+        iso_hu = _parse_iso_hu(upload.fields.get("iso_hu"))
+        return await _finalize_dicom_job(
+            store, request, job_id, upload.path, upload.filename,
+            names.model_dump(), preset, iso_hu,
+        )
+    except BaseException:
+        store.delete(job_id, strict=False)
+        raise
+
+
+@router.post("/import-dicom/chunked/init", summary="Bắt đầu tải gói DICOM theo từng phần")
+async def import_dicom_chunked_init(request: Request, settings: Settings = Depends(get_settings)):
+    store = get_store(request)
+    try:
+        body = await request.json()
+    except ValueError:
+        raise ApiError(422, "validation_error", message="Yêu cầu phải là JSON.") from None
+    filename = Path(str(body.get("filename") or "").replace("\\", "/")).name or "dicom_series.tar"
+    ext = Path(filename).suffix.lower()
+    if ext not in ALLOWED_DICOM_UPLOAD_EXTENSIONS:
+        raise ApiError(415, "unsupported_file_type", detail={"allowed": sorted(ALLOWED_DICOM_UPLOAD_EXTENSIONS)})
+    size = body.get("size")
+    if not isinstance(size, int) or size <= 0:
+        raise ApiError(422, "validation_error", message="Kích thước tệp DICOM không hợp lệ.")
+    if size > settings.max_dicom_mb * 1024 * 1024:
+        raise ApiError(413, "file_too_large", detail={"max_mb": settings.max_dicom_mb})
+    try:
+        names = ReconstructionNames(
+            project_name=(body.get("project_name") or "").strip() or None,
+            patient_name=(body.get("patient_name") or "").strip() or None,
+        )
+    except ValidationError as exc:
+        raise ApiError(
+            422, "validation_error",
+            message=f"Tên dự án và tên bệnh nhân phải hợp lệ và không quá {RECONSTRUCTION_NAME_MAX_LENGTH} ký tự.",
+            detail=exc.errors(include_input=False, include_url=False),
+        ) from None
+    preset = str(body.get("preset") or "bone").strip().lower()
+    if preset not in ALLOWED_DICOM_PRESETS:
+        raise ApiError(422, "validation_error", message="Chế độ trích xuất DICOM không hợp lệ.")
+    iso_hu = _parse_iso_hu(body.get("iso_hu"))
+
+    upload_id = new_job_id()
+    folder = store.input_dir(upload_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"dicom_input{ext}").write_bytes(b"")
+    (folder / DICOM_CHUNK_META).write_text(json.dumps({
+        "owner_id": str(store.actor_id),
+        "filename": filename,
+        "ext": ext,
+        "size": size,
+        "names": names.model_dump(),
+        "preset": preset,
+        "iso_hu": iso_hu,
+    }), encoding="utf-8")
+    return {"upload_id": upload_id, "chunk_bytes": CHUNK_BYTES}
+
+
+@router.put("/import-dicom/chunked/{upload_id}", summary="Gửi một phần gói DICOM")
+async def import_dicom_chunked_put(upload_id: str, request: Request, offset: int = 0):
+    store = get_store(request)
+    meta, target = _dicom_chunk_meta(store, upload_id)
+    current = target.stat().st_size if target.exists() else 0
+    if offset != current:
+        raise ApiError(409, "chunk_offset_mismatch", detail={"received": current})
+    written = 0
+    with open(target, "ab") as fh:
+        async for chunk in request.stream():
+            written += len(chunk)
+            if written > MAX_CHUNK_BYTES or current + written > meta["size"]:
+                fh.truncate(current)
+                raise ApiError(413, "file_too_large", detail={"max_chunk_mb": MAX_CHUNK_BYTES // (1024 * 1024)})
+            fh.write(chunk)
+    return {"received": current + written}
+
+
+@router.post("/import-dicom/chunked/{upload_id}/complete", status_code=201, response_model=JobDetail,
+             summary="Hoàn tất tải gói DICOM và trích xuất 3D + MPR")
+async def import_dicom_chunked_complete(upload_id: str, request: Request):
+    store = get_store(request)
+    meta, target = _dicom_chunk_meta(store, upload_id)
+    if not target.exists() or target.stat().st_size != meta["size"]:
+        raise ApiError(422, "upload_incomplete", detail={"received": target.stat().st_size if target.exists() else 0})
+    try:
+        (store.input_dir(upload_id) / DICOM_CHUNK_META).unlink(missing_ok=True)
+        return await _finalize_dicom_job(
+            store, request, upload_id, target, meta["filename"],
+            meta.get("names") or {}, meta.get("preset") or "bone", meta.get("iso_hu"),
+        )
+    except BaseException:
+        store.delete(upload_id, strict=False)
+        raise
 
 
 @router.get("", response_model=JobList, summary="Liệt kê job (mới nhất trước)")

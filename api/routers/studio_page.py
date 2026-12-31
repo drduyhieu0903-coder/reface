@@ -20,6 +20,7 @@ from ..collab.models import CanvasDocRecord
 from ..config import Settings, get_settings
 from ..errors import ApiError
 from ..services import studio_viewer as viewer
+from ..services.dicom_import import DICOM_META_FILENAME, DICOM_VOLUME_FILENAME
 from .reconstructions import load_job, require_succeeded
 from ..sharing.access import require_canvas
 from ..sharing.service import record, resolve_public_canvas
@@ -173,6 +174,51 @@ def public_studio(request: Request, authorization: str | None = Header(None),
     headers = {**_PUBLIC_HEADERS, "Content-Security-Policy": f"sandbox allow-scripts; {viewer.GUEST_CSP}",
                "X-Canvas-Files-Version": str(latest.files_version if use_saved and latest else 0)}
     return render_studio_response(request, obj, mtl, texture, state, headers, height=height, guest=True)
+
+
+def _resolve_public_model(request: Request, authorization: str | None, model_id: str | None) -> str | None:
+    room_job_id = _public_job(request, authorization)
+    if room_job_id is None:
+        return None
+    if model_id and model_id != room_job_id:
+        if not request.app.state.canvas_hub.is_active_model(room_job_id, model_id):
+            return None
+        return model_id
+    return room_job_id
+
+
+@public_router.get("/dicom-meta")
+def public_dicom_meta(request: Request, authorization: str | None = Header(None),
+                      model_id: str | None = Query(None)):
+    target_job_id = _resolve_public_model(request, authorization, model_id)
+    if target_job_id is None:
+        return Response(status_code=404, headers=_PUBLIC_HEADERS)
+    path = request.app.state.store.output_file(target_job_id, DICOM_META_FILENAME)
+    if path is None or not path.is_file():
+        return Response(
+            content=json.dumps({"has_volume": False}),
+            media_type="application/json",
+            headers=_PUBLIC_HEADERS,
+        )
+    return Response(content=path.read_text(encoding="utf-8"), media_type="application/json", headers=_PUBLIC_HEADERS)
+
+
+@public_router.get("/dicom-volume")
+def public_dicom_volume(request: Request, authorization: str | None = Header(None),
+                        model_id: str | None = Query(None)):
+    target_job_id = _resolve_public_model(request, authorization, model_id)
+    if target_job_id is None:
+        return Response(status_code=404, headers=_PUBLIC_HEADERS)
+    path = request.app.state.store.output_file(target_job_id, DICOM_VOLUME_FILENAME)
+    if path is None or not path.is_file():
+        return Response(status_code=404, headers=_PUBLIC_HEADERS)
+    gz_bytes = path.read_bytes()
+    wants_gzip = "gzip" in request.headers.get("accept-encoding", "").lower()
+    headers = {**_PUBLIC_HEADERS, "Vary": "Accept-Encoding"}
+    if wants_gzip:
+        headers["Content-Encoding"] = "gzip"
+        return Response(gz_bytes, media_type="application/octet-stream", headers=headers)
+    return Response(gzip.decompress(gz_bytes), media_type="application/octet-stream", headers=headers)
 
 
 @router.get("/{job_id}/studio", summary="Trang Studio 3D (Three.js) đã nhúng mô hình, MTL và texture của job")

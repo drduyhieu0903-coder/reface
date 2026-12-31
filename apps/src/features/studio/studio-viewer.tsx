@@ -1,15 +1,16 @@
 import { reconstructionKeys } from "@/features/reconstruction";
 import { studioKeys } from "@/features/studio/keys";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { History, Layers, Loader2, MoreHorizontal, Undo2 } from "lucide-react";
 import { ApiError, json, request, requestDirect } from "@/shared/api/client";
 import { canvasesPath, isCanvasEditReason, listCanvasVersions, restoreCanvasVersion, type CanvasEditReason, type SharedCanvas } from "@/features/studio/api";
 import { jobsPath } from "@/shared/api/jobs";
 import { type CanvasRole, type Job } from "@/shared/api/types";
-import { CollabClient, liveUrl, type ActiveModel, type ChatMessage, type CloseReason, type CollabStatus, type PlanItem, type RtcPeerState } from "@/features/collab";
+import { CollabClient, liveUrl, type ActiveModel, type ChatMessage, type CloseReason, type CollabStatus, type DicomSyncState, type PlanItem, type RtcPeerState } from "@/features/collab";
 import { STUDIO_MESSAGES, type LockKind, type Op, type Peer, type StudioCamera } from "@/features/collab";
 import { CanvasPresence } from "@/features/studio/canvas-presence";
+import { DicomMprPanel, type DicomSliceMessage } from "@/features/studio/dicom-mpr-panel";
 import { StudioMeet, type IncomingRtcRelay, type IncomingRtcSignal, type SwitchableModel } from "@/features/studio/studio-meet";
 import { VersionHistory } from "@/features/studio/version-history";
 import { Button } from "@/shared/ui/button";
@@ -76,6 +77,8 @@ export function StudioViewer({ jobId, role, onClosed }: {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [planItems, setPlanItems] = useState<PlanItem[]>([]);
   const [activeModel, setActiveModel] = useState<ActiveModel | null>(null);
+  const [remoteDicomState, setRemoteDicomState] = useState<DicomSyncState | null>(null);
+  const latestDicomSliceRef = useRef<DicomSliceMessage | null>(null);
   const [rtcPeers, setRtcPeers] = useState<Record<string, RtcPeerState>>({});
   const rtcSignalBusRef = useRef<((sig: IncomingRtcSignal) => void) | null>(null);
   const rtcRelayBusRef = useRef<((pkt: IncomingRtcRelay) => void) | null>(null);
@@ -294,10 +297,13 @@ export function StudioViewer({ jobId, role, onClosed }: {
       onActiveModel: (model) => setActiveModel(model && model.job_id !== jobId ? model : null),
       onModelSwitch: (model, by) => {
         setActiveModel(model.job_id === jobId ? null : model);
+        setRemoteDicomState(null);
+        latestDicomSliceRef.current = null;
         setNotice(tx(`🧊 ${by} switched to model: ${model.title}`, `🧊 ${by} đã chuyển sang mô hình: ${model.title}`));
         if (noticeTimer.current !== null) clearTimeout(noticeTimer.current);
         noticeTimer.current = setTimeout(() => setNotice(""), 4500);
       },
+      onDicomSync: (nextState) => setRemoteDicomState(nextState),
       onRtcPeers: (items) => setRtcPeers(items),
       onRtcSignal: (from, kind, payload) => {
         rtcSeqRef.current += 1;
@@ -332,6 +338,9 @@ export function StudioViewer({ jobId, role, onClosed }: {
     post(STUDIO_MESSAGES.FOCUS_STATE, { on: focusedRef.current });
     post(STUDIO_MESSAGES.LANG, { lang: getLocale() });
     post(STUDIO_MESSAGES.THEME, { theme: getTheme() });
+    if (latestDicomSliceRef.current) {
+      post(STUDIO_MESSAGES.DICOM_SLICE, { slice: latestDicomSliceRef.current });
+    }
     postLock();
     if (!room.current.connection) connectLive();
     if (current.camera) {
@@ -537,6 +546,19 @@ export function StudioViewer({ jobId, role, onClosed }: {
     post(STUDIO_MESSAGES.THEME, { theme });
   }, [theme]);
 
+  const handleDicomSlice = useCallback((slice: DicomSliceMessage | null) => {
+    latestDicomSliceRef.current = slice;
+    frame.current?.contentWindow?.postMessage({ type: STUDIO_MESSAGES.DICOM_SLICE, slice }, "*");
+  }, []);
+
+  const handleBroadcastDicom = useCallback((next: DicomSyncState) => {
+    room.current.connection?.sendDicomSync?.(next);
+  }, []);
+
+  const handlePinDicomToPlan = useCallback((summaryText: string) => {
+    room.current.connection?.sendPlanAdd?.("preop", summaryText, activeModel?.title || primaryModelTitle);
+  }, [activeModel?.title, primaryModelTitle]);
+
   const items = versions.data?.items ?? [];
   const filesVersion = items[0]?.files_version;
   const latestHeavy = items.find(item => item.version === filesVersion);
@@ -656,6 +678,17 @@ export function StudioViewer({ jobId, role, onClosed }: {
             style={frameHeight}
           />
         )}
+        <DicomMprPanel
+          jobId={jobId}
+          activeModelId={displayJobId}
+          enabled={Boolean(page.data)}
+          canSync={status === "live" && (effectiveRole === "owner" || effectiveRole === "editor")}
+          followRemote={followCamera}
+          remoteState={remoteDicomState}
+          onBroadcastState={handleBroadcastDicom}
+          onSliceChange={handleDicomSlice}
+          onPinToPlan={status === "live" ? handlePinDicomToPlan : undefined}
+        />
         <StudioMeet
           jobId={jobId}
           live={status === "live"}

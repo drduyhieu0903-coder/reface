@@ -10451,10 +10451,135 @@
                 .aruco-peer-label { position:fixed; pointer-events:none; z-index:10001; padding:2px 5px; color:white; border-radius:3px; font:11px sans-serif; }
             `;
             document.head.appendChild(arucoCollabStyle);
+            let arucoDicomGroup = null;
+            let arucoDicomPlanes = null;
+            let arucoDicomClipActive = false;
+            function arucoEnsureDicomGroup() {
+                if (arucoDicomGroup) return arucoDicomGroup;
+                const g = new THREE.Group();
+                g.name = 'aruco_dicom_planes';
+                g.matrixAutoUpdate = false;
+                g.visible = false;
+                const mkPlane = (hex) => {
+                    const geo = new THREE.PlaneGeometry(1, 1);
+                    const mat = new THREE.MeshBasicMaterial({
+                        color: hex,
+                        transparent: true,
+                        opacity: 0.14,
+                        side: THREE.DoubleSide,
+                        depthWrite: false,
+                    });
+                    const mesh = new THREE.Mesh(geo, mat);
+                    mesh.renderOrder = 5;
+                    const borderPts = [
+                        new THREE.Vector3(-0.5, -0.5, 0),
+                        new THREE.Vector3(0.5, -0.5, 0),
+                        new THREE.Vector3(0.5, 0.5, 0),
+                        new THREE.Vector3(-0.5, 0.5, 0),
+                    ];
+                    const borderGeo = new THREE.BufferGeometry().setFromPoints(borderPts);
+                    const borderMat = new THREE.LineBasicMaterial({
+                        color: hex,
+                        transparent: true,
+                        opacity: 0.8,
+                        depthWrite: false,
+                    });
+                    const border = new THREE.LineLoop(borderGeo, borderMat);
+                    border.renderOrder = 6;
+                    mesh.add(border);
+                    g.add(mesh);
+                    return mesh;
+                };
+                arucoDicomPlanes = {
+                    axial: mkPlane(0x10b981),
+                    coronal: mkPlane(0x06b6d4),
+                    sagittal: mkPlane(0xf59e0b),
+                };
+                arucoDicomPlanes.axial.rotation.x = Math.PI / 2;
+                arucoDicomPlanes.sagittal.rotation.y = Math.PI / 2;
+                scene.add(g);
+                arucoDicomGroup = g;
+                return g;
+            }
+            function arucoSetMaterialClipping(tm, planes) {
+                if (!tm || !tm.material) return;
+                const mats = Array.isArray(tm.material) ? tm.material : [tm.material];
+                mats.forEach(mat => {
+                    mat.clippingPlanes = planes;
+                    mat.clipShadows = Boolean(planes && planes.length);
+                    mat.needsUpdate = true;
+                });
+            }
+            function arucoApplyDicomSlice(cfg) {
+                const tm = getTargetMesh();
+                if (!tm) return;
+                if (!cfg || typeof cfg !== 'object' || !cfg.bounds || !Array.isArray(cfg.bounds.min) || !Array.isArray(cfg.bounds.max)) {
+                    if (arucoDicomGroup) arucoDicomGroup.visible = false;
+                    if (arucoDicomClipActive && !cropModeActive) {
+                        arucoSetMaterialClipping(tm, null);
+                        arucoDicomClipActive = false;
+                    }
+                    return;
+                }
+                const mn = cfg.bounds.min;
+                const mx = cfg.bounds.max;
+                const spanX = Math.max(1e-3, mx[0] - mn[0]);
+                const spanY = Math.max(1e-3, mx[1] - mn[1]);
+                const spanZ = Math.max(1e-3, mx[2] - mn[2]);
+                const cx = 0.5 * (mn[0] + mx[0]);
+                const cy = 0.5 * (mn[1] + mx[1]);
+                const cz = 0.5 * (mn[2] + mx[2]);
+                const fAx = Math.max(0, Math.min(1, Number(cfg.axial ?? 0.5)));
+                const fCo = Math.max(0, Math.min(1, Number(cfg.coronal ?? 0.5)));
+                const fSa = Math.max(0, Math.min(1, Number(cfg.sagittal ?? 0.5)));
+                const posX = mn[0] + fSa * spanX;
+                const posY = mn[1] + fAx * spanY;
+                const posZ = mn[2] + fCo * spanZ;
+
+                tm.updateWorldMatrix(true, false);
+                const g = arucoEnsureDicomGroup();
+                g.matrix.copy(tm.matrixWorld);
+                g.matrixWorldNeedsUpdate = true;
+                arucoDicomPlanes.axial.position.set(cx, posY, cz);
+                arucoDicomPlanes.axial.scale.set(spanX, spanZ, 1);
+                arucoDicomPlanes.coronal.position.set(cx, cy, posZ);
+                arucoDicomPlanes.coronal.scale.set(spanX, spanY, 1);
+                arucoDicomPlanes.sagittal.position.set(posX, cy, cz);
+                arucoDicomPlanes.sagittal.scale.set(spanZ, spanY, 1);
+                g.visible = Boolean(cfg.show_planes && !cropModeActive);
+
+                if (cropModeActive) return;
+                const axis = cfg.clip_axis || 'none';
+                if (axis === 'none') {
+                    if (arucoDicomClipActive) {
+                        arucoSetMaterialClipping(tm, null);
+                        arucoDicomClipActive = false;
+                    }
+                    return;
+                }
+                const flip = cfg.clip_flip ? -1 : 1;
+                let normal;
+                let coord;
+                if (axis === 'axial') {
+                    normal = new THREE.Vector3(0, -1 * flip, 0);
+                    coord = posY * flip;
+                } else if (axis === 'coronal') {
+                    normal = new THREE.Vector3(0, 0, -1 * flip);
+                    coord = posZ * flip;
+                } else {
+                    normal = new THREE.Vector3(-1 * flip, 0, 0);
+                    coord = posX * flip;
+                }
+                const localPlane = new THREE.Plane(normal, coord);
+                const worldPlane = localPlane.clone().applyMatrix4(tm.matrixWorld);
+                if (typeof renderer !== 'undefined' && renderer) renderer.localClippingEnabled = true;
+                arucoSetMaterialClipping(tm, [worldPlane]);
+                arucoDicomClipActive = true;
+            }
             window.addEventListener('message', event => {
                 if (event.source !== window.parent) return;
                 const msg = event.data || {};
-                if (arucoGuest && !['ARUCO_COLLAB_RESET', 'ARUCO_COLLAB_APPLY', 'ARUCO_CAMERA_SET', 'ARUCO_COLLAB_CURSORS', 'ARUCO_STUDIO_LANG', 'ARUCO_STUDIO_THEME'].includes(msg.type)) return;
+                if (arucoGuest && !['ARUCO_COLLAB_RESET', 'ARUCO_COLLAB_APPLY', 'ARUCO_CAMERA_SET', 'ARUCO_COLLAB_CURSORS', 'ARUCO_STUDIO_LANG', 'ARUCO_STUDIO_THEME', 'ARUCO_DICOM_SLICE'].includes(msg.type)) return;
                 if (msg.type === 'ARUCO_COLLAB_MODE') {
                     window.arucoLive = !!msg.live; window.arucoRole = msg.role;
                     document.body.classList.toggle('aruco-live', window.arucoLive);
@@ -10481,6 +10606,7 @@
                 else if (msg.type === 'ARUCO_CAMERA_SET') arucoRestoreCamera(msg.camera);
                 else if (msg.type === 'ARUCO_STUDIO_LANG') { if (typeof window.setStudioLang === 'function') window.setStudioLang(msg.lang); }
                 else if (msg.type === 'ARUCO_STUDIO_THEME') { if (typeof window.setStudioTheme === 'function') window.setStudioTheme(msg.theme, false); }
+                else if (msg.type === 'ARUCO_DICOM_SLICE') arucoApplyDicomSlice(msg.slice);
             });
             function arucoSetCursors(peers) {
                 const keep = new Set();

@@ -191,4 +191,46 @@ describe("clinical workflows", () => {
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ id: "imported-glb", status: "succeeded", model_type: "organ" }));
     vi.unstubAllGlobals();
   });
+
+  it("uploads a DICOM archive via import-dicom with selected clinical preset", async () => {
+    let uploaded: FormData | undefined;
+    let targetUrl = "";
+    const onCreated = vi.fn();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response(JSON.stringify({ engines: [{ id: "cpu", available: true }, { id: "gpu", available: false }] })),
+    );
+    class UploadRequest {
+      upload: { onprogress: ((event: ProgressEvent) => void) | null } = { onprogress: null };
+      status = 0;
+      responseText = "";
+      withCredentials = false;
+      responseType = "";
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      open(_method: string, url: string) { targetUrl = url; }
+      setRequestHeader() {}
+      abort() { this.onabort?.(); }
+      send(body: FormData) {
+        uploaded = body;
+        this.status = 201;
+        this.responseText = JSON.stringify({ id: "imported-dicom", status: "succeeded", model_type: "cbct" });
+        setTimeout(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal("XMLHttpRequest", UploadRequest);
+    mount(<CreateJob initialMode="dicom" triggerLabel="Tải phim DICOM" onCreated={onCreated} />);
+    await userEvent.click(screen.getByRole("button", { name: "Tải phim DICOM" }));
+    const dcmZip = new File(["PK\x03\x04"], "patient_cbct.zip", { type: "application/zip" });
+    await userEvent.upload(screen.getByLabelText(/Dữ liệu phim CT \/ CBCT DICOM/i), [dcmZip]);
+    await userEvent.selectOptions(screen.getByLabelText(/Chế độ dựng 3D/i), "airway");
+    fireEvent.submit(screen.getByRole("button", { name: "Dựng 3D & Mở MPR" }).closest("form")!);
+    await waitFor(() => expect(uploaded).toBeDefined());
+    expect(targetUrl).toBe("/api/v1/reconstructions/import-dicom");
+    expect(uploaded?.get("preset")).toBe("airway");
+    expect(uploaded?.get("project_name")).toBe("patient_cbct");
+    expect(uploaded?.get("file")).toBeInstanceOf(File);
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ id: "imported-dicom", status: "succeeded", model_type: "cbct" }));
+    vi.unstubAllGlobals();
+  });
 });
