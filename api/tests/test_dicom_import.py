@@ -181,6 +181,16 @@ def test_clean_dicom_state_bounds():
         "clip_flip": True,
         "show_planes": True,
         "mip": False,
+        "view_mode": "panoramic",
+        "crosshairs": False,
+        "invert": True,
+        "filter": "sharpen",
+        "pano_curve": [[0.2, 0.2], [0.5, 0.8], [0.8, 0.2]],
+        "pano_thickness_mm": 90,
+        "ceph_orient": "frontal",
+        "ceph_mode": "soft",
+        "ceph_tilt": 40,
+        "tmj_angle": 25,
     })
     assert clean is not None
     assert clean["axial"] == 1.0
@@ -189,6 +199,16 @@ def test_clean_dicom_state_bounds():
     assert clean["ww"] == 1.0
     assert clean["clip_axis"] == "axial"
     assert clean["clip_flip"] is True
+    assert clean["view_mode"] == "panoramic"
+    assert clean["crosshairs"] is False
+    assert clean["invert"] is True
+    assert clean["filter"] == "sharpen"
+    assert len(clean["pano_curve"]) == 3
+    assert clean["pano_thickness_mm"] == 50.0
+    assert clean["ceph_orient"] == "frontal"
+    assert clean["ceph_mode"] == "soft"
+    assert clean["ceph_tilt"] == 25.0
+    assert clean["tmj_angle"] == 25.0
     assert _clean_dicom_state({"axial": "bad"}) is None
 
 

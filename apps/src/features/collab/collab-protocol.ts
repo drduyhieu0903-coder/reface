@@ -17,6 +17,21 @@ export type PlanItem = {
 };
 export type ActiveModel = { job_id: string; title: string };
 export type DicomClipAxis = "none" | "axial" | "coronal" | "sagittal";
+export type DicomViewMode =
+  | "2x2"
+  | "3d_slices"
+  | "row"
+  | "3d"
+  | "axial"
+  | "coronal"
+  | "sagittal"
+  | "panoramic"
+  | "ceph"
+  | "tmj"
+  | "transverse";
+export type DicomFilterMode = "normal" | "sharpen" | "contrast";
+export type DicomCephOrient = "lateral" | "lateral_r" | "lateral_l" | "frontal";
+export type DicomCephMode = "radiograph" | "mip" | "soft";
 export type DicomSyncState = {
   axial: number;
   coronal: number;
@@ -28,6 +43,19 @@ export type DicomSyncState = {
   clip_flip: boolean;
   show_planes: boolean;
   mip: boolean;
+  view_mode?: DicomViewMode;
+  crosshairs?: boolean;
+  invert?: boolean;
+  filter?: DicomFilterMode;
+  pano_curve?: [number, number][] | null;
+  pano_thickness_mm?: number;
+  pano_mip?: boolean;
+  pano_pos?: number;
+  ceph_orient?: DicomCephOrient;
+  ceph_mode?: DicomCephMode;
+  ceph_tilt?: number;
+  tmj_angle?: number;
+  tmj_offset?: number;
 };
 export type RtcPeerState = { audio: boolean; video: boolean };
 export type RtcSignalKind = "offer" | "answer" | "candidate" | "leave";

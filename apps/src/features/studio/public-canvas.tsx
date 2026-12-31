@@ -1,6 +1,6 @@
 import { studioKeys } from "@/features/studio/keys";
 import { useQuery } from "@tanstack/react-query";
-import { Eye, Pencil, User, X } from "lucide-react";
+import { Eye, Maximize2, Pencil, User, X } from "lucide-react";
 import { useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loading } from "@/shared/components/common";
@@ -10,7 +10,7 @@ import { getLocale, tx, useLocale } from "@/shared/i18n/locale";
 import { getTheme, setTheme, useTheme } from "@/shared/theme/theme";
 import { appPath } from "@/shared/lib/basepath";
 import { Button } from "@/shared/ui/button";
-import { DicomMprPanel, type DicomSliceMessage } from "@/features/studio/dicom-mpr-panel";
+import { DicomMprPanel, computeThreeSlotStyle, type DicomSliceMessage } from "@/features/studio/dicom-mpr-panel";
 import { StudioMeet, type IncomingRtcRelay, type IncomingRtcSignal } from "@/features/studio/studio-meet";
 import {
   applyOp,
@@ -19,6 +19,7 @@ import {
   type ActiveModel,
   type ChatMessage,
   type DicomSyncState,
+  type DicomViewMode,
   type Mark,
   type MarkState,
   type Op,
@@ -141,6 +142,9 @@ function PublicCanvas({ token }: { token: string }) {
   const [planItems, setPlanItems] = useState<PlanItem[]>([]);
   const [activeModel, setActiveModel] = useState<ActiveModel | null>(null);
   const [remoteDicomState, setRemoteDicomState] = useState<DicomSyncState | null>(null);
+  const [dicomLayout, setDicomLayout] = useState<{ active: boolean; viewMode: DicomViewMode }>({ active: false, viewMode: "2x2" });
+  const [requestedDicomMode, setRequestedDicomMode] = useState<{ seq: number; mode: DicomViewMode } | null>(null);
+  const dicomModeSeqRef = useRef(0);
   const latestDicomSliceRef = useRef<DicomSliceMessage | null>(null);
   const activeModelRef = useRef<ActiveModel | null>(null);
   activeModelRef.current = activeModel;
@@ -281,6 +285,15 @@ function PublicCanvas({ token }: { token: string }) {
   const handlePinDicomToPlan = useCallback((summaryText: string) => {
     sendJson({ t: "plan.add", phase: "note", text: summaryText, model_label: activeModelRef.current?.title || null });
   }, [sendJson]);
+
+  const handleDicomLayoutChange = useCallback((info: { active: boolean; viewMode: DicomViewMode }) => {
+    setDicomLayout((prev) => (prev.active === info.active && prev.viewMode === info.viewMode ? prev : info));
+  }, []);
+
+  const requestDicomViewMode = useCallback((mode: DicomViewMode) => {
+    dicomModeSeqRef.current += 1;
+    setRequestedDicomMode({ seq: dicomModeSeqRef.current, mode });
+  }, []);
 
   const unavailable = !valid || canvas.data === null || access.data === false || revoked;
   useEffect(() => {
@@ -524,15 +537,35 @@ function PublicCanvas({ token }: { token: string }) {
         onLoad={syncMarks}
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
+        style={computeThreeSlotStyle(dicomLayout.active, dicomLayout.viewMode, 56 + 44, 58)}
       />
+      {dicomLayout.active && (dicomLayout.viewMode === "2x2" || dicomLayout.viewMode === "3d_slices" || dicomLayout.viewMode === "row") && (
+        <div className="pointer-events-none fixed top-[110px] left-2.5 z-30 flex items-center gap-1.5">
+          <span className="rounded-md bg-slate-950/85 px-2 py-0.5 text-[10px] font-semibold text-white shadow backdrop-blur">
+            {t("3D render", "Mô hình 3D")}
+          </span>
+          <button
+            type="button"
+            onClick={() => requestDicomViewMode("3d")}
+            className="pointer-events-auto rounded-md bg-slate-950/85 p-1 text-slate-200 shadow backdrop-blur hover:bg-slate-800 hover:text-white"
+            title={t("Maximize 3D render", "Phóng to mô hình 3D")}
+            aria-label={t("Maximize 3D render", "Phóng to mô hình 3D")}
+          >
+            <Maximize2 size={12} />
+          </button>
+        </div>
+      )}
       <DicomMprPanel
         jobId={token.slice(0, 16)}
         publicToken={token}
         activeModelId={activeModelId || undefined}
         enabled={Boolean(canvas.data)}
+        topOffsetPx={56}
         canSync={false}
         followRemote={followCamera}
         remoteState={remoteDicomState}
+        requestedViewMode={requestedDicomMode}
+        onWorkspaceLayoutChange={handleDicomLayoutChange}
         onSliceChange={handleDicomSlice}
         onPinToPlan={live ? handlePinDicomToPlan : undefined}
       />

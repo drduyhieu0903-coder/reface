@@ -46,7 +46,7 @@ ALLOWED_DICOM_PRESETS: tuple[str, ...] = (
 MAX_EXTRACTED_BYTES = 1600 * 1024 * 1024  # 1.6 GB
 MAX_EXTRACTED_FILES = 4500
 MIN_STACK_SLICES = 8
-MPR_MAX_DIM = 176
+MPR_MAX_DIM = 256
 DICOM_VOLUME_FILENAME = "dicom_volume.i16.gz"
 DICOM_META_FILENAME = "dicom_meta.json"
 
@@ -307,6 +307,18 @@ def _to_hounsfield(raw_stack: np.ndarray, ds0: pydicom.Dataset) -> tuple[np.ndar
         slope = 1.0
     if not np.isfinite(intercept):
         intercept = 0.0
+
+    # Universal out-of-FOV cylinder sentinel cleanup (e.g. int16 32767 or -2048/-3024/-32768)
+    if raw_stack.ndim == 3 and raw_stack.shape[1] >= 2 and raw_stack.shape[2] >= 2:
+        corners = raw_stack[:, [0, -1], :][:, :, [0, -1]].ravel()
+        if corners.size > 0:
+            vals, cnts = np.unique(corners, return_counts=True)
+            best_idx = int(np.argmax(cnts))
+            c_val = vals[best_idx]
+            c_frac = float(cnts[best_idx]) / float(corners.size)
+            c_hu = float(c_val) * slope + intercept
+            if c_frac >= 0.40 and (c_hu >= 1500.0 or c_hu <= -1500.0):
+                pad_mask |= (raw_stack == c_val)
 
     hu = hu * slope + intercept
     if np.any(pad_mask):

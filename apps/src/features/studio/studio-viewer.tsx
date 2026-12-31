@@ -2,15 +2,15 @@ import { reconstructionKeys } from "@/features/reconstruction";
 import { studioKeys } from "@/features/studio/keys";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { History, Layers, Loader2, MoreHorizontal, Undo2 } from "lucide-react";
+import { History, Layers, Loader2, Maximize2, MoreHorizontal, Undo2 } from "lucide-react";
 import { ApiError, json, request, requestDirect } from "@/shared/api/client";
 import { canvasesPath, isCanvasEditReason, listCanvasVersions, restoreCanvasVersion, type CanvasEditReason, type SharedCanvas } from "@/features/studio/api";
 import { jobsPath } from "@/shared/api/jobs";
 import { type CanvasRole, type Job } from "@/shared/api/types";
-import { CollabClient, liveUrl, type ActiveModel, type ChatMessage, type CloseReason, type CollabStatus, type DicomSyncState, type PlanItem, type RtcPeerState } from "@/features/collab";
+import { CollabClient, liveUrl, type ActiveModel, type ChatMessage, type CloseReason, type CollabStatus, type DicomSyncState, type DicomViewMode, type PlanItem, type RtcPeerState } from "@/features/collab";
 import { STUDIO_MESSAGES, type LockKind, type Op, type Peer, type StudioCamera } from "@/features/collab";
 import { CanvasPresence } from "@/features/studio/canvas-presence";
-import { DicomMprPanel, type DicomSliceMessage } from "@/features/studio/dicom-mpr-panel";
+import { DicomMprPanel, computeThreeSlotStyle, type DicomSliceMessage } from "@/features/studio/dicom-mpr-panel";
 import { StudioMeet, type IncomingRtcRelay, type IncomingRtcSignal, type SwitchableModel } from "@/features/studio/studio-meet";
 import { VersionHistory } from "@/features/studio/version-history";
 import { Button } from "@/shared/ui/button";
@@ -78,6 +78,9 @@ export function StudioViewer({ jobId, role, onClosed }: {
   const [planItems, setPlanItems] = useState<PlanItem[]>([]);
   const [activeModel, setActiveModel] = useState<ActiveModel | null>(null);
   const [remoteDicomState, setRemoteDicomState] = useState<DicomSyncState | null>(null);
+  const [dicomLayout, setDicomLayout] = useState<{ active: boolean; viewMode: DicomViewMode }>({ active: false, viewMode: "2x2" });
+  const [requestedDicomMode, setRequestedDicomMode] = useState<{ seq: number; mode: DicomViewMode } | null>(null);
+  const dicomModeSeqRef = useRef(0);
   const latestDicomSliceRef = useRef<DicomSliceMessage | null>(null);
   const [rtcPeers, setRtcPeers] = useState<Record<string, RtcPeerState>>({});
   const rtcSignalBusRef = useRef<((sig: IncomingRtcSignal) => void) | null>(null);
@@ -559,6 +562,15 @@ export function StudioViewer({ jobId, role, onClosed }: {
     room.current.connection?.sendPlanAdd?.("preop", summaryText, activeModel?.title || primaryModelTitle);
   }, [activeModel?.title, primaryModelTitle]);
 
+  const handleDicomLayoutChange = useCallback((info: { active: boolean; viewMode: DicomViewMode }) => {
+    setDicomLayout((prev) => (prev.active === info.active && prev.viewMode === info.viewMode ? prev : info));
+  }, []);
+
+  const requestDicomViewMode = useCallback((mode: DicomViewMode) => {
+    dicomModeSeqRef.current += 1;
+    setRequestedDicomMode({ seq: dicomModeSeqRef.current, mode });
+  }, []);
+
   const items = versions.data?.items ?? [];
   const filesVersion = items[0]?.files_version;
   const latestHeavy = items.find(item => item.version === filesVersion);
@@ -675,8 +687,24 @@ export function StudioViewer({ jobId, role, onClosed }: {
             srcDoc={page.data.html}
             sandbox={SANDBOX}
             allow="fullscreen; clipboard-write"
-            style={frameHeight}
+            style={{ ...frameHeight, ...computeThreeSlotStyle(dicomLayout.active, dicomLayout.viewMode, 44, 58) }}
           />
+        )}
+        {dicomLayout.active && (dicomLayout.viewMode === "2x2" || dicomLayout.viewMode === "3d_slices" || dicomLayout.viewMode === "row") && (
+          <div className="pointer-events-none absolute top-[54px] left-2.5 z-30 flex items-center gap-1.5">
+            <span className="rounded-md bg-slate-950/85 px-2 py-0.5 text-[10px] font-semibold text-white shadow backdrop-blur">
+              {t("3D render", "Mô hình 3D")}
+            </span>
+            <button
+              type="button"
+              onClick={() => requestDicomViewMode("3d")}
+              className="pointer-events-auto rounded-md bg-slate-950/85 p-1 text-slate-200 shadow backdrop-blur hover:bg-slate-800 hover:text-white"
+              title={t("Maximize 3D render", "Phóng to mô hình 3D")}
+              aria-label={t("Maximize 3D render", "Phóng to mô hình 3D")}
+            >
+              <Maximize2 size={12} />
+            </button>
+          </div>
         )}
         <DicomMprPanel
           jobId={jobId}
@@ -685,6 +713,8 @@ export function StudioViewer({ jobId, role, onClosed }: {
           canSync={status === "live" && (effectiveRole === "owner" || effectiveRole === "editor")}
           followRemote={followCamera}
           remoteState={remoteDicomState}
+          requestedViewMode={requestedDicomMode}
+          onWorkspaceLayoutChange={handleDicomLayoutChange}
           onBroadcastState={handleBroadcastDicom}
           onSliceChange={handleDicomSlice}
           onPinToPlan={status === "live" ? handlePinDicomToPlan : undefined}

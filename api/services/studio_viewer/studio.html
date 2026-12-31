@@ -10546,7 +10546,12 @@
                 arucoDicomPlanes.coronal.scale.set(spanX, spanY, 1);
                 arucoDicomPlanes.sagittal.position.set(posX, cy, cz);
                 arucoDicomPlanes.sagittal.scale.set(spanZ, spanY, 1);
-                g.visible = Boolean(cfg.show_planes && !cropModeActive);
+                const showAllPlanes = Boolean(cfg.show_planes && !cropModeActive);
+                const showAxialLine = Boolean(cfg.axial_line && !cropModeActive);
+                arucoDicomPlanes.axial.visible = showAllPlanes || showAxialLine;
+                arucoDicomPlanes.coronal.visible = showAllPlanes;
+                arucoDicomPlanes.sagittal.visible = showAllPlanes;
+                g.visible = showAllPlanes || showAxialLine;
 
                 if (cropModeActive) return;
                 const axis = cfg.clip_axis || 'none';

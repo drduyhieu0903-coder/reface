@@ -105,6 +105,26 @@ class _Room:
 
 
 _DICOM_CLIP_AXES = ("none", "axial", "coronal", "sagittal")
+_DICOM_VIEW_MODES = ("2x2", "3d_slices", "row", "3d", "axial", "coronal", "sagittal", "panoramic", "ceph", "tmj", "transverse")
+_DICOM_FILTERS = ("normal", "sharpen", "contrast")
+_DICOM_CEPH_ORIENTS = ("lateral", "lateral_r", "lateral_l", "frontal")
+_DICOM_CEPH_MODES = ("radiograph", "mip", "soft")
+
+
+def _clean_pano_curve(raw: object) -> list[list[float]] | None:
+    if not isinstance(raw, list) or not (3 <= len(raw) <= 16):
+        return None
+    pts: list[list[float]] = []
+    for item in raw:
+        if not isinstance(item, list) or len(item) != 2:
+            return None
+        fx, fz = item
+        if isinstance(fx, bool) or isinstance(fz, bool) or not isinstance(fx, (int, float)) or not isinstance(fz, (int, float)):
+            return None
+        if not (math.isfinite(fx) and math.isfinite(fz)):
+            return None
+        pts.append([float(max(0.01, min(0.99, fx))), float(max(0.01, min(0.99, fz)))])
+    return pts
 
 
 def _clean_dicom_state(value: object) -> dict | None:
@@ -121,11 +141,28 @@ def _clean_dicom_state(value: object) -> dict | None:
     sagittal = clamp_float("sagittal", 0.0, 1.0, 0.5)
     wl = clamp_float("wl", -1500.0, 4000.0, 500.0)
     ww = clamp_float("ww", 1.0, 8000.0, 2000.0)
-    if None in (axial, coronal, sagittal, wl, ww):
+    pano_thickness_mm = clamp_float("pano_thickness_mm", 1.0, 50.0, 20.0)
+    pano_pos = clamp_float("pano_pos", 0.0, 1.0, 0.5)
+    ceph_tilt = clamp_float("ceph_tilt", -25.0, 25.0, 0.0)
+    tmj_angle = clamp_float("tmj_angle", 0.0, 60.0, 22.0)
+    tmj_offset = clamp_float("tmj_offset", -1.0, 1.0, 0.0)
+    if None in (axial, coronal, sagittal, wl, ww, pano_thickness_mm, pano_pos, ceph_tilt, tmj_angle, tmj_offset):
         return None
     clip_axis = value.get("clip_axis", "none")
     if clip_axis not in _DICOM_CLIP_AXES:
         clip_axis = "none"
+    view_mode = value.get("view_mode", "2x2")
+    if view_mode not in _DICOM_VIEW_MODES:
+        view_mode = "2x2"
+    filt = value.get("filter", "normal")
+    if filt not in _DICOM_FILTERS:
+        filt = "normal"
+    ceph_orient = value.get("ceph_orient", "lateral")
+    if ceph_orient not in _DICOM_CEPH_ORIENTS:
+        ceph_orient = "lateral"
+    ceph_mode = value.get("ceph_mode", "radiograph")
+    if ceph_mode not in _DICOM_CEPH_MODES:
+        ceph_mode = "radiograph"
     raw_preset = value.get("preset", "bone")
     preset = raw_preset.strip()[:32] if isinstance(raw_preset, str) and raw_preset.strip() else "bone"
     return {
@@ -139,6 +176,19 @@ def _clean_dicom_state(value: object) -> dict | None:
         "clip_flip": bool(value.get("clip_flip", False)),
         "show_planes": bool(value.get("show_planes", False)),
         "mip": bool(value.get("mip", False)),
+        "view_mode": view_mode,
+        "crosshairs": bool(value.get("crosshairs", True)),
+        "invert": bool(value.get("invert", False)),
+        "filter": filt,
+        "pano_curve": _clean_pano_curve(value.get("pano_curve")),
+        "pano_thickness_mm": pano_thickness_mm,
+        "pano_mip": bool(value.get("pano_mip", False)),
+        "pano_pos": pano_pos,
+        "ceph_orient": ceph_orient,
+        "ceph_mode": ceph_mode,
+        "ceph_tilt": ceph_tilt,
+        "tmj_angle": tmj_angle,
+        "tmj_offset": tmj_offset,
     }
 
 
