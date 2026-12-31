@@ -32,6 +32,7 @@ export type DicomViewMode =
 export type DicomFilterMode = "normal" | "sharpen" | "contrast";
 export type DicomCephOrient = "lateral" | "lateral_r" | "lateral_l" | "frontal";
 export type DicomCephMode = "radiograph" | "mip" | "soft";
+export type DicomRender3dMode = "bone" | "ivory" | "teeth" | "soft_bone" | "xray" | "airway";
 export type DicomSyncState = {
   axial: number;
   coronal: number;
@@ -56,6 +57,10 @@ export type DicomSyncState = {
   ceph_tilt?: number;
   tmj_angle?: number;
   tmj_offset?: number;
+  render3d_mode?: DicomRender3dMode;
+  render3d_thresh?: number;
+  render3d_opacity?: number;
+  use_mesh_studio?: boolean;
 };
 export type RtcPeerState = { audio: boolean; video: boolean };
 export type RtcSignalKind = "offer" | "answer" | "candidate" | "leave";

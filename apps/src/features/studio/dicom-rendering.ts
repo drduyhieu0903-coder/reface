@@ -58,8 +58,20 @@ export function computeThreeSlotStyle(
   viewMode: DicomViewMode,
   topOffsetPx = 44,
   bottomOffsetPx = 58,
+  useMeshStudio = true,
 ): CSSProperties {
   if (!active) return {};
+  if (!useMeshStudio) {
+    return {
+      position: "absolute",
+      inset: 0,
+      width: "100%",
+      height: "100%",
+      visibility: "hidden",
+      pointerEvents: "none",
+      zIndex: 0,
+    };
+  }
   const usableH = `calc(100% - ${topOffsetPx}px - ${bottomOffsetPx}px)`;
   if (viewMode === "2x2") {
     return {

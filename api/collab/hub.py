@@ -109,6 +109,7 @@ _DICOM_VIEW_MODES = ("2x2", "3d_slices", "row", "3d", "axial", "coronal", "sagit
 _DICOM_FILTERS = ("normal", "sharpen", "contrast")
 _DICOM_CEPH_ORIENTS = ("lateral", "lateral_r", "lateral_l", "frontal")
 _DICOM_CEPH_MODES = ("radiograph", "mip", "soft")
+_DICOM_RENDER3D_MODES = ("bone", "ivory", "teeth", "soft_bone", "xray", "airway")
 
 
 def _clean_pano_curve(raw: object) -> list[list[float]] | None:
@@ -146,7 +147,9 @@ def _clean_dicom_state(value: object) -> dict | None:
     ceph_tilt = clamp_float("ceph_tilt", -25.0, 25.0, 0.0)
     tmj_angle = clamp_float("tmj_angle", 0.0, 60.0, 22.0)
     tmj_offset = clamp_float("tmj_offset", -1.0, 1.0, 0.0)
-    if None in (axial, coronal, sagittal, wl, ww, pano_thickness_mm, pano_pos, ceph_tilt, tmj_angle, tmj_offset):
+    render3d_thresh = clamp_float("render3d_thresh", -500.0, 2200.0, 460.0)
+    render3d_opacity = clamp_float("render3d_opacity", 0.05, 1.0, 0.35)
+    if None in (axial, coronal, sagittal, wl, ww, pano_thickness_mm, pano_pos, ceph_tilt, tmj_angle, tmj_offset, render3d_thresh, render3d_opacity):
         return None
     clip_axis = value.get("clip_axis", "none")
     if clip_axis not in _DICOM_CLIP_AXES:
@@ -163,6 +166,9 @@ def _clean_dicom_state(value: object) -> dict | None:
     ceph_mode = value.get("ceph_mode", "radiograph")
     if ceph_mode not in _DICOM_CEPH_MODES:
         ceph_mode = "radiograph"
+    render3d_mode = value.get("render3d_mode", "bone")
+    if render3d_mode not in _DICOM_RENDER3D_MODES:
+        render3d_mode = "bone"
     raw_preset = value.get("preset", "bone")
     preset = raw_preset.strip()[:32] if isinstance(raw_preset, str) and raw_preset.strip() else "bone"
     return {
@@ -189,6 +195,10 @@ def _clean_dicom_state(value: object) -> dict | None:
         "ceph_tilt": ceph_tilt,
         "tmj_angle": tmj_angle,
         "tmj_offset": tmj_offset,
+        "render3d_mode": render3d_mode,
+        "render3d_thresh": render3d_thresh,
+        "render3d_opacity": render3d_opacity,
+        "use_mesh_studio": bool(value.get("use_mesh_studio", False)),
     }
 
 

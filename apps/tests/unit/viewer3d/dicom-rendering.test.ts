@@ -125,5 +125,8 @@ describe("dicom-rendering multi-mode engine", () => {
     expect(computeThreeSlotStyle(true, "ceph").visibility).toBe("hidden");
     expect(computeThreeSlotStyle(true, "tmj").visibility).toBe("hidden");
     expect(computeThreeSlotStyle(true, "transverse").visibility).toBe("hidden");
+    expect(computeThreeSlotStyle(true, "2x2", 44, 58, false).visibility).toBe("hidden");
+    expect(computeThreeSlotStyle(true, "3d", 44, 58, false).visibility).toBe("hidden");
+    expect(computeThreeSlotStyle(true, "2x2", 44, 0, true).height).toBe("calc((calc(100% - 44px - 0px) - 18px) / 2)");
   });
 });

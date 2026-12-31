@@ -191,6 +191,10 @@ def test_clean_dicom_state_bounds():
         "ceph_mode": "soft",
         "ceph_tilt": 40,
         "tmj_angle": 25,
+        "render3d_mode": "ivory",
+        "render3d_thresh": 9999,
+        "render3d_opacity": 0.0,
+        "use_mesh_studio": True,
     })
     assert clean is not None
     assert clean["axial"] == 1.0
@@ -209,6 +213,10 @@ def test_clean_dicom_state_bounds():
     assert clean["ceph_mode"] == "soft"
     assert clean["ceph_tilt"] == 25.0
     assert clean["tmj_angle"] == 25.0
+    assert clean["render3d_mode"] == "ivory"
+    assert clean["render3d_thresh"] == 2200.0
+    assert clean["render3d_opacity"] == 0.05
+    assert clean["use_mesh_studio"] is True
     assert _clean_dicom_state({"axial": "bad"}) is None
 
 

@@ -19,10 +19,12 @@ import {
   type DicomCephOrient,
   type DicomClipAxis,
   type DicomFilterMode,
+  type DicomRender3dMode,
   type DicomSyncState,
   type DicomViewMode,
   resolveRuntimeWsOrigin,
 } from "@/features/collab";
+import { DicomVolume3D } from "@/features/studio/dicom-volume-3d";
 import {
   DEFAULT_ARCH_CURVE,
   buildArchSpline,
@@ -38,7 +40,7 @@ import {
   type FovMmXyz,
   type VolumeShapeYzx,
 } from "@/features/studio/dicom-rendering";
-import { request } from "@/shared/api/client";
+import { requestDirect } from "@/shared/api/client";
 import { appPath } from "@/shared/lib/basepath";
 import { useLocale } from "@/shared/i18n/locale";
 
@@ -129,6 +131,10 @@ const DEFAULT_STATE: Required<Omit<DicomSyncState, "pano_curve">> & { pano_curve
   ceph_tilt: 0,
   tmj_angle: 22,
   tmj_offset: 0,
+  render3d_mode: "bone",
+  render3d_thresh: 460,
+  render3d_opacity: 0.35,
+  use_mesh_studio: false,
 };
 
 type OrthoPlane = "axial" | "coronal" | "sagittal";
@@ -496,6 +502,8 @@ export function DicomMprPanel({
   followRemote,
   remoteState,
   requestedViewMode,
+  isFullscreen = false,
+  onToggleFullscreen,
   onWorkspaceLayoutChange,
   onBroadcastState,
   onSliceChange,
@@ -512,7 +520,9 @@ export function DicomMprPanel({
   remoteState: DicomSyncState | null;
   /** External request (e.g. expand 3D tile back to full 3D render or back to 2x2). */
   requestedViewMode?: { seq: number; mode: DicomViewMode } | null;
-  onWorkspaceLayoutChange?: (info: { active: boolean; viewMode: DicomViewMode }) => void;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
+  onWorkspaceLayoutChange?: (info: { active: boolean; viewMode: DicomViewMode; useMeshStudio: boolean }) => void;
   onBroadcastState?: (state: DicomSyncState) => void;
   onSliceChange?: (payload: DicomSliceMessage | null) => void;
   onPinToPlan?: (summaryText: string) => void;
@@ -542,7 +552,7 @@ export function DicomMprPanel({
         if (!res.ok) return { has_volume: false };
         return (await res.json()) as DicomMeta;
       }
-      const res = await request(`/api/v1/canvases/${encodeURIComponent(activeModelId || jobId)}/dicom-meta`, { signal });
+      const res = await requestDirect(`/api/v1/canvases/${encodeURIComponent(activeModelId || jobId)}/dicom-meta`, { signal });
       return (await res.json()) as DicomMeta;
     },
   });
@@ -579,7 +589,7 @@ export function DicomMprPanel({
         if (!res.ok) throw new Error(t("Failed to load DICOM volume.", "Không thể tải thể tích DICOM."));
         return decodeVolumeBuffer(await res.arrayBuffer(), shape);
       }
-      const res = await request(`/api/v1/canvases/${encodeURIComponent(activeModelId || jobId)}/dicom-volume`, { signal });
+      const res = await requestDirect(`/api/v1/canvases/${encodeURIComponent(activeModelId || jobId)}/dicom-volume`, { signal });
       return decodeVolumeBuffer(await res.arrayBuffer(), shape);
     },
   });
@@ -588,14 +598,31 @@ export function DicomMprPanel({
 
   // Notify parent StudioViewer / PublicCanvas to position the live 3D iframe slot with zero reload.
   useEffect(() => {
-    onWorkspaceLayoutChange?.({ active: hasVolume, viewMode: state.view_mode });
-  }, [hasVolume, state.view_mode, onWorkspaceLayoutChange]);
+    onWorkspaceLayoutChange?.({ active: hasVolume, viewMode: state.view_mode, useMeshStudio: state.use_mesh_studio });
+  }, [hasVolume, state.view_mode, state.use_mesh_studio, onWorkspaceLayoutChange]);
 
   useEffect(() => () => {
-    onWorkspaceLayoutChange?.({ active: false, viewMode: "2x2" });
+    onWorkspaceLayoutChange?.({ active: false, viewMode: "2x2", useMeshStudio: true });
     onSliceChange?.(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeModelId, jobId]);
+
+  // Keyboard shortcut: 'F' toggles Fullscreen mode when not typing in a text field.
+  useEffect(() => {
+    if (!hasVolume || !onToggleFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key !== "f") return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) return;
+      e.preventDefault();
+      onToggleFullscreen();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [hasVolume, onToggleFullscreen]);
 
   // Reset state cleanly on model switch.
   useEffect(() => {
@@ -642,6 +669,10 @@ export function DicomMprPanel({
       ceph_tilt: remoteState.ceph_tilt ?? prev.ceph_tilt,
       tmj_angle: remoteState.tmj_angle ?? prev.tmj_angle,
       tmj_offset: remoteState.tmj_offset ?? prev.tmj_offset,
+      render3d_mode: remoteState.render3d_mode ?? prev.render3d_mode,
+      render3d_thresh: remoteState.render3d_thresh ?? prev.render3d_thresh,
+      render3d_opacity: remoteState.render3d_opacity ?? prev.render3d_opacity,
+      use_mesh_studio: remoteState.use_mesh_studio ?? prev.use_mesh_studio,
     }));
   }, [remoteState, followRemote]);
 
@@ -1152,8 +1183,18 @@ export function DicomMprPanel({
           </span>
         )}
 
-        {/* Sync & Pin */}
+        {/* Sync, Pin & Fullscreen */}
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          {state.use_mesh_studio && (
+            <button
+              type="button"
+              onClick={() => commitState((prev) => ({ ...prev, use_mesh_studio: false }))}
+              className="inline-flex items-center gap-1 rounded-md border border-emerald-400/50 bg-emerald-500/20 px-2 py-1 text-[10px] font-semibold text-emerald-200 hover:bg-emerald-500/30"
+              title={t("Back to GPU Volume 3D", "Quay lại GPU Volume 3D")}
+            >
+              {t("← GPU 3D", "← GPU 3D")}
+            </button>
+          )}
           {canSync && onBroadcastState && (
             <button
               type="button"
@@ -1172,11 +1213,68 @@ export function DicomMprPanel({
               <Pin size={11} /> {t("Pin", "Ghim")}
             </button>
           )}
+          {onToggleFullscreen && (
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-semibold transition ${
+                isFullscreen
+                  ? "border-emerald-400/60 bg-emerald-500/25 text-emerald-100 hover:bg-emerald-500/35"
+                  : "border-slate-600/80 bg-slate-800/90 text-slate-100 hover:bg-slate-700"
+              }`}
+              title={isFullscreen ? t("Exit Fullscreen (F / Esc)", "Thoát toàn màn hình (F / Esc)") : t("Fullscreen (F)", "Toàn màn hình (F)")}
+              aria-label={isFullscreen ? t("Exit Fullscreen", "Thoát toàn màn hình") : t("Fullscreen", "Toàn màn hình")}
+            >
+              {isFullscreen ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+              <span className="hidden sm:inline">{isFullscreen ? t("Exit", "Thoát") : t("Fullscreen", "Toàn màn hình")}</span>
+            </button>
+          )}
         </div>
       </div>
 
+      {/* Persistent GPU Direct Volume 3D Renderer (never unmounts when toggling 2x2 / 3d_slices / row / 3d) */}
+      {volume && shape && !state.use_mesh_studio && (vm === "2x2" || vm === "3d_slices" || vm === "row" || vm === "3d") && (
+        <div
+          className="pointer-events-auto"
+          style={computeThreeSlotStyle(true, vm, 44, 0, true)}
+        >
+          <DicomVolume3D
+            volume={volume}
+            shape={shape}
+            fovMm={fovMm}
+            axial={state.axial}
+            coronal={state.coronal}
+            sagittal={state.sagittal}
+            clipAxis={state.clip_axis}
+            clipFlip={state.clip_flip}
+            showPlanes={state.show_planes}
+            showAxialGrid={(vm === "2x2" || vm === "3d_slices" || vm === "row" || vm === "3d") && state.crosshairs}
+            renderMode={state.render3d_mode}
+            thresholdHu={state.render3d_thresh}
+            softOpacity={state.render3d_opacity}
+            isExpanded={vm === "3d"}
+            onToggleExpand={() => toggleMaximize("3d")}
+            onModeChange={(nextMode: DicomRender3dMode, defaultThreshHu: number) => {
+              commitState((prev) => ({
+                ...prev,
+                render3d_mode: nextMode,
+                render3d_thresh: defaultThreshHu,
+              }));
+            }}
+            onThresholdChange={(hu: number) => {
+              commitState((prev) => ({ ...prev, render3d_thresh: hu }));
+            }}
+            onOpacityChange={(opacity: number) => {
+              commitState((prev) => ({ ...prev, render3d_opacity: opacity }));
+            }}
+            onOpenMeshStudio={() => commitState((prev) => ({ ...prev, use_mesh_studio: true }))}
+            onFallbackToMesh={() => commitState((prev) => ({ ...prev, use_mesh_studio: true }), false)}
+          />
+        </div>
+      )}
+
       {/* Main Diagnostic Stage */}
-      {volumeQuery.isPending && vm !== "3d" ? (
+      {volumeQuery.isPending && (vm !== "3d" || !state.use_mesh_studio) ? (
         <div className="pointer-events-auto flex flex-1 flex-col items-center justify-center gap-2 bg-[#060c18]/90 text-xs text-cyan-200 backdrop-blur">
           <SlidersHorizontal size={22} className="animate-pulse text-cyan-400" />
           <span>
@@ -1186,7 +1284,7 @@ export function DicomMprPanel({
             )}
           </span>
         </div>
-      ) : volumeQuery.isError && vm !== "3d" ? (
+      ) : volumeQuery.isError && (vm !== "3d" || !state.use_mesh_studio) ? (
         <div className="pointer-events-auto flex flex-1 items-center justify-center bg-[#060c18]/90 p-6 text-xs text-rose-200">
           {t("Unable to load DICOM volume.", "Không thể tải dữ liệu thể tích DICOM.")}
           <button type="button" onClick={() => void volumeQuery.refetch()} className="ml-3 rounded bg-rose-600 px-3 py-1 font-semibold text-white">

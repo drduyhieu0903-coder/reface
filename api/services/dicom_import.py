@@ -766,6 +766,59 @@ def _compute_airway_mask_and_metrics(
     return airway_mask, metrics
 
 
+def _fill_small_slice_pores(mask_yzx: np.ndarray, max_pore_px: int = 180) -> np.ndarray:
+    """Fill small enclosed trabecular marrow pores on each axial slice while preserving sinuses/airway."""
+    out = mask_yzx.copy()
+    for y in range(out.shape[0]):
+        sl = out[y]
+        if not np.any(sl):
+            continue
+        filled = ndimage.binary_fill_holes(sl)
+        holes = filled & ~sl
+        if not np.any(holes):
+            continue
+        lbl, n = ndimage.label(holes)
+        if n == 0:
+            continue
+        counts = np.bincount(lbl.ravel())
+        small_ids = np.flatnonzero((counts > 0) & (counts < max_pore_px))
+        # Exclude label 0 (background)
+        small_ids = small_ids[small_ids > 0]
+        if small_ids.size > 0:
+            out[y] |= np.isin(lbl, small_ids)
+    return out
+
+
+def _extract_clean_bone_layer(
+    vol_yzx: np.ndarray,
+    level: float,
+    step_mm: float,
+    color_rgb: tuple[float, float, float],
+    name: str,
+    fov_mm: np.ndarray,
+    *,
+    max_pore_px: int = 180,
+    min_component_voxels: int = 80,
+) -> _LayerMesh | None:
+    """Extract crisp outer cortical bone surface by removing tiny scatter islands and filling trabecular pores."""
+    mask = vol_yzx >= level
+    if not np.any(mask):
+        return None
+    # Remove tiny isolated metal-scatter flecks before hole filling.
+    lbl, num = ndimage.label(mask)
+    if num > 1:
+        counts = np.bincount(lbl.ravel())
+        keep = np.flatnonzero(counts >= min_component_voxels)
+        keep = keep[keep > 0]
+        if keep.size > 0:
+            mask = np.isin(lbl, keep)
+    filled_mask = _fill_small_slice_pores(mask, max_pore_px=max_pore_px)
+    clean_field = np.maximum(vol_yzx, np.where(filled_mask, level + 60.0, vol_yzx))
+    return _extract_iso_layer(
+        clean_field, level, step_mm, color_rgb, name, fov_mm,
+    )
+
+
 def _build_layers_for_preset(
     mc_vol_yzx: np.ndarray,
     mc_step: float,
@@ -779,9 +832,14 @@ def _build_layers_for_preset(
     applied_iso_hu = 320.0
 
     if preset == "bone":
-        applied_iso_hu = 320.0
-        bone = _extract_iso_layer(
-            mc_vol_yzx, 320.0, mc_step, (0.93, 0.88, 0.78), "cbct_bone", fov_mm,
+        non_air = mc_vol_yzx[mc_vol_yzx > -800.0]
+        if non_air.size > 0 and float(np.percentile(non_air, 95)) >= 1100.0:
+            bone_hu = round(float(np.clip(np.percentile(non_air, 86), 420.0, 520.0)), 1)
+        else:
+            bone_hu = 320.0
+        applied_iso_hu = bone_hu
+        bone = _extract_clean_bone_layer(
+            mc_vol_yzx, bone_hu, mc_step, (0.93, 0.88, 0.78), "cbct_bone", fov_mm,
         )
         if bone is None or len(bone.faces) < 500:
             applied_iso_hu = 180.0

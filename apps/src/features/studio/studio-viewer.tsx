@@ -2,7 +2,7 @@ import { reconstructionKeys } from "@/features/reconstruction";
 import { studioKeys } from "@/features/studio/keys";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { History, Layers, Loader2, Maximize2, MoreHorizontal, Undo2 } from "lucide-react";
+import { History, Layers, Loader2, Maximize2, Minimize2, MoreHorizontal, Undo2 } from "lucide-react";
 import { ApiError, json, request, requestDirect } from "@/shared/api/client";
 import { canvasesPath, isCanvasEditReason, listCanvasVersions, restoreCanvasVersion, type CanvasEditReason, type SharedCanvas } from "@/features/studio/api";
 import { jobsPath } from "@/shared/api/jobs";
@@ -78,7 +78,7 @@ export function StudioViewer({ jobId, role, onClosed }: {
   const [planItems, setPlanItems] = useState<PlanItem[]>([]);
   const [activeModel, setActiveModel] = useState<ActiveModel | null>(null);
   const [remoteDicomState, setRemoteDicomState] = useState<DicomSyncState | null>(null);
-  const [dicomLayout, setDicomLayout] = useState<{ active: boolean; viewMode: DicomViewMode }>({ active: false, viewMode: "2x2" });
+  const [dicomLayout, setDicomLayout] = useState<{ active: boolean; viewMode: DicomViewMode; useMeshStudio: boolean }>({ active: false, viewMode: "2x2", useMeshStudio: false });
   const [requestedDicomMode, setRequestedDicomMode] = useState<{ seq: number; mode: DicomViewMode } | null>(null);
   const dicomModeSeqRef = useRef(0);
   const latestDicomSliceRef = useRef<DicomSliceMessage | null>(null);
@@ -562,8 +562,8 @@ export function StudioViewer({ jobId, role, onClosed }: {
     room.current.connection?.sendPlanAdd?.("preop", summaryText, activeModel?.title || primaryModelTitle);
   }, [activeModel?.title, primaryModelTitle]);
 
-  const handleDicomLayoutChange = useCallback((info: { active: boolean; viewMode: DicomViewMode }) => {
-    setDicomLayout((prev) => (prev.active === info.active && prev.viewMode === info.viewMode ? prev : info));
+  const handleDicomLayoutChange = useCallback((info: { active: boolean; viewMode: DicomViewMode; useMeshStudio: boolean }) => {
+    setDicomLayout((prev) => (prev.active === info.active && prev.viewMode === info.viewMode && prev.useMeshStudio === info.useMeshStudio ? prev : info));
   }, []);
 
   const requestDicomViewMode = useCallback((mode: DicomViewMode) => {
@@ -624,6 +624,16 @@ export function StudioViewer({ jobId, role, onClosed }: {
           {undoError && <span className="studio-save error" role="alert">{undoError}</span>}
         </div>
         <div className="studio-actions">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setFocused((v) => !v)}
+            aria-label={focused ? t("Exit fullscreen", "Thoát toàn màn hình") : t("Fullscreen", "Toàn màn hình")}
+            title={focused ? t("Exit fullscreen", "Thoát toàn màn hình") : t("Fullscreen", "Toàn màn hình")}
+          >
+            {focused ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
+            <span>{focused ? t("Exit", "Thoát") : t("Fullscreen", "Toàn màn hình")}</span>
+          </Button>
           {effectiveRole !== "viewer" && <Button variant="outline" size="sm" disabled={undoDisabled} onClick={undoMesh}>
             {t("Undo mesh edit", "Hoàn tác chỉnh lưới")}
           </Button>}
@@ -640,6 +650,12 @@ export function StudioViewer({ jobId, role, onClosed }: {
           <DialogContent className="action-sheet max-w-sm" aria-describedby={undefined}>
             <DialogTitle className="text-base font-semibold">{t("Canvas actions", "Thao tác với canvas")}</DialogTitle>
             <div className="action-sheet-list">
+              <button type="button" onClick={() => { setMoreOpen(false); setFocused((v) => !v); }}>
+                {focused ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+                <span>{focused ? t("Exit fullscreen", "Thoát toàn màn hình") : t("Fullscreen", "Toàn màn hình")}
+                  <small>{t("Expand the 3D studio across your screen.", "Mở rộng khung 3D toàn màn hình.")}</small>
+                </span>
+              </button>
               {effectiveRole !== "viewer" && <button type="button" disabled={undoDisabled}
                 onClick={() => { setMoreOpen(false); undoMesh(); }}>
                 <Undo2 aria-hidden="true" />
@@ -687,10 +703,10 @@ export function StudioViewer({ jobId, role, onClosed }: {
             srcDoc={page.data.html}
             sandbox={SANDBOX}
             allow="fullscreen; clipboard-write"
-            style={{ ...frameHeight, ...computeThreeSlotStyle(dicomLayout.active, dicomLayout.viewMode, 44, 58) }}
+            style={{ ...frameHeight, ...computeThreeSlotStyle(dicomLayout.active, dicomLayout.viewMode, 44, 58, dicomLayout.useMeshStudio) }}
           />
         )}
-        {dicomLayout.active && (dicomLayout.viewMode === "2x2" || dicomLayout.viewMode === "3d_slices" || dicomLayout.viewMode === "row") && (
+        {dicomLayout.active && dicomLayout.useMeshStudio && (dicomLayout.viewMode === "2x2" || dicomLayout.viewMode === "3d_slices" || dicomLayout.viewMode === "row") && (
           <div className="pointer-events-none absolute top-[54px] left-2.5 z-30 flex items-center gap-1.5">
             <span className="rounded-md bg-slate-950/85 px-2 py-0.5 text-[10px] font-semibold text-white shadow backdrop-blur">
               {t("3D render", "Mô hình 3D")}
@@ -714,6 +730,8 @@ export function StudioViewer({ jobId, role, onClosed }: {
           followRemote={followCamera}
           remoteState={remoteDicomState}
           requestedViewMode={requestedDicomMode}
+          isFullscreen={focused}
+          onToggleFullscreen={() => setFocused((v) => !v)}
           onWorkspaceLayoutChange={handleDicomLayoutChange}
           onBroadcastState={handleBroadcastDicom}
           onSliceChange={handleDicomSlice}

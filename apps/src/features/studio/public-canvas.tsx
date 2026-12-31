@@ -1,6 +1,6 @@
 import { studioKeys } from "@/features/studio/keys";
 import { useQuery } from "@tanstack/react-query";
-import { Eye, Maximize2, Pencil, User, X } from "lucide-react";
+import { Eye, Maximize2, Minimize2, Pencil, User, X } from "lucide-react";
 import { useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loading } from "@/shared/components/common";
@@ -142,7 +142,8 @@ function PublicCanvas({ token }: { token: string }) {
   const [planItems, setPlanItems] = useState<PlanItem[]>([]);
   const [activeModel, setActiveModel] = useState<ActiveModel | null>(null);
   const [remoteDicomState, setRemoteDicomState] = useState<DicomSyncState | null>(null);
-  const [dicomLayout, setDicomLayout] = useState<{ active: boolean; viewMode: DicomViewMode }>({ active: false, viewMode: "2x2" });
+  const [dicomLayout, setDicomLayout] = useState<{ active: boolean; viewMode: DicomViewMode; useMeshStudio: boolean }>({ active: false, viewMode: "2x2", useMeshStudio: false });
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [requestedDicomMode, setRequestedDicomMode] = useState<{ seq: number; mode: DicomViewMode } | null>(null);
   const dicomModeSeqRef = useRef(0);
   const latestDicomSliceRef = useRef<DicomSliceMessage | null>(null);
@@ -286,8 +287,24 @@ function PublicCanvas({ token }: { token: string }) {
     sendJson({ t: "plan.add", phase: "note", text: summaryText, model_label: activeModelRef.current?.title || null });
   }, [sendJson]);
 
-  const handleDicomLayoutChange = useCallback((info: { active: boolean; viewMode: DicomViewMode }) => {
-    setDicomLayout((prev) => (prev.active === info.active && prev.viewMode === info.viewMode ? prev : info));
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => setIsFullscreen(false));
+    } else if (document.documentElement.requestFullscreen) {
+      void document.documentElement.requestFullscreen().catch(() => setIsFullscreen((v) => !v));
+    } else {
+      setIsFullscreen((v) => !v);
+    }
+  }, []);
+
+  const handleDicomLayoutChange = useCallback((info: { active: boolean; viewMode: DicomViewMode; useMeshStudio: boolean }) => {
+    setDicomLayout((prev) => (prev.active === info.active && prev.viewMode === info.viewMode && prev.useMeshStudio === info.useMeshStudio ? prev : info));
   }, []);
 
   const requestDicomViewMode = useCallback((mode: DicomViewMode) => {
@@ -491,6 +508,15 @@ function PublicCanvas({ token }: { token: string }) {
         <div className="pointer-events-auto flex min-w-0 shrink items-center gap-1.5 rounded-full border border-slate-700/70 bg-slate-950/85 px-2 py-1 text-slate-200 shadow-xl backdrop-blur sm:gap-2 sm:px-2.5">
           <ThemeToggle variant="dark" compact />
           <LanguageToggle variant="dark" />
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-700/80 bg-slate-900/90 text-slate-200 hover:bg-slate-800 hover:text-white"
+            title={isFullscreen ? t("Exit fullscreen", "Thoát toàn màn hình") : t("Fullscreen", "Toàn màn hình")}
+            aria-label={isFullscreen ? t("Exit fullscreen", "Thoát toàn màn hình") : t("Fullscreen", "Toàn màn hình")}
+          >
+            {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+          </button>
           <label className="inline-flex min-h-8 min-w-0 items-center gap-1 rounded-full border border-slate-700/80 bg-slate-900/90 px-2.5 py-0.5 sm:gap-1.5 sm:py-1">
             <User size={13} className="shrink-0 text-sky-300" />
             <input
@@ -537,9 +563,9 @@ function PublicCanvas({ token }: { token: string }) {
         onLoad={syncMarks}
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
-        style={computeThreeSlotStyle(dicomLayout.active, dicomLayout.viewMode, 56 + 44, 58)}
+        style={computeThreeSlotStyle(dicomLayout.active, dicomLayout.viewMode, 56 + 44, 58, dicomLayout.useMeshStudio)}
       />
-      {dicomLayout.active && (dicomLayout.viewMode === "2x2" || dicomLayout.viewMode === "3d_slices" || dicomLayout.viewMode === "row") && (
+      {dicomLayout.active && dicomLayout.useMeshStudio && (dicomLayout.viewMode === "2x2" || dicomLayout.viewMode === "3d_slices" || dicomLayout.viewMode === "row") && (
         <div className="pointer-events-none fixed top-[110px] left-2.5 z-30 flex items-center gap-1.5">
           <span className="rounded-md bg-slate-950/85 px-2 py-0.5 text-[10px] font-semibold text-white shadow backdrop-blur">
             {t("3D render", "Mô hình 3D")}
@@ -565,6 +591,8 @@ function PublicCanvas({ token }: { token: string }) {
         followRemote={followCamera}
         remoteState={remoteDicomState}
         requestedViewMode={requestedDicomMode}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={toggleFullscreen}
         onWorkspaceLayoutChange={handleDicomLayoutChange}
         onSliceChange={handleDicomSlice}
         onPinToPlan={live ? handlePinDicomToPlan : undefined}
